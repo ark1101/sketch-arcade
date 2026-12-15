@@ -486,6 +486,8 @@ export function drawScene(ctx, s) {
       }
     }
   }
+  // The whole way walked, for the share card.
+  if (s.walked?.length > 1) line(g, s.walked, C.route)
   if (s.plan) drawPlan(g, s.plan)
 
   if (s.ghosts) {

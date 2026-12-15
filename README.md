@@ -50,6 +50,9 @@ to beat, and your routes packed into the last part. A friend's game replays thos
 routes to check the score (a doctored number is ignored) and can play your run back
 wing by wing. Practice links (`#practice/k3x9ab12/…`) carry the museum's seed the same way.
 
+At the end of a night, **Picture** saves the three maps with your routes as a PNG,
+and can film any wing as a GIF to share.
+
 ### How it works
 
 | File | Job |
@@ -61,6 +64,8 @@ wing by wing. Practice links (`#practice/k3x9ab12/…`) carry the museum's seed 
 | `src/thief.js` | Turns route knots into a path with rounded corners and walks it. Speed builds on straights and drops on turns. |
 | `src/sim.js` | A fixed 60 Hz simulation of a whole attempt, recorded frame by frame and played back. It pauses at each gallery; resuming replays the committed choices from the start. |
 | `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. Knots snap to a 1/64-tile grid. |
+| `src/card.js` | The share picture: all three wings side by side with the route walked, under the night's score. |
+| `src/clip.js`, `src/gif.js` | A wing's run as a looping GIF: frames from the renderer, a median-cut palette, and a small LZW encoder that stores only what changed. |
 | `src/codec.js` | Packs routes into a share link: about 3 characters per knot, exact on the 1/64 grid, in URL-safe base64. |
 | `src/pixel.js` | Pixel-art basics: a 240 × 304 art grid (16 pixels per tile), colour helpers, stable noise and a tiny 3 × 5 bitmap font. |
 | `src/building.js` | Paints each wing once: parquet, walls seen at a three-quarter angle with wallpaper and wainscot, rugs, plinths with sculptures, doorways and signs. |

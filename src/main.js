@@ -10,6 +10,8 @@ import { dayOf, msToMidnight, prettyDay, parseHash } from './rng.js'
 import { keyFor, read, write, validSave, history, streak } from './store.js'
 import { shareText, share } from './share.js'
 import { encodeRuns, decodeRuns } from './codec.js'
+import { drawCard, toBlob } from './card.js'
+import { makeClip } from './clip.js'
 import { sound, setSound, unlock } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
@@ -32,6 +34,8 @@ const ICONS = {
   replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
+  image: ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........'],
+  save: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '#.......#', '#.......#', '#########'],
   moon: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.####...#', '.#######.', '...####..'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
@@ -558,8 +562,8 @@ function renderPanel() {
       call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>`
       controls =
         btn('share', 'Share your haul', 'primary gold', 'share') +
-        `<div class="row">${btn('replay', 'Replay last wing', '', 'replay')}${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}</div>` +
-        (their ? btn('ghost', 'Watch their run', '', 'eye') : '')
+        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('replay', 'Replay last wing', '', 'replay')}</div>` +
+        `<div class="row">${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}${their ? btn('ghost', 'Their run', '', 'eye') : ''}</div>`
       note =
         mode === 'daily'
           ? 'A new museum opens at midnight. Share a link and friends get the same building, your score to beat and your run to watch.'
@@ -605,8 +609,8 @@ function updateSoundButton() {
 
 // ---------- sheets ----------
 
-function open(html, buttons = btn('close', 'Got it', 'primary')) {
-  $('#sheet-body').innerHTML = html + '<div class="row" style="margin-top:14px">' + buttons + '</div>'
+function open(html, buttons = btn('close', 'Got it', 'primary'), after = '') {
+  $('#sheet-body').innerHTML = html + (buttons ? '<div class="row" style="margin-top:14px">' + buttons + '</div>' : '') + after
   if (!sheet.open) sheet.showModal()
   // Start at the top, not scrolled to the focused button.
   sheet.scrollTop = 0
@@ -647,12 +651,12 @@ function runsCode() {
   }
 }
 
-async function shareHaul() {
+function haulText() {
   const base = location.origin + location.pathname
   const total = totalScore()
   const code = runsCode()
   const url = base + (mode === 'daily' ? '#night/' + day : '#practice/' + practiceId) + '/' + total + (code ? '/' + code : '')
-  const text = shareText({
+  return shareText({
     day,
     practice: mode !== 'daily',
     scores: results.map((r) => r.score),
@@ -661,10 +665,90 @@ async function shareHaul() {
     hung: night.reduce((n, w) => n + w.paintings.length, 0),
     url,
   })
-  const how = await share(text)
+}
+
+async function shareHaul() {
+  const how = await share(haulText())
   if (how === 'copied') toast('Copied. Paste it to a friend.')
   else if (how === 'failed') toast('Could not copy. Your browser blocked it.')
 }
+
+// The night as a picture, or one wing as a moving clip, to save or share.
+let media = { busy: false, urls: [], file: null }
+function showMedia(title, blob, name, alt, after = '') {
+  const url = URL.createObjectURL(blob)
+  media.urls.push(url)
+  media.file = new File([blob], name, { type: blob.type })
+  const files = !!navigator.canShare?.({ files: [media.file] })
+  open(
+    `<h2 id="sheet-title" tabindex="-1" autofocus>${title}</h2><img class="card" src="${url}" alt="${esc(alt)}">`,
+    (files ? btn('sharefile', 'Share', 'primary', 'share') : '') +
+      `<a class="btn${files ? '' : ' primary'}" href="${url}" download="${name}">${icon('save')}Download</a>` +
+      btn('close', 'Close'),
+    after,
+  )
+}
+const fileBase = () => 'frame-job-' + (mode === 'daily' ? day : 'practice-' + practiceId)
+
+async function showCard() {
+  if (media.busy) return
+  media.busy = true
+  const total = totalScore()
+  const canvas = await drawCard({
+    wings: night.map((w, i) => ({ wing: w, run: results[i] ? filmed(i) : null, score: results[i]?.score })),
+    heading: mode === 'daily' ? 'Night of ' + prettyDay(day) : 'Practice museum',
+    detail: results.reduce((n, r) => n + r.score.loot.length, 0) + ' of ' + night.reduce((n, w) => n + w.paintings.length, 0) + ' paintings',
+    total,
+  })
+  dirty = true // the card borrowed the renderer
+  const blob = await toBlob(canvas)
+  media.busy = false
+  if (!blob) return toast('Could not draw the picture.')
+  const clips = night.map((w, i) => (results[i] ? btn('clip' + i, 'Wing ' + (i + 1), 'small') : '')).join('')
+  showMedia(
+    'Tonight, framed',
+    blob,
+    fileBase() + '.png',
+    'Three museum maps with the routes walked through them, and ' + total + ' points.',
+    `<p class="clip-ask">Or make a moving clip of one wing:</p><div class="row">${clips}</div>`,
+  )
+}
+
+async function showClip(i) {
+  const r = results[i]
+  if (media.busy || !r) return
+  media.busy = true
+  const w = night[i]
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>Filming wing ${i + 1}…</h2><p id="clip-progress">Drawing the frames: 0%</p>`, '')
+  const blob = await makeClip({
+    wing: w,
+    run: filmed(i),
+    score: r.score,
+    title: 'WING ' + (i + 1) + ': ' + w.name.toUpperCase(),
+    onProgress: (u) => {
+      const el = $('#clip-progress')
+      if (el) el.textContent = 'Drawing the frames: ' + Math.round(u * 100) + '%'
+    },
+  }).catch(() => null)
+  dirty = true
+  media.busy = false
+  if (!sheet.open) return
+  if (!blob) return open('<h2 id="sheet-title" tabindex="-1" autofocus>That didn’t work</h2><p>Your browser couldn’t make the clip.</p>')
+  showMedia('Wing ' + (i + 1) + ', in motion', blob, fileBase() + '-wing' + (i + 1) + '.gif', 'The thief’s run through ' + w.name + ', sped up.', '<div class="row" style="margin-top:6px">' + btn('card', 'Back to the picture', 'small', 'image') + '</div>')
+}
+
+async function shareFile() {
+  try {
+    await navigator.share({ files: [media.file], text: haulText() })
+  } catch (e) {
+    if (e?.name !== 'AbortError') toast('Could not share. Try Download.')
+  }
+}
+sheet.addEventListener('close', () => {
+  media.urls.forEach((u) => URL.revokeObjectURL(u))
+  media.urls = []
+  media.file = null
+})
 
 // ---------- input ----------
 
@@ -698,6 +782,14 @@ function handle(act) {
       return replay()
     case 'share':
       return shareHaul()
+    case 'card':
+      return showCard()
+    case 'clip0':
+    case 'clip1':
+    case 'clip2':
+      return showClip(Number(act.slice(4)))
+    case 'sharefile':
+      return shareFile()
     case 'practice':
       return switchMode('practice')
     case 'daily':
