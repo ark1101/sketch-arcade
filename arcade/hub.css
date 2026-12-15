@@ -545,3 +545,101 @@ button {
     transition: none !important;
   }
 }
+
+/* ---------- the shared hi-score board ---------- */
+
+.hs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border: 8px solid transparent;
+  border-image: var(--frame-well, var(--frame-panel)) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--soft);
+  font: 400 12px/1.2 var(--label);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.hs-strip b {
+  color: var(--gold);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+.hs-strip i {
+  margin-right: 5px;
+  font-style: normal;
+  color: var(--muted);
+}
+.hs-strip span:first-of-type {
+  color: #ffd36b;
+}
+.hs-strip .none {
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.hs-strip em {
+  font-style: normal;
+  color: var(--gold);
+}
+.hs-strip:hover,
+.hs-strip:focus-visible {
+  color: var(--text);
+}
+dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 8px solid transparent;
+  border-image: var(--frame-panel) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  color: var(--text);
+  background: none;
+}
+dialog::backdrop {
+  background: repeating-conic-gradient(rgba(3, 4, 10, 0.88) 0 25%, rgba(3, 4, 10, 0.62) 0 50%) 0 0 / 4px 4px;
+}
+#sheet-body {
+  padding: 14px 16px;
+}
+#sheet-body h2 {
+  margin: 0 0 12px;
+  font: 700 28px/1.1 'Pixelify Sans', sans-serif;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+#sheet-body p {
+  margin: 0 0 10px;
+  color: var(--soft);
+}
+#sheet-body .row {
+  display: flex;
+  gap: 8px;
+}
+#sheet-body .row > * {
+  flex: 1;
+}
+#sheet-body .btn.primary {
+  min-width: 0;
+}
+#sheet-body .btn.small {
+  min-height: 40px;
+  font-size: 15px;
+}
+.btn[aria-pressed='true'] {
+  border-image-source: var(--frame-btn-down);
+  color: var(--mint);
+}
+@media (max-width: 520px) {
+  /* Just the leader on a phone; the full board is a tap away. */
+  .hs-strip span:not(:first-of-type) {
+    display: none;
+  }
+  .hs-strip {
+    flex-wrap: nowrap;
+  }
+}

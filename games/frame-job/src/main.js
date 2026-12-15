@@ -14,6 +14,7 @@ import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
 import { hint, solveByRoom } from './solver.js'
 import { sound, setSound, unlock } from './audio.js'
+import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map'),
@@ -649,7 +650,7 @@ function renderPanel() {
       const hung = night.reduce((n, x) => n + x.paintings.length, 0)
       const escaped = results.filter((r) => r.score.escaped).length
       const beat = target != null ? (total > target ? ' You beat ' + target + '.' : ' ' + target + ' still stands.') : ''
-      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>`
+      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>${mode === 'daily' ? board.line(day) : ''}`
       controls =
         btn('share', 'Share your haul', 'primary gold', 'share') +
         `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('replay', 'Replay last wing', '', 'replay')}</div>` +
@@ -688,12 +689,22 @@ function renderPanel() {
 }
 
 function refresh() {
+  signBoard()
   renderBar()
   renderBoard()
   renderPanel()
   updateRibbon()
   canvas.classList.toggle('locked', !editing())
   dirty = true
+}
+
+// Tonight's finished haul goes on the shared hi-score board (first try only).
+let boardDay = null
+function signBoard() {
+  if (phase !== 'end' || mode !== 'daily' || retry || results.length !== night.length || boardDay === day) return
+  boardDay = day
+  const code = runsCode()
+  if (code) board.finished(day, code)
 }
 
 function toast(text) {
@@ -1062,7 +1073,14 @@ function tick() {
   }
 }
 
-window.addEventListener('hashchange', load)
+// A run picked on the hi-score board loads like a friend's link, then plays.
+function loadAndWatch() {
+  load()
+  if (takeWatch() && their) watchTheirs()
+}
+const board = makeBoard({ game: 'frame-job', onChange: () => phase === 'end' && renderPanel(), empty: 'Nobody has robbed tonight’s museum yet.' })
+
+window.addEventListener('hashchange', loadAndWatch)
 window.addEventListener('resize', resize)
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
 $('#to-arcade').innerHTML = icon('arcade', 20)
@@ -1070,7 +1088,7 @@ $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
 resize()
-load()
+loadAndWatch()
 tick()
 setInterval(tick, 1000)
 requestAnimationFrame(loop)

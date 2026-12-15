@@ -66,6 +66,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | `index.html`, `arcade/` | The arcade floor (home page). |
 | `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`, `games/minnow/`. |
 | `assets/` | Shared fonts and icons. |
+| `supabase/` | The shared hi-score board's server function and database table. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
 `games/frame-job/` with the same hash, so links shared before the move still work.
@@ -75,13 +76,58 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | File | Job |
 | --- | --- |
 | `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
-| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos (your best, today's score, or a nudge to play). |
+| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos: today's leader on the shared board with their initials, or else your best, today's score, or a nudge to play. |
 | `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, cat and plush toys, in whichever coat, neon and carpet you've picked. Static parts are cached sprites. |
 | `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
 | `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
 | `arcade/prizes.js` | The prize counter's catalogue and sums: tickets earned and spent, buying, wearing and trying on. Pure functions, tested. |
 | `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens and tickets, the prize counter, the cat, and the info card. Saves tokens, prizes and purchases in `localStorage` under `arcade:`. |
 | `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |
+| `arcade/board.js` | The shared hi-score board, used by the hub and every game: reading it, signing a run, initials, and the board sheet. |
+| `arcade/initials.js` | Which three-letter initials are allowed. The server uses the same file. |
+
+## Shared hi-scores
+
+Every daily puzzle has a shared board that anyone visiting the arcade can see and
+climb.
+
+- **Signing:** finish today's puzzle on your first try and the results panel offers
+  to sign the board with three-letter initials, arcade style. They're remembered, so
+  after the first time your score signs itself. Retries and practice never count.
+- **Reading:** the results panel shows your place; tapping it opens today's top ten
+  and an all-time board. The hub's card shows each game's top three, its cabinet's
+  HI SCORE page shows today's leader, and the ticker names each game's champ.
+- **Watching:** every entry can be replayed, straight from its share code. Today's
+  runs stay hidden in the hub until you've played that puzzle yourself.
+
+### How it's kept honest
+
+Scores live in a Supabase project (`kfttolqdsjzsqoffwfdc`). The page only ever
+sends a run's **share code**, never a score:
+
+1. `supabase/functions/submit` (an edge function) takes the game, day, share code,
+   initials and an anonymous player id.
+2. It rebuilds that day's level and replays the run with the game's own rules,
+   `games/<id>/src/verify.js`, which use the same simulation the page plays. The score
+   the replay earns is the score that's stored. A code that doesn't replay to a
+   finished run is turned down.
+3. Only today's puzzle is accepted (a day either side, for time zones), one entry
+   per player per puzzle, and the exact same run can't be signed twice, so copying a
+   leader's run from the board gets you nowhere.
+
+Anyone can read the `scores` table (the page uses a publishable key that can only
+read), but player ids stay hidden and only the function can write. The table and its
+rules are in `supabase/migrations/`.
+
+The function imports the games' rules from this repository **at a fixed commit**
+(the long hash in each import in `supabase/functions/submit/index.ts`). If you change
+how a game is generated or scored, a test fails until you point those imports at a
+commit that has the change and redeploy the function (with the Supabase CLI,
+`supabase functions deploy submit --no-verify-jwt`, or ask Claude). Old scores keep
+the score they were given.
+
+This keeps out faked scores, not bots: a program that solves the puzzle can still
+sign it, like a very good player.
 
 ## Frame Job
 

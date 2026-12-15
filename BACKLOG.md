@@ -20,8 +20,19 @@
 - **High-score attract loop:** each playable cabinet's screen wipes from its demo to
   a HI SCORE page with your best and today's score (or NEW TODAY / PLAY ME!), at
   staggered times along the floor.
+- **Shared hi-scores:** a board for every daily puzzle that every visitor can see:
+  sign it with three-letter initials, see your place, browse today's top ten and the
+  all-time best, and watch any entry. A server replays each run before it goes up,
+  so scores can't be faked. The hub shows each game's leaders on its card, cabinet
+  screen and ticker.
 
 ## The arcade, later
+
+- **Hi-score extras:** a weekly board (best total across the week), a "your
+  history" page of every board you've signed, and a gold rank badge on the cabinet
+  of any game where you hold today's top spot.
+- **Board housekeeping:** a rate limit on the submit function, and a way to pull an
+  entry (offensive initials that slip past the list, or a bot).
 
 - **More prizes:** cabinet colour schemes, a second cat that visits on weekends,
   and a disco ball for the ceiling.

@@ -9,6 +9,7 @@ import { AW, AH, T, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, dig as digSound, whoosh, thunder, crackle } from './audio.js'
+import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -244,6 +245,7 @@ function showDone(res, d1, d2, { quiet = false } = {}) {
     sound(res.cabinsSaved === of && res.saved > 0.7 ? 'good' : res.cabinsSaved === 0 ? 'bad' : 'okay')
   }
   render()
+  if (mode === 'daily' && counted?.done) board.finished(day, encodeDigs(counted.digs1, counted.digs2 || []))
 }
 
 // The fire 15 seconds ahead of now, with the breaks as drawn.
@@ -684,7 +686,7 @@ function renderPanel() {
     html = `<p class="kicker ${r.cabinsSaved === of ? '' : 'gold'}">${kick}</p><h2>${verdict}</h2>
 <div class="ledger"><div><span>Land saved · ${pct}%</span><span>${landPoints(r.saved)}</span></div><div><span>Cabins · ${r.cabinsSaved} of ${of} × ${CABIN_POINTS}</span><span>${r.cabinsSaved * CABIN_POINTS}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     if (!r.paused) html += `<p class="tip"><b>Boxed in.</b> The fire burnt out before the wind even turned.</p>`
     controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', mode === 'practice' ? 'Try again' : 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New valley', '', 'next')
@@ -859,12 +861,20 @@ function tick() {
   if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'burn1' && phase !== 'burn2') load()
 }
 
-window.addEventListener('hashchange', load)
+// A run picked on the hi-score board loads like a friend's link, then plays.
+function loadAndWatch() {
+  load()
+  const who = takeWatch()
+  if (who && shared) watch({ ...shared, label: who + "'s run" })
+}
+const board = makeBoard({ game: 'firebreak', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has fought today’s fire yet.' })
+
+window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
-load()
+loadAndWatch()
 tick()
 setInterval(tick, 30000)
 requestAnimationFrame(frame)

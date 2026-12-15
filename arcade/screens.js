@@ -379,8 +379,9 @@ function hiScore(g, u, score, color) {
     if (ch !== ' ') drawText(g, ch, x, 3, HUES[(i + Math.floor(u * 8)) % HUES.length])
     x += textWidth(ch) + 1
   }
-  // The best, popping in.
-  const best = score.best ?? '?'
+  // The best, popping in: today's leader on the shared board, or else your own.
+  const top = score.top
+  const best = top ? top.score : score.best ?? '?'
   const pop = Math.min(1, u / 0.25)
   if (pop > 0.4) {
     const pct = best.endsWith('%') && bigFits(best.slice(0, -1))
@@ -390,6 +391,16 @@ function hiScore(g, u, score, color) {
     const left = Math.round((SW - w) / 2)
     drawText(g, num, left, big ? 11 : 12, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
     if (pct) drawText(g, '%', left + w - textWidth('%'), 13, '#f6f3ea', { outline: '#3a2f63' })
+  }
+  // With a leader: their initials, then yours, taking turns.
+  if (top) {
+    const lines = [top.initials]
+    if (score.today == null) lines.push('PLAY ME!')
+    else if (textWidth('YOU ' + score.today) <= SW - 2) lines.push('YOU ' + score.today)
+    else lines.push('YOU', score.today)
+    const k = Math.floor(u / 1.1) % lines.length
+    drawText(g, lines[k], SW / 2, 21, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
+    return
   }
   // Today, or a nudge to play it.
   if (score.today != null) {

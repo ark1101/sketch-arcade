@@ -8,6 +8,7 @@ import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock } from './audio.js'
+import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -283,6 +284,7 @@ function finish(res, { quiet = false } = {}) {
   }
   if (!quiet) sound(res.all ? 'good' : res.penned >= res.of / 2 ? 'okay' : 'bad')
   render()
+  if (mode === 'daily' && counted?.done) board.finished(day, encodePaths(counted.paths))
 }
 
 function skipToPause() {
@@ -450,7 +452,7 @@ function renderPanel() {
     html = `<p class="kicker ${r.all ? '' : 'gold'}">${kick} · ${paths.length} run${paths.length === 1 ? '' : 's'}</p><h2>${verdict}</h2>
 <div class="ledger"><div><span>Sheep penned · ${r.penned} × ${PEN_POINTS}</span><span>${r.penned * PEN_POINTS}</span></div><div><span>${r.all ? 'Time to spare · ' + r.left + ' s × ' + TIME_POINTS : 'Time bonus · needs all ' + r.of}</span><span>${r.left * TIME_POINTS}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New field', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
@@ -618,12 +620,20 @@ function tick() {
   if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run') load()
 }
 
-window.addEventListener('hashchange', load)
+// A run picked on the hi-score board loads like a friend's link, then plays.
+function loadAndWatch() {
+  load()
+  const who = takeWatch()
+  if (who && shared) watch(shared, who + "'s run")
+}
+const board = makeBoard({ game: 'herd', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has penned today’s flock yet.' })
+
+window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
-load()
+loadAndWatch()
 tick()
 setInterval(tick, 30000)
 requestAnimationFrame(frame)
