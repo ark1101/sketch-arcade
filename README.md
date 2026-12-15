@@ -1,11 +1,34 @@
-# Frame Job
+# Sketch Arcade
 
-A daily art-heist puzzle. Draw the thief's route through tonight's museum, slip
-past the flashlight beams, lift the paintings, and get out the green exit.
+A small web arcade of daily puzzle games. In each one you sketch a plan, then
+watch it play out.
 
-Everyone gets the same museum each night. Practice mode builds a random one.
+| Game | Status |
+| --- | --- |
+| **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
+| More games, and an arcade home page to pick them from | See [BACKLOG.md](BACKLOG.md) |
 
-## How to play
+For now the site opens straight into Frame Job.
+
+## Run it
+
+No build step and no dependencies. Serve the folder with any static server:
+
+```sh
+npm start            # python3 -m http.server 8000, then open http://localhost:8000
+npm test             # node --test: determinism, level sanity, solvability
+```
+
+To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
+a branch, root folder).
+
+## Frame Job
+
+Draw the thief's route through tonight's museum, slip past the flashlight beams,
+lift the paintings, and get out the green exit. Everyone gets the same museum each
+night. Practice mode builds a random one.
+
+### How to play
 
 - **Draw the route.** Drag from the thief. Tap anywhere to add a straight line.
   Drag a white point to move it, or drag the line to add a bend. A red line hits a wall.
@@ -24,19 +47,7 @@ Everyone gets the same museum each night. Practice mode builds a random one.
 
 Share links look like `#night/2026-12-15/838`: the same museum, with your score to beat.
 
-## Run it
-
-No build step and no dependencies. Serve the folder with any static server:
-
-```sh
-npm start            # python3 -m http.server 8000, then open http://localhost:8000
-npm test             # node --test: determinism, level sanity, solvability
-```
-
-To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
-a branch, root folder).
-
-## How it works
+### How it works
 
 | File | Job |
 | --- | --- |
@@ -56,5 +67,3 @@ replays them, so a save can't disagree with the game.
 `tests/bot.js` is a blunt solver that plans gallery by gallery the way a player
 does. The test suite uses it to check that every wing of the next 30 nights can be
 escaped.
-
-See [BACKLOG.md](BACKLOG.md) for ideas waiting their turn.

@@ -1,9 +1,20 @@
 # Backlog
 
-Ideas for later. Each keeps the same core loop as Frame Job: draw on the board,
-watch a predictable simulation play it out, pause and redraw, and share a daily score.
+## Next up: the arcade (after Frame Job is finished)
+
+Turn the site into a mini web arcade:
+
+- **Home page:** pick a game from a row of arcade cabinets, one cabinet per game.
+- **Into the machine:** choosing a cabinet plays an animation that moves into its
+  screen, and the game starts there.
+- **One folder per game** (for example `games/frame-job/`), so new games drop in
+  without touching the others. Existing Frame Job share links keep working.
+- **Coming-soon cabinets** for the games below.
 
 ## Other games to explore
+
+Each keeps the same core loop as Frame Job: draw on the board, watch a predictable
+simulation play it out, pause and redraw, and share a daily score.
 
 | Game | What you draw | What the simulation does | Pause moment | Build difficulty |
 | --- | --- | --- | --- | --- |
