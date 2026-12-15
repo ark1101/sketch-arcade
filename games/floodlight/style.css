@@ -1,0 +1,917 @@
+/* Floodlight: pixel theme, shared with the other games. Frames are 12x12 pixel-art 9-slices drawn at 2x. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-600-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Silkscreen';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+}
+/* Pixelify's 2 and 5 read as 8 at small sizes, so its digits come from Silkscreen. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+:root {
+  --ink: #07060d;
+  --night: #0d0a1c;
+  --panel: #151b31;
+  --text: #eef0f6;
+  --soft: #c9cfe0;
+  --muted: #8f9abb;
+  --gold: #e2b44c;
+  --mint: #7cf5c4;
+  --red: #ff5d6c;
+  --orange: #ff9a3c;
+  --yellow: #ffd36b;
+  --label: 'Silkscreen', 'Pixelify Sans', monospace;
+  color-scheme: dark;
+  --frame-panel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%23151b31'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%232b3558'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%232b3558'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%230c1022'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%230c1022'/%3E%3C/svg%3E");
+  --frame-well: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%230f1426'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23080a16'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%23080a16'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%23222b49'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%23222b49'/%3E%3C/svg%3E");
+  --frame-now: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%2314262c'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%237cf5c4'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%237cf5c4'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%233fae86'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%233fae86'/%3E%3C/svg%3E");
+  --frame-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%23f6f3ea'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23ffffff'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%23ffffff'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%23c9c3b4'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%23c9c3b4'/%3E%3C/svg%3E");
+  --frame-btn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%233e4b7c'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%233e4b7c'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23222b4a'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%23171d36'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%23171d36'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%230d1123'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%230d1123'/%3E%3C/svg%3E");
+  --frame-btn-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%2353639e'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%2353639e'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%232b365c'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%231c2340'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%231c2340'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%230d1123'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%230d1123'/%3E%3C/svg%3E");
+  --frame-btn-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='11' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='1' fill='%233e4b7c'/%3E%3Crect x='1' y='3' width='1' height='6' fill='%233e4b7c'/%3E%3Crect x='2' y='3' width='8' height='6' fill='%231d2542'/%3E%3Crect x='10' y='3' width='1' height='6' fill='%23171d36'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%23171d36'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%230d1123'/%3E%3C/svg%3E");
+  --frame-mint: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23d2fff0'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23d2fff0'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%237cf5c4'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%234fd8a4'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%234fd8a4'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%232a8a68'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%232a8a68'/%3E%3C/svg%3E");
+  --frame-mint-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23ecfff8'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23ecfff8'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23a3f9d8'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%2362e2b2'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%2362e2b2'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%232a8a68'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%232a8a68'/%3E%3C/svg%3E");
+  --frame-mint-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='11' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='1' fill='%23d2fff0'/%3E%3Crect x='1' y='3' width='1' height='6' fill='%23d2fff0'/%3E%3Crect x='2' y='3' width='8' height='6' fill='%236fe8b8'/%3E%3Crect x='10' y='3' width='1' height='6' fill='%234fd8a4'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%234fd8a4'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%232a8a68'/%3E%3C/svg%3E");
+  --frame-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23ffeab0'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23ffeab0'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23e2b44c'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%23c0902d'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%23c0902d'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%237d5a18'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
+  --frame-gold-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23fff3cf'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23fff3cf'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23efc566'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%23c99a35'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%23c99a35'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%237d5a18'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
+  --frame-gold-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='11' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='1' fill='%23ffeab0'/%3E%3Crect x='1' y='3' width='1' height='6' fill='%23ffeab0'/%3E%3Crect x='2' y='3' width='8' height='6' fill='%23d6a843'/%3E%3Crect x='10' y='3' width='1' height='6' fill='%23c0902d'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%23c0902d'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
+}
+* {
+  box-sizing: border-box;
+}
+/* The pixel font's fi ligature draws as a broken glyph. */
+*,
+*::before,
+*::after {
+  font-variant-ligatures: none !important;
+}
+html,
+body {
+  margin: 0;
+  color: var(--text);
+  font: 400 16px/1.4 'Pixelify Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: none;
+}
+body {
+  min-height: 100vh;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' shape-rendering='crispEdges'%3E%3Crect x='7' y='9' width='1' height='1' fill='%23c9cfe0'/%3E%3Crect x='41' y='5' width='1' height='1' fill='%236f7ba0'/%3E%3Crect x='25' y='30' width='1' height='1' fill='%236f7ba0'/%3E%3Crect x='55' y='37' width='1' height='1' fill='%23c9cfe0'/%3E%3Crect x='13' y='50' width='1' height='1' fill='%236f7ba0'/%3E%3Crect x='46' y='56' width='1' height='1' fill='%23485378'/%3E%3Crect x='33' y='16' width='1' height='1' fill='%23485378'/%3E%3C/svg%3E")
+      0 0 / 128px 128px,
+    linear-gradient(#2a1a4a 0 96px, #22163e 96px 192px, #1a1232 192px 288px, #130e26 288px 384px, var(--night) 384px);
+  background-color: var(--night);
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px dashed var(--mint);
+  outline-offset: 2px;
+}
+.wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* ---------- frames ---------- */
+
+.px-panel,
+#stage,
+#board,
+#panel,
+dialog {
+  border: 8px solid transparent;
+  border-image: var(--frame-panel) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+}
+.ledger,
+.stats div,
+#board li {
+  border: 8px solid transparent;
+  border-image: var(--frame-well) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+}
+
+/* ---------- header ---------- */
+
+header {
+  box-shadow: 0 2px 0 #26304f, 0 4px 0 var(--ink);
+  background: rgba(7, 6, 13, 0.35);
+}
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 68px;
+}
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font: 700 32px/1 'Pixelify Sans', sans-serif;
+  letter-spacing: 1px;
+  text-shadow: 2px 2px 0 var(--ink), 4px 4px 0 rgba(7, 6, 13, 0.5);
+}
+h1 img {
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 2px 0 var(--ink));
+}
+h1 em {
+  font-style: normal;
+  color: #ffb02e;
+}
+nav {
+  display: flex;
+  gap: 8px;
+}
+a.icon-btn {
+  text-decoration: none;
+}
+#to-arcade {
+  color: var(--gold);
+}
+
+/* ---------- arriving from the arcade: the tube warms up ---------- */
+
+.crt {
+  display: none;
+}
+.crt-on .crt {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: var(--ink);
+  animation: crt-fade 0.9s steps(9) 0.35s forwards;
+}
+.crt-on .crt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  background: #f6f3ea;
+  box-shadow: 0 0 24px 6px rgba(124, 245, 196, 0.6);
+  animation: crt-line 0.4s steps(6) forwards;
+}
+@keyframes crt-line {
+  0% {
+    transform: scaleX(0.02);
+  }
+  60% {
+    transform: scaleX(1);
+    height: 4px;
+    top: 50%;
+  }
+  100% {
+    transform: scaleX(1);
+    top: 0;
+    height: 100%;
+    margin-top: 0;
+    opacity: 0;
+  }
+}
+@keyframes crt-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crt-on .crt {
+    display: none;
+  }
+}
+
+/* ---------- buttons ---------- */
+
+.btn,
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 2px 8px 4px;
+  border: 8px solid transparent;
+  border-image: var(--frame-btn) 4 fill / 8px stretch;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.1;
+  text-shadow: 2px 2px 0 var(--ink);
+  image-rendering: pixelated;
+}
+.icon-btn {
+  width: 48px;
+  padding: 0 0 2px;
+}
+.btn:hover,
+.icon-btn:hover {
+  border-image-source: var(--frame-btn-hover);
+}
+.btn:active,
+.icon-btn:active,
+.btn[aria-pressed='true'] {
+  padding-top: 4px;
+  padding-bottom: 2px;
+  border-image-source: var(--frame-btn-down);
+}
+.btn[aria-pressed='true'] {
+  color: var(--mint);
+}
+.ico {
+  flex: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 2px 0 var(--ink));
+}
+.btn.primary {
+  min-height: 60px;
+  border-image-source: var(--frame-mint);
+  color: #06281c;
+  font-size: 20px;
+  font-weight: 700;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.4);
+}
+.btn.primary .ico {
+  filter: none;
+}
+.btn.primary:hover {
+  border-image-source: var(--frame-mint-hover);
+}
+.btn.primary:active {
+  border-image-source: var(--frame-mint-down);
+}
+.btn.gold {
+  border-image-source: var(--frame-gold);
+  color: #2a1c00;
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.35);
+}
+.btn.gold .ico {
+  filter: none;
+}
+.btn.gold:hover {
+  border-image-source: var(--frame-gold-hover);
+}
+.btn.gold:active {
+  border-image-source: var(--frame-gold-down);
+}
+.btn.hint {
+  color: var(--gold);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.small {
+  min-height: 40px;
+  padding: 0 6px 2px;
+  font-size: 15px;
+}
+
+
+/* ---------- footer, sheets, toast ---------- */
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 32px;
+  color: var(--muted);
+  font: 400 12px/1.4 var(--label);
+  text-transform: uppercase;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+dialog {
+  width: min(580px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  color: var(--text);
+  background: none;
+}
+dialog::backdrop {
+  background: repeating-conic-gradient(rgba(3, 4, 10, 0.88) 0 25%, rgba(3, 4, 10, 0.62) 0 50%) 0 0 / 4px 4px;
+}
+#sheet-body {
+  padding: 14px 16px;
+}
+dialog:has(.card) {
+  width: min(880px, calc(100vw - 24px));
+}
+#sheet-body .card {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 68vh;
+  margin: 0 auto;
+  border: 4px solid var(--ink);
+}
+a.btn {
+  text-decoration: none;
+}
+#sheet-body .clip-ask {
+  margin: 16px 0 8px;
+  font: 400 13px/1.3 var(--label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#sheet-body h2 {
+  margin: 0 0 12px;
+  font: 700 30px/1.1 'Pixelify Sans', sans-serif;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+#sheet-body h2:focus {
+  outline: none;
+}
+#sheet-body p {
+  margin: 0 0 10px;
+  color: var(--soft);
+}
+#sheet-body b {
+  color: var(--gold);
+  font-weight: 600;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.stats div {
+  padding: 4px;
+  text-align: center;
+}
+.stats strong {
+  display: block;
+  font: 700 28px/1.1 'Pixelify Sans', sans-serif;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+.stats span {
+  color: var(--muted);
+  font: 400 11px var(--label);
+  text-transform: uppercase;
+}
+#toast {
+  /* A message never gets in the way of play. */
+  pointer-events: none;
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 10;
+  max-width: calc(100vw - 24px);
+  padding: 2px 8px;
+  border: 8px solid transparent;
+  border-image: var(--frame-paper) 4 fill / 8px stretch;
+  color: var(--ink);
+  font-weight: 600;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+}
+
+
+/* ---------- the stage ---------- */
+
+main.wrap {
+  padding-top: 14px;
+}
+#stage {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, calc((100vh - 130px) * 16 / 9 + 16px));
+  width: min(100%, calc((100dvh - 130px) * 16 / 9 + 16px));
+  min-width: min(100%, 320px);
+  margin: 0 auto;
+  background: var(--ink);
+}
+#game {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  image-rendering: pixelated;
+  background: var(--ink);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#stage.aiming #game {
+  cursor: none;
+}
+/* The canvas takes focus for the keyboard during a raid; a dashed line round the action would only get in the way. */
+#game:focus,
+#game:focus-visible {
+  outline: none;
+}
+
+/* Menus sit over the scene, which keeps moving behind them. */
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: auto;
+}
+#overlay[hidden] {
+  display: none;
+}
+.menu {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  border: 8px solid transparent;
+  border-image: var(--frame-panel) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+  background: none;
+}
+.menu.wide {
+  width: min(760px, 100%);
+}
+.menu.clear {
+  border: 0;
+  border-image: none;
+  text-align: center;
+}
+.menu h2 {
+  margin: 0 0 6px;
+  font: 700 28px/1.05 'Pixelify Sans', sans-serif;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+.menu h3 {
+  margin: 10px 0 4px;
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.menu p {
+  margin: 0 0 8px;
+  color: var(--soft);
+}
+.kicker {
+  margin-bottom: 2px;
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+.kicker.bad {
+  color: var(--red);
+}
+.kicker.good {
+  color: var(--mint);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.row > .btn {
+  flex: 1 1 auto;
+}
+.logo {
+  margin: 0;
+  font: 700 clamp(30px, 10.5cqw, 84px)/0.95 'Pixelify Sans', sans-serif;
+  color: #ffe9b0;
+  letter-spacing: 2px;
+  text-shadow:
+    0 0 0 #fff,
+    3px 3px 0 #b8402a,
+    6px 6px 0 var(--ink);
+}
+.logo-sub {
+  margin: 8px 0 14px;
+  font: 400 13px/1.4 var(--label);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #7fe8ff;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+.menu.clear .row {
+  justify-content: center;
+}
+.menu.clear .row > .btn {
+  flex: 0 1 260px;
+}
+.card-text {
+  font-size: 19px;
+  line-height: 1.45;
+  color: var(--text);
+  text-shadow: 2px 2px 0 var(--ink);
+  max-width: 560px;
+  margin: 0 auto 6px !important;
+}
+
+/* The Lantern: missions and the stash. */
+.credits {
+  float: right;
+  color: var(--yellow);
+  font: 700 22px/1.2 'Pixelify Sans', sans-serif;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+.list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px;
+  border: 8px solid transparent;
+  border-image: var(--frame-well) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+}
+.list li.locked {
+  opacity: 0.5;
+}
+.list .num {
+  font: 700 24px/1 'Pixelify Sans', sans-serif;
+  color: var(--muted);
+  text-align: center;
+}
+.list li.done .num {
+  color: var(--mint);
+}
+.list strong {
+  display: block;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.list small {
+  display: block;
+  color: var(--muted);
+  font: 400 11px/1.4 var(--label);
+  text-transform: uppercase;
+}
+.list .btn {
+  min-height: 40px;
+  font-size: 15px;
+}
+.ledger {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0;
+  padding: 4px 8px;
+  border: 8px solid transparent;
+  border-image: var(--frame-well) 4 fill / 8px stretch;
+  image-rendering: pixelated;
+}
+.ledger div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ledger div span:first-child {
+  color: var(--soft);
+}
+.ledger .sum {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 2px dashed #2b3558;
+  font-weight: 700;
+}
+.ledger .gold {
+  color: var(--yellow);
+}
+.ledger .bad {
+  color: var(--red);
+}
+
+/* Radio lines: a face, a name, the words. */
+.line {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 10px;
+  align-items: start;
+  margin: 6px 0;
+}
+.face {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(7, 6, 13, 0.6);
+}
+.line b {
+  display: block;
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.line span {
+  display: block;
+  color: var(--text);
+  line-height: 1.35;
+}
+.line.tide span {
+  font-family: var(--label);
+  font-size: 14px;
+  color: #ff8a8a;
+}
+/* In a raid the radio is a compact strip along the bottom, clear of the HUD's corners. */
+#radio {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: max-content;
+  max-width: min(440px, 56%);
+  padding: 3px 8px 4px 4px;
+  background: rgba(7, 6, 13, 0.7);
+  border: 2px solid rgba(43, 53, 88, 0.8);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#radio[hidden] {
+  display: none;
+}
+#radio .line {
+  margin: 0;
+  grid-template-columns: 32px 1fr;
+  gap: 8px;
+}
+#radio .face {
+  width: 32px;
+  height: 32px;
+}
+#radio b {
+  font-size: 10px;
+}
+#radio span {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+/* Touch: a big duck button on the left, flashbang above it. */
+#touch {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  pointer-events: none;
+}
+#touch[hidden] {
+  display: none;
+}
+#touch .btn {
+  pointer-events: auto;
+  min-width: 92px;
+  min-height: 64px;
+  opacity: 0.9;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#touch .btn.held {
+  padding-top: 4px;
+  padding-bottom: 2px;
+  border-image-source: var(--frame-mint);
+  color: #06281c;
+  text-shadow: none;
+}
+#touch.raised {
+  bottom: 96px;
+}
+#pause-btn {
+  position: absolute;
+  right: 8px;
+  top: calc(50% - 20px);
+  min-height: 40px;
+  width: 40px;
+  padding: 0 0 2px;
+}
+#pause-btn[hidden] {
+  display: none;
+}
+.up-cost {
+  color: var(--yellow);
+  font-weight: 700;
+}
+.owned {
+  color: var(--mint);
+  font: 400 12px var(--label);
+  text-transform: uppercase;
+}
+.choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.choice .btn {
+  flex-direction: column;
+  min-height: 92px;
+  white-space: normal;
+}
+.choice .btn small {
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 12px;
+}
+.keys kbd {
+  font: 400 12px/1.6 var(--label);
+  text-transform: uppercase;
+  color: var(--gold);
+}
+@container (max-width: 640px) {
+  .menu h2 {
+    font-size: 22px;
+  }
+  .card-text {
+    font-size: 16px;
+  }
+  .menu {
+    padding: 6px 8px 8px;
+  }
+  .choice {
+    grid-template-columns: 1fr;
+  }
+  .btn.primary {
+    min-height: 52px;
+    font-size: 18px;
+  }
+  #radio span {
+    font-size: 11px;
+  }
+  #radio .face {
+    width: 24px;
+    height: 24px;
+  }
+  #radio .line {
+    grid-template-columns: 24px 1fr;
+  }
+  /* Small screens: keep the radio to a short strip, and the touch buttons out of the way. */
+  #radio {
+    max-width: 50%;
+    padding: 2px 6px 2px 3px;
+  }
+  #radio span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 10px;
+  }
+  #radio b {
+    font-size: 8px;
+  }
+  .logo-sub {
+    margin: 4px 0 8px;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  #touch {
+    left: 6px;
+    bottom: 6px;
+    gap: 6px;
+  }
+  #touch .btn {
+    min-width: 66px;
+    min-height: 46px;
+    padding-inline: 6px;
+    font-size: 14px;
+    opacity: 0.8;
+  }
+  #touch.raised {
+    bottom: 64px;
+  }
+  #pause-btn {
+    right: 4px;
+    width: 36px;
+    min-height: 36px;
+  }
+}
+/* A narrow window: a smaller header so the nav fits. */
+@media (max-width: 420px) {
+  .wrap {
+    padding: 0 8px;
+  }
+  h1 {
+    gap: 8px;
+    font-size: 22px;
+  }
+  h1 img {
+    width: 28px;
+    height: 28px;
+  }
+  nav {
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+/* A phone on its side: a slim header, and the game as tall as the screen allows. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .top {
+    height: 44px;
+  }
+  h1 {
+    gap: 8px;
+    font-size: 20px;
+  }
+  h1 img {
+    width: 26px;
+    height: 26px;
+  }
+  nav {
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 38px;
+    min-height: 36px;
+  }
+  main.wrap {
+    padding-top: 6px;
+  }
+  #stage {
+    width: min(100%, calc((100vh - 70px) * 16 / 9 + 16px));
+    width: min(100%, calc((100dvh - 70px) * 16 / 9 + 16px));
+  }
+}
+/* Phones held upright: suggest turning them. */
+.turn {
+  display: none;
+  margin: 10px auto 0;
+  color: var(--muted);
+  text-align: center;
+  font: 400 12px/1.4 var(--label);
+  text-transform: uppercase;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  .turn {
+    display: block;
+  }
+}

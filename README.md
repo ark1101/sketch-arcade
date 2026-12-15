@@ -1,7 +1,7 @@
 # Sketch Arcade
 
-A small pixel-art web arcade of daily puzzle games. In each one you sketch a plan,
-then watch it play out.
+A small pixel-art web arcade. Eight daily puzzle games, where you sketch a plan and
+then watch it play out, and one story game: a rail shooter in a drowned city.
 
 | Game | Status |
 | --- | --- |
@@ -13,6 +13,7 @@ then watch it play out.
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
 | **Minnow**: a daily reef. Draw a little fish's path home and gather its lost family past barracudas and morays. | Playable |
+| **Floodlight**: a story-mode rail shooter. Duck, shoot and loot your way through a drowned neon city, and choose when to get out. Four missions and a finale. | Playable |
 
 ## The arcade floor
 
@@ -22,8 +23,9 @@ The home page is a little arcade you walk along, not a menu.
   and arrows on the card. The room scrolls in parallax and each cabinet leans in
   perspective as it passes.
 - **Every cabinet runs an attract demo** on its screen: a tiny looping preview of
-  how its game plays, then a HI SCORE page with your best and today's score. A gold
-  star lights up on top of each cabinet once you've done its puzzle today.
+  how its game plays, then a HI SCORE page with your best and today's score (for
+  Floodlight, your best run and how many missions you've cleared). A gold star
+  lights up on top of each cabinet once you've done its puzzle today.
 - **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
   says CREDIT 1, and the view falls into the screen. The game powers on like an old
   CRT. Its arcade button (top left) zooms you back out of the same cabinet.
@@ -32,8 +34,8 @@ The home page is a little arcade you walk along, not a menu.
   odd token someone dropped on the carpet.
 - **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
   shelf by the door. The machine holds 9 prizes a day.
-- **Prize counter.** Every daily puzzle you finish prints 10 tickets, and every
-  claw prize 5; new ones spill out of the counter's dispenser when you arrive (the
+- **Prize counter.** Every daily puzzle you finish prints 10 tickets, and so does
+  every Floodlight mission you clear. Every claw prize prints 5; new ones spill out of the counter's dispenser when you arrive (the
   ticket button top right walks you there). Tickets buy things for the arcade
   itself: a tuxedo, calico or grey cat, mint or sunset neon for the big sign, a
   starry or checkerboard carpet, and a fourth jukebox song. Browsing a prize tries
@@ -64,7 +66,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`, `games/minnow/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`, `games/minnow/`, `games/floodlight/`. |
 | `assets/` | Shared fonts and icons. |
 | `supabase/` | The shared hi-score board's server function and database table. |
 
@@ -500,5 +502,71 @@ Everything below lives in `games/minnow/`.
 | `src/paint.js` | The reef, painted once per day: sand tinted by the water, ripples, seagrass, brain coral, staghorn, plate coral and sea fans, boulders, shells and the anemone's rock. |
 | `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, the path, and the planning overlays (what the barracuda sees, moray reach, shoal tracks). |
 | `src/main.js` | Game flow, drawing and keeping the path at each ridge, panels, saving and sharing. |
+
+## Floodlight
+
+Saint Brine, twelve years after the sea wall broke. The high city kept its feet
+dry; the low city went under, and TIDEWATCH, the machine that runs the flood
+defences, shut the drain gates and never opened them again. You are Wick, a
+salvage runner. Juno flies you in and gets you out under the Moth's floodlight;
+Mags buys what you bring back to the Lantern, her floating market. Then a Hookjaw
+crew turns Lantern Row over looking for something, and the job gets bigger.
+
+It's a rail shooter: the camera carries you from fight to fight, and you shoot,
+duck and reload. It's also an extraction game: every area pays more than the last,
+and you decide when to stop pushing your luck.
+
+| Mission | Where | Areas | Boss |
+| --- | --- | --- | --- |
+| 1. Lantern Row | Night market on the canals | Canal approach (on a skiff), the night market, the parking deck | The Heron, a TIDEWATCH searchlight drone |
+| 2. The Drowned Line | The flooded subway | Platform 9, the tunnel run (on a maintenance cart), the signal room | Ratchet, in a harbour-steel rig |
+| 3. Glasshouse | The drowned aquarium | Jelly hall, shark tunnel, the deep tank | The Bailiff, a walker as tall as the tank |
+| 4. Meridian Spire | The tower over the high city | The atrium, the server floor, the helipad | Gaff, a gunship |
+| Finale. The Long Wall | The sea wall, in a storm | The wall walk (on the maintenance tram), the pump house, the gate crown | The Warden, TIDEWATCH's own crane |
+
+At the end you hold the key to the drain gates, and the story has two endings.
+
+### How to play
+
+- **Shoot**: aim and click, or tap where you want to shoot on a phone.
+- **Duck**: hold Space or the right mouse button (or the DUCK button on a phone;
+  there's a tap-to-toggle setting in How to play). You can only be hit while
+  standing, and staying down a moment reloads.
+- **Read the brackets.** A bracket closes on anyone about to fire. When it turns
+  red, get down or take them out first. Rockets can be shot out of the air.
+- **The clock** only runs while there's shooting, and every fight you clear adds
+  time. If it runs out, Juno has to leave without you.
+- **Salvage**: shoot crates open before the fight ends. Salvage pays x1 in the
+  first area of a mission, x1.5 in the second and x2 in the third.
+- **Pickers** in green are just scavenging. Shooting one costs you score and loot.
+- **Extract or push on.** After each area, bank the bag and leave, or go deeper.
+  Go down and the whole bag is lost. If you extract early, you can deploy straight
+  to the next area later. Clearing a whole mission in one raid pays 50% extra.
+- **The stash** at the Lantern sells upgrades with your credits: bigger magazines,
+  quicker reloads, extra armour plates, a red-dot sight that counts near misses,
+  and a flashbang (F) that freezes every gun for two seconds.
+- **Score** comes from takedowns, time left, accuracy and taking no damage. Your
+  best counts only for a full run of a mission.
+
+Progress, credits and upgrades are saved in `localStorage` under `floodlight:1`.
+The game pauses when its tab loses focus.
+
+### How it works
+
+Everything below lives in `games/floodlight/`.
+
+| File | Job |
+| --- | --- |
+| `src/sim.js` | The fight, at 60 ticks a second and fully deterministic from the area's seed and the player's input (duck, shots, flashbang), so a recorded raid replays exactly. Cover, reloads, enemies popping up from behind props, riding boats or flying in, aim telegraphs, rockets, salvage, pickers, the clock, scoring, and the camera's beats. |
+| `src/bosses.js` | The five bosses, each a set of parts (armour, weak points, a core) and phases of attacks: aimed shots, slams to duck under, salvos, adds, hops. |
+| `src/levels.js` | The fifteen areas: their beats, who comes from where, crates and pickers, the clock and the bonus time per fight. |
+| `src/story.js` | The cast, prologue, briefings and debriefs, radio lines and both endings. |
+| `src/store.js` | The save: credits, upgrades, missions cleared, drop points, best runs, the ending, and stats. |
+| `src/scenes.js` | Paints each area's backdrop once, in parallax layers: canals and neon, the subway, the aquarium tanks, the tower, the sea wall in a storm. |
+| `src/sprites.js` | Raiders, brutes, launchers, divers, drones, turrets, chasers, pickers, crates, cover props, the bosses and the radio portraits. |
+| `src/render.js` | Each frame: the scene, enemies and their brackets, effects, rain, the HUD, banners and the crosshair. |
+| `src/audio.js` | Gunfire and other effects, and a music loop per mood, synthesised with Web Audio. |
+| `src/main.js` | Screens and flow (title, prologue, the Lantern, briefings, the stash, raids, tallies, extraction, the ending), radio, input for mouse, keys and touch, and saving. |
+| `tests/` | A bot that plays like a person (reaction time, misses, late ducks) clears every area with time to spare, and every raid replays exactly. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

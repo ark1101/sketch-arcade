@@ -262,7 +262,33 @@ const STATS_WORDS = {
   },
 }
 
+// Floodlight is a story, not a daily puzzle: its save is one object.
+function floodlightSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem('floodlight:1'))
+    const missions = Array.isArray(s?.missions) ? s.missions : []
+    return {
+      cleared: missions.filter((m) => m?.cleared).length,
+      best: missions.reduce((n, m) => Math.max(n, Number.isInteger(m?.best) ? m.best : 0), 0),
+      credits: Number.isInteger(s?.credits) ? s.credits : 0,
+      ending: s?.ending ?? null,
+      started: !!s?.prologue,
+    }
+  } catch {
+    return { cleared: 0, best: 0, credits: 0, ending: null, started: false }
+  }
+}
+function storyLine() {
+  const f = floodlightSave()
+  if (!f.started) return 'Nobody’s gone out under the floodlight yet. Saint Brine is waiting.'
+  const parts = [f.ending ? 'Story finished' : 'Missions cleared: ' + f.cleared + ' of 5']
+  if (f.best) parts.push('Best run: ' + f.best.toLocaleString('en-US'))
+  parts.push('Credits: $' + f.credits.toLocaleString('en-US'))
+  return parts.join(' · ')
+}
+
 function statsLine(it) {
+  if (it.story) return storyLine()
   const w = STATS_WORDS[it.id]
   if (!w) return ''
   const s = gameStats(it.id)
@@ -281,8 +307,9 @@ function tickerText() {
     dh = gameStats('downhill'),
     at = gameStats('ant-trail'),
     tm = gameStats('tide-moat'),
-    mn = gameStats('minnow')
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
+    mn = gameStats('minnow'),
+    fl = floodlightSave()
+  const bits = ['WELCOME TO SKETCH ARCADE', 'NEW! FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -291,6 +318,8 @@ function tickerText() {
   if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
   if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
+  if (fl.ending) bits.push(fl.ending === 'open' ? 'FLOODLIGHT: THE LOW CITY IS DRYING OUT' : 'FLOODLIGHT: THE WALL STAYS SHUT')
+  else if (fl.cleared) bits.push('FLOODLIGHT: ' + fl.cleared + ' OF 5 MISSIONS CLEARED')
   const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
   const done = live.filter((it) => gameStats(it.id).today != null).length
   if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
@@ -299,7 +328,9 @@ function tickerText() {
     if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
   }
   if (leaders) bits.push('FINISH A PUZZLE AND SIGN THE HI-SCORE BOARD')
-  bits.push('ALL EIGHT MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
+  const machines = items.filter(playable).length
+  const COUNT = ['NO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE']
+  bits.push('ALL ' + (COUNT[machines] || machines) + ' MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
 let ticker = tickerText()
@@ -308,6 +339,8 @@ let ticker = tickerText()
 // 38-pixel screen.
 function screenScores() {
   const out = {}
+  const fl = floodlightSave()
+  if (fl.started) out.floodlight = { best: String(fl.best), today: null, top: null, note: fl.ending ? 'THE END' : fl.cleared + '/5 DONE' }
   for (const it of items) {
     const w = STATS_WORDS[it.id]
     if (it.status !== 'play' || !w) continue
@@ -366,8 +399,9 @@ let scores = screenScores()
 
 // ---------- tickets ----------
 
+// Daily puzzles finished, plus Floodlight missions cleared: each prints tickets.
 function puzzlesDone() {
-  return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0)
+  return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0) + floodlightSave().cleared
 }
 const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH
 let ticketCount = 0
@@ -411,7 +445,7 @@ function renderCard() {
     facts = ''
   if (it.kind === 'cabinet') {
     if (playable(it)) {
-      kicker = `<span class="kicker mint">Free play · Daily puzzle</span>`
+      kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : 'Daily puzzle'}</span>`
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
       if (line) facts = `<p class="facts">${esc(line)}</p>`

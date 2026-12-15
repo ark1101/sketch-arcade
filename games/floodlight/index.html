@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0a1c" />
+    <title>Floodlight · A salvage story</title>
+    <meta
+      name="description"
+      content="A rail shooter set in a drowned neon city. Duck behind cover, shoot back, grab the salvage and decide when to get out. Four missions and a finale."
+    />
+    <meta property="og:title" content="Floodlight · A salvage story" />
+    <meta property="og:description" content="Duck, shoot, loot, and get out under the floodlight. Four missions and a finale in the drowned city of Saint Brine." />
+    <link rel="icon" href="../../assets/floodlight.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css?v=2" />
+    <script type="module" src="./src/main.js?v=3"></script>
+  </head>
+  <body>
+    <script>
+      // Arriving through an arcade cabinet: the screen powers on.
+      try {
+        if (sessionStorage.getItem('arcade:enter') === 'floodlight') {
+          sessionStorage.removeItem('arcade:enter')
+          document.documentElement.classList.add('crt-on')
+        }
+      } catch {}
+    </script>
+    <div class="crt" aria-hidden="true"></div>
+    <header>
+      <div class="wrap top">
+        <h1><img src="../../assets/floodlight.svg" width="40" height="40" alt="" /><span><em>Floodlight</em></span></h1>
+        <nav aria-label="Game options">
+          <a class="icon-btn" id="to-arcade" href="../../" aria-label="Back to the arcade" title="Back to the arcade"></a>
+          <button class="icon-btn" data-act="help" aria-label="How to play" title="How to play"></button>
+          <button class="icon-btn" data-act="stats" aria-label="My stats" title="My stats"></button>
+          <button class="icon-btn" data-act="sound" aria-label="Sound" title="Sound"></button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="stage">
+        <canvas id="game" width="320" height="180" tabindex="0" aria-label="Floodlight. Aim with the mouse or your finger and click or tap to shoot. Hold Space or the right mouse button to duck and reload."
+          >Your browser needs canvas support to play.</canvas
+        >
+        <div id="radio" aria-live="polite" hidden></div>
+        <div id="touch" hidden>
+          <button type="button" class="btn" id="duck-btn">DUCK</button>
+          <button type="button" class="btn" id="flash-btn" hidden>FLASH</button>
+        </div>
+        <button type="button" class="icon-btn" id="pause-btn" aria-label="Pause" title="Pause" hidden></button>
+        <div id="overlay"></div>
+      </div>
+      <p class="turn">Turn your phone sideways for a bigger view.</p>
+      <footer><span id="foot"></span><button class="link" data-act="help">How to play</button></footer>
+      <noscript>Floodlight needs JavaScript to run.</noscript>
+    </main>
+    <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

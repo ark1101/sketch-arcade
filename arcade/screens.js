@@ -339,7 +339,57 @@ function tideMoat(g, t) {
   }
 }
 
+// ---------- Floodlight: a shootout on the canal under a sweeping light ----------
+
+function floodlight(g, t) {
+  const u = t % 7
+  for (let y = 0; y < SH; y++) R(g, 0, y, SW, 1, y < 8 ? '#0b0a1f' : y < 16 ? '#150f30' : '#1f1440')
+  // The skyline, its windows, and the canal below.
+  for (let k = 0; k < 7; k++) {
+    const x = k * 6 - 1,
+      h = 6 + Math.floor(h3(k, 5) * 10)
+    R(g, x, 22 - h, 6, h, '#251c48')
+    R(g, x, 22 - h, 6, 1, '#33285c')
+    for (let y = 23 - h; y < 21; y += 2) for (let i = 1; i < 5; i += 2) if (h3(k, y, i) < 0.3) P(g, x + i, y, h3(i, y) < 0.5 ? '#ffcf6a' : '#7fe8ff')
+  }
+  R(g, 0, 22, SW, 10, '#0c2236')
+  for (let k = 0; k < 6; k++) R(g, (k * 7 + Math.floor(t * 4)) % SW, 24 + (k % 4) * 2, 3, 1, '#2d5f7a')
+  // The Moth's floodlight sweeping the water.
+  const bx = 19 + Math.sin(t * 0.8) * 12
+  for (let y = 0; y < SH; y++) {
+    const half = 1 + y * 0.16
+    const cx = 19 + (bx - 19) * (y / SH)
+    g.fillStyle = 'rgba(255,248,200,0.08)'
+    g.fillRect(Math.round(cx - half), y, Math.round(half * 2) + 1, 1)
+  }
+  // A Hookjaw rises behind a crate, a bracket closes on them, and down they go.
+  R(g, 22, 22, 9, 5, '#6a4a2e')
+  R(g, 22, 22, 9, 1, '#8a6a44')
+  const rise = Math.min(1, seg(u, 0.8, 1.2)) * (u < 3.6 ? 1 : 1 - seg(u, 3.6, 4))
+  const down = u > 3.1
+  if (rise > 0 && !(down && Math.floor(u * 8) % 2)) {
+    const y = Math.round(22 - rise * 7)
+    R(g, 25, y, 3, 2, '#c0562c')
+    P(g, 26, y, '#7ff0ff')
+    R(g, 24, y + 2, 5, 5, '#c0562c')
+    if (!down) R(g, 20, y + 3, 5, 1, '#3a3f4a')
+  }
+  if (u > 1.2 && u < 3.1) {
+    const half = Math.round(3 + (1 - seg(u, 1.2, 3.1)) * 6)
+    const c = u > 2.4 ? '#ff3b3b' : '#ffe86a'
+    const cy = 18
+    for (const [x, y] of [[26 - half, cy - half], [26 + half, cy - half], [26 - half, cy + half], [26 + half, cy + half]]) P(g, x, y, c)
+  }
+  // The crosshair finds them.
+  const cx = Math.round(mix(10, 26, seg(u, 0.4, 2.6))),
+    cy = Math.round(mix(10, 18, seg(u, 0.4, 2.6)))
+  for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) P(g, cx + dx, cy + dy, '#ffffff')
+  if (u > 2.9 && u < 3.1) R(g, 25, 16, 3, 3, '#fff2a0')
+  if (u > 4.4 && u < 6.4) band(g, '+100', 9, '#ffd36b')
+}
+
 const DEMOS = {
+  floodlight,
   'frame-job': frameJob,
   firebreak,
   minnow,
@@ -400,6 +450,11 @@ function hiScore(g, u, score, color) {
     else lines.push('YOU', score.today)
     const k = Math.floor(u / 1.1) % lines.length
     drawText(g, lines[k], SW / 2, 21, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
+    return
+  }
+  // A story game has no "today": it says how far you've got instead.
+  if (score.note) {
+    if (Math.floor(u * 3) % 2 === 0 || score.best) drawText(g, score.note, SW / 2, 21, color, { center: true })
     return
   }
   // Today, or a nudge to play it.
