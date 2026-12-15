@@ -8,7 +8,8 @@ then watch it play out.
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
 | **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
-| Minnow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
+| Minnow, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -52,7 +53,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -230,5 +231,44 @@ Everything below lives in `games/snowplow/`.
 | `src/paint.js` | The town, painted once per day: drifted snow, yards, houses, pines, snowmen and the four buildings, plus a plowed copy of every street with its snowbanks, and the sprites for the plow and the bus. |
 | `src/render.js` | Composes each frame: the streets cleared so far (the one being plowed revealed up to the blade), fresh snow settling on them, lit houses, the plow and bus, night light warming to dawn at 7:00, chimney smoke, falling snow, and the route overlays. |
 | `src/main.js` | Game flow, route drawing, panels, saving and sharing. |
+
+## Herd
+
+Twelve sheep graze at the bottom of the field. Bring them through two gates and
+into the pen at the top, steering only the sheepdog. Everyone gets the same field
+each day; practice fields are random.
+
+### How to play
+
+- **Draw the dog's run.** Drag from the dog to draw where she runs, then whistle.
+  Tap to add a straight line, and Undo takes back a stroke.
+- **The flock.** Sheep run from the dog once she's inside the dotted circle, try to
+  stay together, and match each other's pace. Come at them from behind to drive
+  them on, from the side to turn them. Alarm spreads through the flock, so a scare
+  at the back moves the front.
+- **Pauses.** The field stops for your next run when the whole flock is through a
+  gate, or when the dog has finished her run and sat for a moment.
+- **Scoring.** 100 points for every sheep in the pen. Pen all twelve and every
+  second left of the 2½ minutes is worth 5 more. Only your first try of the day
+  counts.
+- **Keys.** Ctrl+Z undoes a stroke, Enter whistles.
+
+Share links carry every run of the dog (`#day/2026-12-15/1610/C0Ek…`), so a friend's
+game replays them to check the score and can play your trial back. The share text is
+a row of sheep: one for each penned, a cloud for each stray.
+
+### How it works
+
+Everything below lives in `games/herd/`.
+
+| File | Job |
+| --- | --- |
+| `src/field.js` | Builds a day's field from its seed: the pen, two tilted fences with gates on opposite sides, the flock's start, and a pond, trees, rocks and bushes kept clear of the gates. Uses squared distances only, so every browser builds the same field. |
+| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from the dog's paths. Also the pause rules and the score. |
+| `src/solver.js` | A plain sheepdog that circles behind the flock and walks it toward the next gate. The tests use it to check that every field can be penned. |
+| `src/codec.js` | Packs the dog's paths into a share link (first point in full, then small zigzag-coded steps), and simplifies a drawn path to the points that matter. |
+| `src/paint.js` | The field, painted once per day: mown grass, flowers, the pen with its straw and trough, the pond, fences with open gates, trees, rocks and bushes, and the sheep and dog sprites in four directions. |
+| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, the dog's run and reach, the next gate's chevrons, and sheep names on hover. |
+| `src/main.js` | Game flow, drawing, the live simulation, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

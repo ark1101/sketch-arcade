@@ -171,7 +171,7 @@ function gameStats(id) {
   const days =
     id === 'frame-job'
       ? savedDays('frame-job:1:', (s) => s.total ?? 0)
-      : id === 'firebreak' || id === 'snowplow'
+      : id === 'firebreak' || id === 'snowplow' || id === 'herd'
         ? savedDays(id + ':1:', (s) => s.score ?? 0)
         : {}
   const scores = Object.values(days)
@@ -200,6 +200,13 @@ const STATS_WORDS = {
     best: 'Best night',
     unit: ['night', 'nights'],
   },
+  herd: {
+    none: 'No sheep penned yet. Today’s flock is grazing.',
+    today: 'Today',
+    notYet: 'Today’s flock is still out in the field',
+    best: 'Best day',
+    unit: ['day', 'days'],
+  },
 }
 
 function statsLine(it) {
@@ -216,11 +223,13 @@ function statsLine(it) {
 function tickerText() {
   const fj = gameStats('frame-job'),
     fb = gameStats('firebreak'),
-    sp = gameStats('snowplow')
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS']
+    sp = gameStats('snowplow'),
+    hd = gameStats('herd')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
+  if (hd.best) bits.push('YOUR BEST FLOCK: ' + hd.best + ' PTS')
   bits.push('MORE GAMES COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }

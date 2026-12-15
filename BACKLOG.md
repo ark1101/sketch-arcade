@@ -9,7 +9,7 @@
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
 - **Coming-soon cabinets** for the games below, which spit your coin back out.
 - **Firebreak** is the second playable cabinet.
-- **Snowplow** is the third.
+- **Snowplow** is the third, and **Herd** the fourth.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -23,21 +23,19 @@
 
 ## Other games to explore
 
-Firebreak and Snowplow are built (see the README). The rest each keep the same core loop as Frame
+Firebreak, Snowplow and Herd are built (see the README). The rest each keep the same core loop as Frame
 Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
 and share a daily score.
 
 | Game | What you draw | What the simulation does | Pause moment | Build difficulty |
 | --- | --- | --- | --- | --- |
 | **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
-| **Herd** | Only the sheepdog's path, never the sheep's | The flock moves as a group and runs from the dog | The flock reaches each gate | Medium |
 | **Downhill Line** | A ski line down a mountain | Speed builds going straight downhill; sharp carves cost speed; ice and trees | Each gate section | Medium |
 | **Ant Trail** | One scent trail from the nest to food | 40 ants follow it with wobble; tight spots jam up; a beetle and rain interfere | The first ant reaches food; then you draw the trip home | Medium |
 | **Tide Moat** | Channels dug in the sand | The tide rises and water flows downhill toward your sandcastle | Between waves | Harder |
 
 Notes:
 
-- **Herd** is indirect control: you move the dog, and the sheep react to it.
 - **Downhill Line** can put the whole route in the share link, so a friend races your
   ghost run, not just your score.
 - **Ant Trail** has one path used by 40 runners at once, so a narrow spot becomes a
@@ -80,3 +78,10 @@ Notes:
   Firebreak's wind shift.
 - **Salt.** A limited load of salt that keeps a street clear of new snow.
 - **Share picture.** A small image of the cleared town for the share card.
+
+## Herd, later
+
+- **A stubborn sheep.** The black sheep wanders off on its own unless the dog
+  keeps an eye on it.
+- **Weather.** Rain makes the flock bunch up; a gusty day spooks them.
+- **More fields.** Three gates, a stream with a bridge, or a lane between hedges.

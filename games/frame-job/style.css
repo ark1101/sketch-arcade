@@ -692,6 +692,8 @@ a.btn {
   text-transform: uppercase;
 }
 #toast {
+  /* A message never gets in the way of drawing on the map. */
+  pointer-events: none;
   position: fixed;
   left: 50%;
   bottom: 24px;
