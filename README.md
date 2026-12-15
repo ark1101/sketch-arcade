@@ -7,7 +7,8 @@ then watch it play out.
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
 | **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
-| Minnow, Snowplow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
+| Minnow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -28,7 +29,7 @@ The home page is a little arcade you walk along, not a menu.
   shelf by the door. The machine holds 9 prizes a day.
 - **Jukebox** with three original chiptune songs, synthesised in the browser.
 - **And** a cat who naps on the cabinets, a neon sign you can poke, an LED ticker
-  with your Frame Job stats, and rain on the door.
+  with your best scores, and rain on the door.
 
 Sound starts with your first tap or key press, as browsers require; the speaker
 button (top right) mutes it. With reduced motion turned on, the zooms, CRT effects
@@ -51,7 +52,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -185,5 +186,49 @@ Everything below lives in `games/firebreak/`.
 
 As in Frame Job, saves keep only the cells you dug, and the result is rebuilt by
 replaying them.
+
+## Snowplow
+
+It snowed all night. You have one plow, from 4:00 until the school bus leaves at
+7:00: plan its route to dig out as much of town as you can. Everyone gets the same
+town each day; practice towns are random.
+
+### How to play
+
+- **Draw the route.** Drag from the plow along the streets. Tap any corner to drive
+  there the quickest way, and drag back along your line to take streets off it. With
+  a mouse, hovering a corner previews the way there and when you'd arrive.
+- **Time.** A clear road takes 2 minutes, snow 4, and deep drifts 6. The snow keeps
+  falling, so unplowed streets get slower as the night goes on, and cleared ones
+  slowly fill back in. Each day's storm has its own shape: easing off, getting
+  heavier, steady, or in squalls.
+- **Fuel.** Every street uses a block of fuel. Passing the gas station fills the
+  tank, which takes 3 minutes.
+- **Scoring.** 10 points for every home on a street you clear, 40 for each of the
+  three early shifts whose street is open by the time on their tag, and 150 if the
+  bus finds cleared streets all the way from its garage to school at 7:00. The board
+  shows the score of the route as drawn, so you can tune it before you start.
+- **Then watch.** The plow drives the route with the clock running, houses light up
+  as their street is cleared, and at 7:00 the bus sets off, or gets stuck.
+- **Keys.** Arrows drive one street, Backspace takes one back, Ctrl+Z undoes, and
+  Enter starts the plow.
+
+Share links look like `#day/2026-12-15/630/As…`: the same town, your score to beat,
+and the route, two bits a street. The share text includes a 6 × 4 emoji map of the
+cleared streets.
+
+### How it works
+
+Everything below lives in `games/snowplow/`.
+
+| File | Job |
+| --- | --- |
+| `src/town.js` | Builds a day's town from its seed: a 7 × 9 grid of corners with a few streets closed (never leaving a dead end or a cut-off corner), houses in a pinwheel of four lots per block, the depot, bus garage, school and gas station, drifts, the storm, and the three early shifts at sensible distances from the depot. |
+| `src/plow.js` | The night in whole minutes: how deep each street is at any moment, how long it takes to drive, fuel and refuelling, the bus's way to school, and the score. A route is a list of directions, so it replays exactly. |
+| `src/solver.js` | A greedy driver that keeps heading for the best value per minute while keeping enough fuel to reach the gas station. The tests use it to check that every town lets the bus through, and still leaves plenty to beat. |
+| `src/codec.js` | Packs a route into a share link: a two-character length, then three moves per character. |
+| `src/paint.js` | The town, painted once per day: drifted snow, yards, houses, pines, snowmen and the four buildings, plus a plowed copy of every street with its snowbanks, and the sprites for the plow and the bus. |
+| `src/render.js` | Composes each frame: the streets cleared so far (the one being plowed revealed up to the blade), fresh snow settling on them, lit houses, the plow and bus, night light warming to dawn at 7:00, chimney smoke, falling snow, and the route overlays. |
+| `src/main.js` | Game flow, route drawing, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

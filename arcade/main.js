@@ -169,7 +169,11 @@ function savedDays(prefix, points) {
 }
 function gameStats(id) {
   const days =
-    id === 'frame-job' ? savedDays('frame-job:1:', (s) => s.total ?? 0) : id === 'firebreak' ? savedDays('firebreak:1:', (s) => s.score ?? 0) : {}
+    id === 'frame-job'
+      ? savedDays('frame-job:1:', (s) => s.total ?? 0)
+      : id === 'firebreak' || id === 'snowplow'
+        ? savedDays(id + ':1:', (s) => s.score ?? 0)
+        : {}
   const scores = Object.values(days)
   return { played: scores.length, best: scores.reduce((a, b) => Math.max(a, b), 0), today: days[today] ?? null }
 }
@@ -189,6 +193,13 @@ const STATS_WORDS = {
     best: 'Best fire',
     unit: ['fire', 'fires'],
   },
+  snowplow: {
+    none: 'No roads plowed yet. Today’s town is snowed in.',
+    today: 'Today',
+    notYet: 'Today’s town is still snowed in',
+    best: 'Best night',
+    unit: ['night', 'nights'],
+  },
 }
 
 function statsLine(it) {
@@ -204,10 +215,12 @@ function statsLine(it) {
 
 function tickerText() {
   const fj = gameStats('frame-job'),
-    fb = gameStats('firebreak')
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND']
+    fb = gameStats('firebreak'),
+    sp = gameStats('snowplow')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
+  if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
   bits.push('MORE GAMES COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
