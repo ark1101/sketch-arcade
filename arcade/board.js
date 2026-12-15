@@ -131,13 +131,18 @@ export async function submitRun({ game, day, code, initials, player }) {
 
 // ---------- watching a run from the board ----------
 
-// Loads a run's link in this page, flagged so the game starts the replay.
-export function watchRun(hash, who) {
+// Flags a run's link so the game that loads it starts the replay.
+export function flagWatch(hash, who) {
   try {
     sessionStorage.setItem(WATCH, JSON.stringify({ hash, who }))
   } catch {
     /* no storage: the link still loads, ready to watch */
   }
+}
+
+// Loads a run's link in this page, flagged so the game starts the replay.
+export function watchRun(hash, who) {
+  flagWatch(hash, who)
   if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'))
   else location.hash = hash
 }
@@ -202,14 +207,24 @@ function injectStyle() {
   document.head.appendChild(s)
 }
 
-// One game's board. `onChange` is called when the panel line needs redrawing,
-// `noun` names a run in the empty-board line ("Nobody has swum today's reef yet").
-export function makeBoard({ game, onChange = () => {}, empty = 'Nobody is on today’s board yet.' }) {
+// One game's board (the hub switches it between games with `show`).
+// `onChange` is called when the panel line needs redrawing, `empty` fills an
+// empty board, `onWatch(hash, who, game)` plays a run (by default here, in this
+// page) and `canWatch(game, row)` keeps today's runs hidden from anyone who
+// hasn't played today's puzzle yet.
+export function makeBoard({
+  game,
+  onChange = () => {},
+  empty = 'Nobody is on today’s board yet.',
+  onWatch = watchRun,
+  canWatch = () => true,
+}) {
   const sheet = document.getElementById('sheet')
   const body = document.getElementById('sheet-body')
   injectStyle()
   const sending = new Set()
   const failed = new Map()
+  let title = null
   let view = null // the board sheet when it's open: { day, tab, data, error }
 
   const sent = (day) => load(sentKey(game, day))
@@ -338,7 +353,7 @@ export function makeBoard({ game, onChange = () => {}, empty = 'Nobody is on tod
         data.rows
           .map((row, i) => {
             const me = st?.rank && row.day === day && row.code === st.code
-            const hash = runHash(game, row)
+            const hash = canWatch(game, row) ? runHash(game, row) : null
             const when = tab === 'all' ? `<span class="hs-day">${shortDay(row.day)}</span>` : '<span></span>'
             const watch = hash
               ? `<button type="button" class="hs-watch" data-board="watch" data-hash="${esc(hash)}" data-who="${esc(row.initials)}" aria-label="Watch ${esc(row.initials)}’s run" title="Watch this run">${PLAY_ICON}</button>`
@@ -355,11 +370,12 @@ export function makeBoard({ game, onChange = () => {}, empty = 'Nobody is on tod
       else if (st?.refused) note = 'Your score wasn’t signed. ' + esc(st.refused)
       else if (signing) note = 'Signing your score…'
       else if (st && !myInitials()) note = `<button type="button" data-board="sign" data-day="${day}">Sign your score</button> to join the board.`
+      else if (!st && day === localDay()) note = 'Finish today’s puzzle on your first try to get on the board.'
     } else if (data?.total) note = 'The best single days since the board opened.'
     const who = myInitials()
     const sig = who ? ` Signed as ${esc(who)} · <button type="button" data-board="rename">change</button>` : ''
     openSheet(
-      `<h2 id="sheet-title">Hi-scores <span class="hs-dim">· ${tab === 'today' ? shortDay(day) : 'all time'}</span></h2>${tabs}${list}<p class="hs-note">${note}${sig}</p>`,
+      `<h2 id="sheet-title">${title ? esc(title) : 'Hi-scores'} <span class="hs-dim">· ${tab === 'today' ? shortDay(day) : 'all time'}</span></h2>${tabs}${list}<p class="hs-note">${note}${sig}</p>`,
       `<button type="button" class="btn primary" data-board="close">Close</button>`,
     )
   }
@@ -384,7 +400,7 @@ export function makeBoard({ game, onChange = () => {}, empty = 'Nobody is on tod
       case 'watch':
         view = null
         sheet.close()
-        return watchRun(b.dataset.hash, b.dataset.who)
+        return onWatch(b.dataset.hash, b.dataset.who, game)
       case 'close':
         view = null
         return sheet.close()
@@ -392,5 +408,16 @@ export function makeBoard({ game, onChange = () => {}, empty = 'Nobody is on tod
   })
   sheet.addEventListener('close', () => (view = null))
 
-  return { finished, line, open: (day) => showBoard(day, 'today'), send }
+  return {
+    finished,
+    line,
+    open: (day) => showBoard(day, 'today'),
+    // The hub's way in: any game's board, titled with the game's name.
+    show(day, g, opts = {}) {
+      game = g
+      empty = opts.empty || 'Nobody is on today’s board yet.'
+      title = opts.title || null
+      return showBoard(day, 'today')
+    },
+  }
 }

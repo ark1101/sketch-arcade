@@ -7,6 +7,7 @@ import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS }
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH } from './prizes.js'
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+import { makeBoard, fetchLeaders, fmtScore, place, flagWatch } from './board.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -61,6 +62,9 @@ const session = {
 const { items, width: worldWidth } = layout(ATTRACTIONS)
 const indexOf = (id) => items.findIndex((it) => it.id === id)
 const today = dayOf()
+// Today's top three for every game, from the shared hi-score board. Null until
+// it answers (or if it can't be reached), and then the arcade simply shows less.
+let leaders = null
 
 let AW = 320,
   AH = 200,
@@ -290,6 +294,11 @@ function tickerText() {
   const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
   const done = live.filter((it) => gameStats(it.id).today != null).length
   if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
+  for (const it of live) {
+    const top = leaders?.[it.id]?.[0]
+    if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
+  }
+  if (leaders) bits.push('FINISH A PUZZLE AND SIGN THE HI-SCORE BOARD')
   bits.push('ALL EIGHT MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
@@ -304,10 +313,55 @@ function screenScores() {
     if (it.status !== 'play' || !w) continue
     const s = gameStats(it.id)
     const fmt = (v) => (s.timed ? secs(v) : w.suffix?.startsWith('%') ? v + '%' : String(v))
-    out[it.id] = { best: s.played ? fmt(s.best) : null, today: s.today != null ? fmt(s.today) : null }
+    const top = leaders?.[it.id]?.[0]
+    out[it.id] = {
+      best: s.played ? fmt(s.best) : null,
+      today: s.today != null ? fmt(s.today) : null,
+      top: top ? { initials: top.initials, score: fmt(top.score) } : null,
+    }
   }
   return out
 }
+
+// ---------- the shared hi-score board ----------
+
+async function loadLeaders() {
+  try {
+    leaders = await fetchLeaders(today)
+  } catch {
+    return
+  }
+  ticker = tickerText()
+  scores = screenScores()
+  if (items[sel]?.kind === 'cabinet') renderCard()
+}
+
+// The board as a strip on a machine's card. Tapping it opens the full board.
+function boardStrip(it) {
+  if (!leaders || !STATS_WORDS[it.id]) return ''
+  const rows = leaders[it.id] || []
+  const list = rows.length
+    ? rows.map((r, i) => `<span><i>${place(i + 1)}</i>${esc(r.initials)} ${esc(fmtScore(it.id, r.score))}</span>`).join('')
+    : '<span class="none">Nobody yet today. Be the first!</span>'
+  return `<button type="button" class="hs-strip" data-act="board" aria-label="Today’s hi-scores for ${esc(it.title)}"><b>Hi-scores</b>${list}<em aria-hidden="true">›</em></button>`
+}
+
+const board = makeBoard({
+  game: 'frame-job',
+  // Watching from the hub opens the game, which starts the replay.
+  onWatch: (hash, who, game) => {
+    const it = items[indexOf(game)]
+    if (!it) return
+    flagWatch(hash, who)
+    go({ id: it.id, href: it.href + hash })
+  },
+  // No peeking at today's answers before playing today's puzzle.
+  canWatch: (game, row) => row.day !== today || gameStats(game).today != null,
+})
+const sheet = $('#sheet')
+sheet.addEventListener('click', (e) => {
+  if (e.target === sheet) sheet.close()
+})
 let scores = screenScores()
 
 // ---------- tickets ----------
@@ -361,6 +415,7 @@ function renderCard() {
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
       if (line) facts = `<p class="facts">${esc(line)}</p>`
+      facts += boardStrip(it)
     } else {
       kicker = `<span class="kicker pink">Coming soon</span>`
       actions = btn('play', '<i class="coin"></i>Try the coin slot', '')
@@ -1074,7 +1129,7 @@ canvas.addEventListener(
 )
 
 document.addEventListener('keydown', (e) => {
-  if (zoom || e.altKey || e.ctrlKey || e.metaKey) return
+  if (zoom || sheet.open || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') select(sel - 1)
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') select(sel + 1)
@@ -1104,6 +1159,10 @@ document.addEventListener('click', (e) => {
   else if (act === 'shopNext') browseTo(browse + 1)
   else if (act === 'shopMain') shopMain()
   else if (act === 'tickets') select(indexOf('counter'))
+  else if (act === 'board') {
+    const it = items[sel]
+    board.show(today, it.id, { title: it.title, empty: STATS_WORDS[it.id]?.notYet ? 'Nobody on the board yet. ' + STATS_WORDS[it.id].notYet + '.' : undefined })
+  }
   else if (act === 'sound') {
     setEnabled(!isEnabled())
     store.set('sound', isEnabled())
@@ -1125,6 +1184,7 @@ setEnabled(store.get('sound', true))
 soundButton()
 checkTickets({ delay: 1.6 })
 renderCard()
+loadLeaders()
 resize()
 window.addEventListener('resize', resize)
 
@@ -1154,6 +1214,7 @@ window.addEventListener('pageshow', (e) => {
   if (left) arriveFrom(left)
   left = null
   renderCard()
+  loadLeaders()
 })
 window.addEventListener('pagehide', () => stopSong())
 
