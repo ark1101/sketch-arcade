@@ -37,6 +37,7 @@ const blank = () => ({
   missions: MISSIONS.map(() => ({ cleared: false, best: 0, drop: 0, clears: 0 })),
   prologue: false,
   ending: null,
+  sold: false, // Meridian pays for the key once
   stats: { raids: 0, extracts: 0, fails: 0, kills: 0, banked: 0 },
 })
 
@@ -55,6 +56,7 @@ export function load() {
   })
   b.prologue = !!s.prologue
   b.ending = s.ending === 'open' || s.ending === 'sell' ? s.ending : null
+  b.sold = !!s.sold || b.ending === 'sell'
   for (const k of Object.keys(b.stats)) b.stats[k] = int(s.stats?.[k], 0, 1e9)
   return b
 }

@@ -480,16 +480,20 @@ function choice() {
     <p>TIDEWATCH waits for an order. On the radio, Meridian makes an offer.</p>
     <div class="choice">
       ${btn('ending', 'Open the drain gates<small>Let the low city drain</small>', 'primary', 'data-end="open"')}
-      ${btn('ending', 'Sell the key<small>Meridian pays ' + money(SELL_PRICE) + '</small>', 'gold', 'data-end="sell"')}
+      ${btn('ending', 'Sell the key<small>' + (S.sold ? 'Meridian already paid' : 'Meridian pays ' + money(SELL_PRICE)) + '</small>', 'gold', 'data-end="sell"')}
     </div>
   </div>`)
 }
 
 function ending(which) {
   const e = ENDINGS[which]
-  const firstSale = which === 'sell'
+  const firstSale = which === 'sell' && !S.sold
   S.ending = which
-  if (firstSale) S.credits += SELL_PRICE
+  if (firstSale) {
+    S.sold = true
+    S.credits += SELL_PRICE
+    S.stats.banked += SELL_PRICE
+  }
   save(S)
   screen = 'ending'
   setBackdrop(which === 'open' ? MISSIONS[0].areas[1] : MISSIONS[4].areas[2])
