@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { newRaid, step, replay, loadout, KIND, TPS, recorder, hitTest, hitBox } from '../src/sim.js'
+import { newRaid, step, replay, loadout, KIND, TPS, recorder, hitTest, hitBox, MODES, comboMult, starsFor, COMBO_STEP } from '../src/sim.js'
 import { BOSS_DEFS, BOSSES } from '../src/bosses.js'
 import { MISSIONS_AREAS, AREAS } from '../src/levels.js'
 import { MISSIONS, CAST, ENDINGS } from '../src/story.js'
@@ -167,4 +167,43 @@ test('input logs only record changes and replay exactly', () => {
     [4, { duck: false, shots: [[10, 20]] }],
   ])
   assert.ok(TPS === 60)
+})
+
+test('story is gentler and hard is tougher, and both can be cleared', () => {
+  const area = AREAS['m2-signal']
+  const story = newRaid(area, { mode: 'story' }),
+    normal = newRaid(area),
+    hard = newRaid(area, { mode: 'hard' })
+  assert.ok(story.timer > normal.timer && normal.timer > hard.timer)
+  assert.equal(story.player.plates, normal.player.plates + 1)
+  assert.equal(newRaid(area, { mode: 'nonsense' }).modeKey, 'normal')
+  for (const mode of ['story', 'hard'])
+    for (const id of ['m1-canal', 'm3-deeptank', 'f-crown']) {
+      const { raid, log } = playArea(AREAS[id], { gear: loadout(), skill: HUMAN, seed: 4, mode })
+      assert.equal(raid.result.how, 'clear', mode + ' ' + id)
+      assert.equal(raid.result.mode, mode)
+      assert.equal(replay(AREAS[id], log, { gear: loadout(), mode }).result.score, raid.result.score)
+    }
+})
+
+test('takedowns in a row build a combo; a miss or a hit breaks it', () => {
+  assert.equal(comboMult(0), 1)
+  assert.equal(comboMult(COMBO_STEP - 1), 1)
+  assert.equal(comboMult(COMBO_STEP), 1.5)
+  assert.equal(comboMult(1000), 3)
+  const raid = newRaid(AREAS['m1-market'])
+  while (raid.phase !== 'fight') step(raid, {})
+  raid.stats.combo = 7
+  for (let i = 0; i < 10; i++) step(raid, {})
+  step(raid, { shots: [[2, 2]] })
+  assert.equal(raid.stats.combo, 0, 'a miss breaks it')
+  assert.ok(raid.events.some((e) => e.type === 'comboLost'))
+})
+
+test('stars: one for getting out, three for a perfect area', () => {
+  assert.equal(starsFor('down', 1, 0), 0)
+  assert.equal(starsFor('clear', 0.3, 3), 1)
+  assert.equal(starsFor('clear', 0.65, 1), 2)
+  assert.equal(starsFor('clear', 0.8, 1), 2)
+  assert.equal(starsFor('clear', 0.8, 0), 3)
 })

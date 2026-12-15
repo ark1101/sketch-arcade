@@ -118,16 +118,25 @@ it out, pause and redraw, and share a daily score.
   the worst of it.
 - **Share picture.** The beach at high tide with your trenches, for the share card.
 
+## Floodlight, shipped since launch
+
+- **Difficulty**: Story, Normal and Hard (after the finale), each scaling wind-ups,
+  the clock, armour and score.
+- **Combos** for takedowns in a row, with a meter in the HUD.
+- **Stars** per area (up to 45), each new one paying credits.
+- **Arcade run** after the finale: all fifteen areas, three continues, one score.
+- **First-time hints** for ducking, crates and pickers.
+- **Controllers**: stick aiming, triggers to fire and duck, d-pad menus.
+- **Boss warning cards** that say what each boss is, and a red pulse at the edges
+  of the screen on your last plate.
+
 ## Floodlight, later
 
 - **Shared hi-scores.** Raids are deterministic and already record their input, so
   the server could replay a full mission run to check its score, like the daily
   games. It needs a weekly or all-time board, since there's no daily seed.
-- **Arcade mode.** All fifteen areas in a row with three continues and no
-  extracting, for a single score.
-- **Hard mode** after the ending: faster brackets, fewer seconds per fight.
-- **Gamepad** aiming with a stick, and a light-gun feel with the mouse locked to
-  the screen.
+- **Light-gun feel**: the mouse locked to the screen (pointer lock), with the
+  sight drifting a touch under fire.
 - **More stash**: a second sidearm for bosses, a scope that slows the bracket you
   aim at.
 

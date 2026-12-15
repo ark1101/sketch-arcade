@@ -113,4 +113,13 @@ export const ENDINGS = {
     radio: [['juno', 'It’s a lot of money, Wick. I hope it’s enough.']],
   },
 }
+// What each boss is, for its warning card.
+export const BOSS_TITLES = {
+  heron: 'TIDEWATCH SEARCHLIGHT DRONE',
+  ratchet: 'HOOKJAW LIEUTENANT',
+  bailiff: 'TIDEWATCH TANK WALKER',
+  gaff: 'MERIDIAN GUNSHIP',
+  warden: 'THE CRANE ON THE GATE',
+}
+
 export const SELL_PRICE = 5000

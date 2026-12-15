@@ -36,6 +36,25 @@ export const KIND = {
 }
 export const hostile = (e) => !KIND[e.kind].neutral && e.kind !== 'rocket'
 
+// How hard the city fights back. `aim` scales every wind-up (bigger is slower),
+// `time` the clock, `plates` adds armour, and `score` scales the area score.
+export const MODES = {
+  story: { aim: 1.35, time: 1.4, plates: 1, score: 0.5, name: 'Story' },
+  normal: { aim: 1, time: 1, plates: 0, score: 1, name: 'Normal' },
+  hard: { aim: 0.72, time: 0.8, plates: 0, score: 1.5, name: 'Hard' },
+}
+
+// Takedowns in a row without a miss build a multiplier on their points.
+export const COMBO_STEP = 5
+export const comboMult = (n) => 1 + Math.min(4, Math.floor(n / COMBO_STEP)) * 0.5
+
+// An area's stars: one for getting out, two for a clean, careful fight, three
+// for a perfect one.
+export function starsFor(how, accuracy, hurt) {
+  if (how !== 'clear') return 0
+  return 1 + (accuracy >= 0.6 && hurt <= 1 ? 1 : 0) + (accuracy >= 0.75 && hurt === 0 ? 1 : 0)
+}
+
 // What the player carries in, from the Lantern's upgrades.
 export function loadout(up = {}) {
   return {
@@ -49,12 +68,15 @@ export function loadout(up = {}) {
 
 // ---------- starting an area ----------
 
-export function newRaid(area, { areaIndex = 0, gear = loadout() } = {}) {
+export function newRaid(area, { areaIndex = 0, gear = loadout(), mode = 'normal' } = {}) {
   const beat0 = area.beats[0]
+  const m = MODES[mode] || MODES.normal
   const raid = {
     area,
     areaIndex,
     gear,
+    mode: m,
+    modeKey: MODES[mode] ? mode : 'normal',
     rand: rng('floodlight:' + area.id),
     tick: 0,
     phase: 'intro',
@@ -65,9 +87,9 @@ export function newRaid(area, { areaIndex = 0, gear = loadout() } = {}) {
     spawned: 0,
     camX: area.scroll ? 0 : beat0.cam ?? 0,
     pan: null,
-    timer: area.time * TPS,
+    timer: Math.round(area.time * m.time) * TPS,
     player: {
-      plates: gear.plates,
+      plates: gear.plates + m.plates,
       ammo: gear.mag,
       cover: 0, // 0 standing … 1 in cover
       covered: 0, // ticks spent fully in cover, for reloading
@@ -80,7 +102,7 @@ export function newRaid(area, { areaIndex = 0, gear = loadout() } = {}) {
     props: [], // the cover enemies hide behind: { x, y, w, h, side, beat, style }
     nextId: 1,
     events: [],
-    stats: { shots: 0, hits: 0, kills: 0, hurt: 0, score: 0, loot: 0, scavs: 0, crates: 0 },
+    stats: { shots: 0, hits: 0, kills: 0, hurt: 0, score: 0, loot: 0, scavs: 0, crates: 0, combo: 0, maxCombo: 0 },
     result: null,
   }
   emit(raid, 'say', { lines: area.intro || [] })
@@ -138,7 +160,7 @@ export function step(raid, input = {}) {
 function startBeat(raid) {
   raid.props = raid.props.filter((p) => p.beat >= raid.beat - 1)
   // A boss gets a fresh clock of its own.
-  const clock = raid.area.beats[raid.beat].clock
+  const clock = Math.round((raid.area.beats[raid.beat].clock || 0) * raid.mode.time)
   if (clock) {
     raid.timer = Math.max(raid.timer, clock * TPS)
     emit(raid, 'clock', { secs: clock })
@@ -181,8 +203,9 @@ function fight(raid, input) {
       raid.spawned = 0
       return
     }
-    raid.timer += (beat.bonus ?? 6) * TPS
-    emit(raid, 'bonus', { secs: beat.bonus ?? 6 })
+    const secs = Math.round((beat.bonus ?? 6) * raid.mode.time)
+    raid.timer += secs * TPS
+    emit(raid, 'bonus', { secs })
     // Rockets still in the air fizzle out.
     for (const e of raid.enemies) if (e.kind === 'rocket' && !e.dead) e.gone = true
     const next = raid.area.beats[raid.beat + 1]
@@ -207,9 +230,14 @@ function finish(raid, how) {
   const secs = Math.floor(raid.timer / TPS)
   const acc = s.shots ? s.hits / s.shots : 0
   const bonus = how === 'clear' ? { time: secs * 20, aim: Math.round(acc * 300), clean: s.hurt ? 0 : 500 } : { time: 0, aim: 0, clean: 0 }
+  const raw = s.score + bonus.time + bonus.aim + bonus.clean
   raid.result = {
     how,
-    score: s.score + bonus.time + bonus.aim + bonus.clean,
+    score: Math.round(raw * raid.mode.score),
+    raw,
+    mode: raid.modeKey,
+    stars: starsFor(how, acc, s.hurt),
+    maxCombo: s.maxCombo,
     bonus,
     loot: how === 'clear' ? s.loot : 0,
     lost: how === 'clear' ? 0 : s.loot,
@@ -230,7 +258,10 @@ function shoot(raid, x, y) {
   p.gap = SHOT_GAP
   raid.stats.shots++
   const target = hitTest(raid, x, y)
-  if (!target) return emit(raid, 'miss', { x, y })
+  if (!target) {
+    breakCombo(raid)
+    return emit(raid, 'miss', { x, y })
+  }
   const { e, part } = target
   if (KIND[e.kind].how === 'boss') return BOSSES[e.boss].hit(raid, e, part, x, y, api)
   damage(raid, e, x, y)
@@ -301,8 +332,14 @@ function damage(raid, e, x, y, n = 1) {
     return emit(raid, 'loot', { x, y, value, id: e.id })
   }
   raid.stats.kills++
-  raid.stats.score += k.pts
-  emit(raid, 'kill', { x, y, kind: e.kind, id: e.id, team: k.team })
+  const s = raid.stats
+  s.combo++
+  s.maxCombo = Math.max(s.maxCombo, s.combo)
+  const mult = comboMult(s.combo)
+  const pts = Math.round(k.pts * mult)
+  s.score += pts
+  emit(raid, 'kill', { x, y, kind: e.kind, id: e.id, team: k.team, pts, mult })
+  if (s.combo % COMBO_STEP === 0 && mult > comboMult(s.combo - 1)) emit(raid, 'combo', { n: s.combo, mult })
   if (e.drop) {
     const value = Math.round(e.drop * LOOT_MULT[raid.areaIndex])
     raid.stats.loot += value
@@ -326,7 +363,7 @@ function spawn(raid, spec, extra = {}) {
     dy: 0,
     s: spec.s || 1,
     hp: spec.hp || k.hp,
-    aim: spec.aim || k.aim,
+    aim: Math.round((spec.aim || k.aim) * raid.mode.aim),
     hide: spec.hide ?? k.hide ?? 0,
     side: spec.side || 'u',
     delay: spec.delay ?? 0,
@@ -541,13 +578,19 @@ function launch(raid, from, x, y, opts = {}) {
   return spawn(
     raid,
     { kind: 'rocket', x, y, screen: true },
-    { anchor: 'screen', travel: opts.travel || 80, arc: opts.arc ?? 20, target: [Math.round(AW / 2 + (r() - 0.5) * 140), Math.round(AH / 2 + 10 + r() * 30)], grow: 0.6, state: 'fly', wave: -1 },
+    { anchor: 'screen', travel: Math.round((opts.travel || 80) * raid.mode.aim), arc: opts.arc ?? 20, target: [Math.round(AW / 2 + (r() - 0.5) * 140), Math.round(AH / 2 + 10 + r() * 30)], grow: 0.6, state: 'fly', wave: -1 },
   )
+}
+
+function breakCombo(raid) {
+  if (raid.stats.combo >= COMBO_STEP) emit(raid, 'comboLost', { n: raid.stats.combo })
+  raid.stats.combo = 0
 }
 
 function hurt(raid, e) {
   const p = raid.player
   if (p.grace > 0) return emit(raid, 'graze', { id: e?.id })
+  breakCombo(raid)
   p.plates--
   p.grace = HURT_GRACE
   raid.stats.hurt++

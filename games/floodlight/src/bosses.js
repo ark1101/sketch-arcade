@@ -378,7 +378,7 @@ function act(raid, e, a, api) {
     case 'slam': {
       if (t === 1) {
         if (a.from && partOf(e, a.from).dead) return true
-        e.threat = { kind: a.do, from: a.from, at: a.at, t: 0, len: a.aim ?? a.wind }
+        e.threat = { kind: a.do, from: a.from, at: a.at, t: 0, len: Math.round((a.aim ?? a.wind) * raid.mode.aim) }
         api.emit(raid, a.do === 'aim' ? 'aim' : 'brace', { id: e.id })
       }
       if (s.done < 0 && e.threat) {
