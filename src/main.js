@@ -9,6 +9,7 @@ import { AW, AH } from './pixel.js'
 import { dayOf, msToMidnight, prettyDay, parseHash } from './rng.js'
 import { keyFor, read, write, validSave, history, streak } from './store.js'
 import { shareText, share } from './share.js'
+import { encodeRuns, decodeRuns } from './codec.js'
 import { sound, setSound, unlock } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
@@ -46,7 +47,8 @@ let mode = 'daily',
   today = dayOf(),
   day = today,
   seed = today,
-  target = null
+  target = null,
+  practiceId = null
 let night = [],
   results = [],
   index = 0
@@ -68,6 +70,10 @@ let scale = 1,
   lastTime = performance.now()
 let soundOn = read('frame-job:sound') !== false
 let overlayCache = { key: '', value: null }
+// A friend's runs from their share link, replayed and scored here, and the
+// wing of theirs being watched (with the game to come back to).
+let their = null,
+  viewer = null
 
 const wing = () => night[index]
 const editing = () => phase === 'plan' || phase === 'pause'
@@ -93,14 +99,34 @@ function routeOk(w, knots, adjustments) {
   return true
 }
 
+const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0')
+
+// Replays a friend's routes. Only the score the replay earns is trusted.
+function verify(code) {
+  const plans = decodeRuns(night, code)
+  if (!plans) return null
+  const out = []
+  for (const [i, plan] of plans.entries()) {
+    if (!routeOk(night[i], plan.knots)) return null
+    const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
+    out.push({ ...plan, run: r, score: scoreRun(night[i], r) })
+  }
+  return { results: out, total: out.reduce((n, r) => n + r.score.points, 0) }
+}
+
 function load() {
   today = dayOf()
   const info = parseHash(location.hash, today)
   mode = info.mode
   day = info.day
-  target = info.target
-  seed = mode === 'daily' ? day : 'practice:' + Math.random().toString(36).slice(2, 10)
+  practiceId = mode === 'practice' ? info.practice || newId() : null
+  // Keep the practice museum in the address, so a reload or a link brings it back.
+  if (mode === 'practice' && !info.practice) window.history.replaceState(null, '', '#practice/' + practiceId)
+  seed = mode === 'daily' ? day : 'practice:' + practiceId
   night = makeNight(seed)
+  their = info.runs ? verify(info.runs) : null
+  target = their ? their.total : info.target
+  viewer = null
   results = []
   pending = null
   retry = false
@@ -241,6 +267,7 @@ function stepAnim(dt) {
 function endAnim() {
   const replaying = phase === 'replay'
   anim = null
+  if (phase === 'theirs') return nextTheirs()
   canvas.classList.remove('locked')
   if (run.reason === 'pause' && !replaying) {
     phase = 'pause'
@@ -278,6 +305,43 @@ function replay() {
   if (!run) return
   if (!run.frames.length) run = filmed(index)
   startAnim(0, 'replay')
+}
+
+// ---------- a friend's run ----------
+
+function watchTheirs() {
+  if (!their || viewer || anim || editor?.drag) return
+  viewer = { i: 0, back: { index, phase, run, editor, pending, retry, watch, watchT } }
+  showTheirs()
+}
+function showTheirs() {
+  const r = their.results[viewer.i]
+  index = viewer.i
+  if (!r.run.frames.length) r.run = simulate(night[index], r.knots, { adjustments: r.adjustments })
+  run = r.run
+  startAnim(0, 'theirs')
+}
+function nextTheirs() {
+  anim = null
+  if (++viewer.i < their.results.length) return showTheirs()
+  stopTheirs()
+  toast('That was their run: ' + their.total + ' points.')
+}
+function stopTheirs() {
+  if (!viewer) return
+  ;({ index, phase, run, editor, pending, retry, watch, watchT } = viewer.back)
+  viewer = anim = null
+  rings = []
+  pops = []
+  overlayCache = { key: '', value: null }
+  refresh()
+}
+function askTheirs() {
+  if (mode === 'practice' || results.length >= night.length) return watchTheirs()
+  open(
+    `<h2 id="sheet-title" tabindex="-1" autofocus>Watch their run?</h2><p>You'll see their exact route through every wing they played. Your own run still counts, but you won't be finding the way yourself.</p>`,
+    btn('ghostgo', 'Watch anyway', 'primary', 'eye') + btn('close', 'Not yet'),
+  )
 }
 
 function switchMode(next) {
@@ -406,7 +470,7 @@ function updateRibbon() {
   const room = w.rooms[roomAt(f.thief.y)]?.name || w.rooms[0].name
   $('#place').textContent = w.name + ' · ' + room
   let right = ''
-  if (anim) right = (phase === 'replay' ? 'Replay · ' : '') + fmt(f.t) + (anim.speed > 1.5 ? ' · fast' : '')
+  if (anim) right = (phase === 'replay' ? 'Replay · ' : phase === 'theirs' ? 'Their run · ' : '') + fmt(f.t) + (anim.speed > 1.5 ? ' · fast' : '')
   else if (editing() && watch) right = 'Guard preview +' + watchT.toFixed(1) + 's'
   else if (phase === 'pause') right = 'Paused · ' + fmt(run.state.t)
   else if (phase === 'plan') right = 'Plan · ' + ROUND_LIMIT + 's of night'
@@ -423,19 +487,21 @@ function renderBar() {
   $('#day').innerHTML = icon('moon', 15) + (mode === 'daily' ? 'Night of ' + prettyDay(day) : 'Practice museum')
   const total = totalScore()
   $('#challenge').textContent =
-    target != null && mode === 'daily' ? (results.length === night.length ? (total > target ? 'Beat ' + target + ' · done' : 'Beat ' + target) : 'Beat ' + target) : ''
+    target != null ? (results.length === night.length && total > target ? 'Beat ' + target + ' · done' : 'Beat ' + target) : ''
   $('#modes').innerHTML =
-    mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Tonight’s museum', 'small')
+    (their && !viewer ? btn('ghost', 'Their run', 'small', 'eye', anim ? 'disabled' : '') : '') +
+    (mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Tonight’s museum', 'small'))
 }
 
 function renderBoard() {
+  const rs = viewer ? their.results : results
   const rows = night.map((w, i) => {
-    const r = results[i]
-    const cls = r ? r.score.mark : i === index && phase !== 'end' ? 'now' : 'todo'
+    const r = rs[i]
+    const cls = (r ? r.score.mark : i === index && phase !== 'end' ? 'now' : 'todo') + (viewer && i === index ? ' watching' : '')
     return `<li class="${cls}"><span class="sq" aria-hidden="true"></span><span class="name">${esc(w.name)}</span><span class="art" title="Paintings lifted">${r ? r.score.loot.length : 0}/${w.paintings.length} art</span><span class="pts">${r ? r.score.points : '–'}</span></li>`
   })
   $('#board').innerHTML =
-    `<div class="board-head"><span>${mode === 'daily' ? 'Tonight · 3 wings' : 'Practice · 3 wings'}</span><strong>${totalScore()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
+    `<div class="board-head"><span>${viewer ? 'Their run' : mode === 'daily' ? 'Tonight · 3 wings' : 'Practice · 3 wings'}</span><strong>${viewer ? their.total : totalScore()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
 }
 
 const legend =
@@ -469,6 +535,13 @@ function renderPanel() {
     call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : 'Wing ' + (index + 1) + ' of 3'}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
     note = legend
+  } else if (phase === 'theirs') {
+    const n = their.results.length
+    call = `<p class="kicker gold">Their run · Wing ${index + 1} of ${n}</p><h2>${esc(w.name)}</h2><p class="lede">Replayed move for move from their link. The score is whatever this replay earns, so it can't be faked.</p>`
+    controls =
+      btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff') +
+      `<div class="row">${btn('skip', index + 1 < n ? 'Next wing' : 'Finish', '', 'next')}${btn('stopghost', 'Stop watching', '', 'undo')}</div>`
+    note = legend
   } else if (phase === 'result' || phase === 'end') {
     const s = scoreRun(w, run)
     const why = explain(w, run)
@@ -485,8 +558,12 @@ function renderPanel() {
       call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>`
       controls =
         btn('share', 'Share your haul', 'primary gold', 'share') +
-        `<div class="row">${btn('replay', 'Replay last wing', '', 'replay')}${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}</div>`
-      note = mode === 'daily' ? 'A new museum opens at midnight. Share a link and friends get the same building, with your score to beat.' : 'Practice museums are random and never saved.'
+        `<div class="row">${btn('replay', 'Replay last wing', '', 'replay')}${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}</div>` +
+        (their ? btn('ghost', 'Watch their run', '', 'eye') : '')
+      note =
+        mode === 'daily'
+          ? 'A new museum opens at midnight. Share a link and friends get the same building, your score to beat and your run to watch.'
+          : 'Practice museums are never saved, but a shared link brings this one back for a friend, with your run.'
     } else {
       call = `<p class="kicker ${run.reason === 'escaped' ? 'gold' : 'bad'}">${retry ? 'Practice try · not scored' : 'Wing ' + (index + 1) + ' of 3 · ' + esc(w.name)}</p><h2>${why.title}</h2><p class="lede">${esc(why.detail)}</p>${ledger}`
       const nextLabel = retry && results[index] ? (results.length >= night.length ? 'See tonight’s haul' : 'Next wing') : last ? 'See tonight’s haul' : 'Next wing'
@@ -528,9 +605,8 @@ function updateSoundButton() {
 
 // ---------- sheets ----------
 
-function open(html) {
-  $('#sheet-body').innerHTML =
-    html + '<div class="row" style="margin-top:14px">' + btn('close', 'Got it', 'primary') + '</div>'
+function open(html, buttons = btn('close', 'Got it', 'primary')) {
+  $('#sheet-body').innerHTML = html + '<div class="row" style="margin-top:14px">' + buttons + '</div>'
   if (!sheet.open) sheet.showModal()
   // Start at the top, not scrolled to the focused button.
   sheet.scrollTop = 0
@@ -548,6 +624,7 @@ function help() {
 <p><b>Lifting.</b> Walk up to a gold frame to lift it. It takes almost a second, standing still. The pips under a frame show its value.</p>
 <p><b>Scoring.</b> Escape +150, each painting +100 to +300, plus 4 points for every second left of ${ROUND_LIMIT}. Get caught and the wing scores 0. Only your first run of each wing counts.</p>
 <p><b>Daily.</b> Everyone gets the same museum each night. Practice builds a random one.</p>
+<p><b>Sharing.</b> Your link carries your routes. A friend who opens it gets your score to beat, checked by replaying your run, and can watch how you did it.</p>
 <p>Keys: Enter go · Space keep going · Z undo · Esc clear · W watch guards.</p>`)
 }
 function stats() {
@@ -559,10 +636,22 @@ function stats() {
 ${past.length ? '<div class="ledger">' + past.slice(0, 7).map((p) => `<div><span>${prettyDay(p.day)}</span><span>${p.total}</span></div>`).join('') + '</div>' : '<p>Finish a night to start your record.</p>'}`)
 }
 
+// The routes, packed for the link, but only if a replay of the packed routes
+// earns the same score (an old save may hold routes from before the grid).
+function runsCode() {
+  try {
+    const code = encodeRuns(night, results.map((r) => ({ knots: r.knots, adjustments: r.adjustments })))
+    return verify(code)?.total === totalScore() ? code : null
+  } catch {
+    return null
+  }
+}
+
 async function shareHaul() {
   const base = location.origin + location.pathname
   const total = totalScore()
-  const url = mode === 'daily' ? base + '#night/' + day + '/' + total : base + '#practice'
+  const code = runsCode()
+  const url = base + (mode === 'daily' ? '#night/' + day : '#practice/' + practiceId) + '/' + total + (code ? '/' + code : '')
   const text = shareText({
     day,
     practice: mode !== 'daily',
@@ -614,7 +703,19 @@ function handle(act) {
     case 'daily':
       return switchMode('daily')
     case 'newpractice':
-      return load()
+      if (location.hash === '#practice') return load()
+      location.hash = 'practice'
+      return
+    case 'ghost':
+      return askTheirs()
+    case 'ghostgo':
+      sheet.close()
+      return watchTheirs()
+    case 'skip':
+      if (phase === 'theirs') nextTheirs()
+      return
+    case 'stopghost':
+      return stopTheirs()
     case 'help':
       return help()
     case 'stats':
@@ -702,7 +803,8 @@ document.addEventListener('keydown', (e) => {
     else if (k === 'escape') handle('clear')
     else if (k === 'w') handle('watch')
     else return
-  } else if (anim && k === ' ') handle('speed')
+  } else if (phase === 'theirs' && k === 'escape') handle('stopghost')
+  else if (anim && k === ' ') handle('speed')
   else if (phase === 'result' && k === 'enter') handle('next')
   else return
   e.preventDefault()

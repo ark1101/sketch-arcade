@@ -6,6 +6,7 @@ import { patrolAt } from '../src/guards.js'
 import { buildPath, blockedAt, RADIUS } from '../src/thief.js'
 import { simulate, preview, scoreRun, explain, DT } from '../src/sim.js'
 import { parseHash, dayShift } from '../src/rng.js'
+import { encodeRuns, decodeRuns, snap } from '../src/codec.js'
 import { solveByRoom } from './bot.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
@@ -121,9 +122,69 @@ test('scoring and explanations', () => {
 })
 
 test('links', () => {
-  assert.deepEqual(parseHash('#night/2026-12-14/1240', '2026-12-15'), { mode: 'daily', day: '2026-12-14', target: 1240 })
-  assert.deepEqual(parseHash('#night/2026-12-16/10', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null })
-  assert.deepEqual(parseHash('#night/2026-02-30', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null })
-  assert.deepEqual(parseHash('#practice', '2026-12-15').mode, 'practice')
-  assert.deepEqual(parseHash('', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null })
+  assert.deepEqual(parseHash('#night/2026-12-14/1240', '2026-12-15'), { mode: 'daily', day: '2026-12-14', target: 1240, runs: null })
+  assert.deepEqual(parseHash('#night/2026-12-14/1240/BAzx-_9', '2026-12-15').runs, 'BAzx-_9')
+  assert.deepEqual(parseHash('#night/2026-12-16/10', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
+  assert.deepEqual(parseHash('#night/2026-02-30', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
+  assert.deepEqual(parseHash('#practice', '2026-12-15'), { mode: 'practice', day: '2026-12-15', practice: null, target: null, runs: null })
+  assert.deepEqual(parseHash('#practice/k3x9ab12/640/BAzx', '2026-12-15'), {
+    mode: 'practice',
+    day: '2026-12-15',
+    practice: 'k3x9ab12',
+    target: 640,
+    runs: 'BAzx',
+  })
+  assert.equal(parseHash('#practice/NOT OK/640', '2026-12-15').practice, null)
+  assert.deepEqual(parseHash('', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
+})
+
+// The bot's routes, moved onto the link grid the way the editor places knots.
+// A knot that waits where the thief stands follows the thief to its new spot.
+function onGrid(w, plan, adjustments) {
+  const same = (k, o) => o && k.x === o.x && k.y === o.y
+  const put = (k, from, to) => (same(k, from) ? { x: to.x, y: to.y, wait: k.wait || 0 } : { x: snap(k.x), y: snap(k.y), wait: k.wait || 0 })
+  const knots = plan.map((k) => put(k, w.start, w.start))
+  const out = []
+  for (const [i, adj] of adjustments.entries()) {
+    const was = simulate(w, plan, { interactive: true, adjustments: adjustments.slice(0, i), film: false }).state
+    const now = simulate(w, knots, { interactive: true, adjustments: out, film: false }).state
+    if (!now) break
+    out.push(adj && adj.map((k) => put(k, was?.thief, now.thief)))
+  }
+  return { knots, adjustments: out }
+}
+
+test('share codes carry routes exactly, and the replay earns the same score', () => {
+  let checked = 0
+  for (const day of days(6, '2026-12-10')) {
+    const night = makeNight(day)
+    const plans = []
+    for (const w of night) {
+      const solved = solveByRoom(w, 200, 6000)
+      if (!solved.plan) break
+      plans.push(onGrid(w, solved.plan, solved.adjustments))
+    }
+    if (!plans.length) continue
+    const code = encodeRuns(night, plans)
+    assert.match(code, /^[A-Za-z0-9_-]+$/)
+    assert.ok(code.length < 400, 'code stays short: ' + code.length)
+    const back = decodeRuns(night, code)
+    assert.deepEqual(back, plans)
+    for (const [i, plan] of plans.entries()) {
+      const a = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
+      const b = simulate(night[i], back[i].knots, { adjustments: back[i].adjustments, film: false })
+      assert.equal(scoreRun(night[i], a).points, scoreRun(night[i], b).points)
+      assert.equal(a.time, b.time)
+      checked++
+    }
+  }
+  assert.ok(checked >= 10)
+})
+
+test('broken share codes are ignored', () => {
+  const night = makeNight('2026-12-15')
+  for (const bad of ['', 'x', 'AAAA', '////', '_'.repeat(30), 'B'.repeat(5000)]) assert.equal(decodeRuns(night, bad), null)
+  const good = encodeRuns(night, [{ knots: [{ x: 7.5, y: 0.5, wait: 0 }], adjustments: [] }])
+  assert.equal(decodeRuns(night, good.slice(0, 2)), null)
+  assert.equal(decodeRuns(night, 'A' + good.slice(1)), null)
 })

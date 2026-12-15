@@ -335,7 +335,8 @@ nav {
   padding: 2px 4px;
   color: var(--muted);
 }
-#board li.now {
+#board li.now,
+#board li.watching {
   border-image-source: var(--frame-now);
   color: var(--text);
 }

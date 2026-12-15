@@ -45,7 +45,10 @@ night. Practice mode builds a random one.
 - **Scoring.** Escape +150, paintings +100 to +300 each, and +4 for every second
   left of 45. Get caught and the wing scores 0. Only your first run of each wing counts.
 
-Share links look like `#night/2026-12-15/838`: the same museum, with your score to beat.
+Share links look like `#night/2026-12-15/838/HHTBCA…`: the same museum, your score
+to beat, and your routes packed into the last part. A friend's game replays those
+routes to check the score (a doctored number is ignored) and can play your run back
+wing by wing. Practice links (`#practice/k3x9ab12/…`) carry the museum's seed the same way.
 
 ### How it works
 
@@ -57,7 +60,8 @@ Share links look like `#night/2026-12-15/838`: the same museum, with your score 
 | `src/guards.js` | Patrols are timed loops, so a guard's position is a pure function of time. Guards also hear footsteps and turn to stare. |
 | `src/thief.js` | Turns route knots into a path with rounded corners and walks it. Speed builds on straights and drops on turns. |
 | `src/sim.js` | A fixed 60 Hz simulation of a whole attempt, recorded frame by frame and played back. It pauses at each gallery; resuming replays the committed choices from the start. |
-| `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. |
+| `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. Knots snap to a 1/64-tile grid. |
+| `src/codec.js` | Packs routes into a share link: about 3 characters per knot, exact on the 1/64 grid, in URL-safe base64. |
 | `src/pixel.js` | Pixel-art basics: a 240 × 304 art grid (16 pixels per tile), colour helpers, stable noise and a tiny 3 × 5 bitmap font. |
 | `src/building.js` | Paints each wing once: parquet, walls seen at a three-quarter angle with wallpaper and wainscot, rugs, plinths with sculptures, doorways and signs. |
 | `src/sprites.js` | Guards and thief drawn in code, four facings with a four-frame walk, outlined and cached. |

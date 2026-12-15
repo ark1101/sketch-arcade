@@ -46,12 +46,24 @@ export function dayShift(day, n) {
   return new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10)
 }
 
-// #night/2026-12-15/1240 opens that night with a score to beat. #practice opens practice.
+// #night/2026-12-15/1240 opens that night with a score to beat, and a fourth
+// part carries the routes so the run can be watched. #practice opens a random
+// practice museum; #practice/k3x9q2ab/980/... opens a shared one.
 export function parseHash(hash, today) {
-  const [name, day, target] = String(hash || '')
+  const [name, day, target, code] = String(hash || '')
     .replace(/^#/, '')
     .split('/')
-  if (name === 'practice') return { mode: 'practice', day: today, target: null }
+  const runs = /^[A-Za-z0-9_-]{2,1200}$/.test(code || '') ? code : null
+  if (name === 'practice') {
+    const shared = /^[a-z0-9]{4,12}$/.test(day || '')
+    return {
+      mode: 'practice',
+      day: today,
+      practice: shared ? day : null,
+      target: shared && /^\d{1,5}$/.test(target || '') ? Number(target) : null,
+      runs: shared ? runs : null,
+    }
+  }
   const valid =
     name === 'night' &&
     /^\d{4}-\d{2}-\d{2}$/.test(day || '') &&
@@ -63,5 +75,6 @@ export function parseHash(hash, today) {
     mode: 'daily',
     day: valid ? day : today,
     target: valid && /^\d{1,5}$/.test(target || '') ? score : null,
+    runs: valid ? runs : null,
   }
 }

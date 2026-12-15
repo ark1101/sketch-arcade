@@ -1,6 +1,7 @@
 import { clamp, dist, simplify, segmentDistance, closestOnSegment } from './geom.js'
 import { COLS, ROWS } from './grid.js'
 import { MAX_WAIT } from './thief.js'
+import { snap } from './codec.js'
 
 const LIMIT = 40
 const KNOT_HIT = 0.55
@@ -33,7 +34,8 @@ export class RouteEditor {
     return this.knots.filter((k) => !this.isHold(k))
   }
   bound(p) {
-    return { x: clamp(p.x, 0.3, COLS - 0.3), y: clamp(p.y, 0.3, ROWS - 0.3), wait: 0 }
+    // Knots sit on a fine grid so a share link can carry them exactly.
+    return { x: snap(clamp(p.x, 0.3, COLS - 0.3)), y: snap(clamp(p.y, 0.3, ROWS - 0.3)), wait: 0 }
   }
   commit(next) {
     this.history.push(this.knots)
