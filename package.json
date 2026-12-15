@@ -1,0 +1,11 @@
+{
+  "name": "frame-job",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A daily art-heist puzzle. Draw the thief's route, then watch it play out.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python3 -m http.server 8000"
+  }
+}

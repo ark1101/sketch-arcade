@@ -1,1 +1,60 @@
-# simple-web-game
+# Frame Job
+
+A daily art-heist puzzle. Draw the thief's route through tonight's museum, slip
+past the flashlight beams, lift the paintings, and get out the green exit.
+
+Everyone gets the same museum each night. Practice mode builds a random one.
+
+## How to play
+
+- **Draw the route.** Drag from the thief. Tap anywhere to add a straight line.
+  Drag a white point to move it, or drag the line to add a bend. A red line hits a wall.
+- **Wait.** Tap a point to wait there for 1, 2 or 3 seconds. Tap the thief to wait
+  before setting off. In the entrance doorway nobody can see you.
+- **Mind the beams.** Guards see only inside their flashlight beam. Walls, plinths
+  and display walls block it. A guard who glimpses you shows `?`; stay in the light
+  and they turn to stare (`!`), and then you're caught.
+- **Stay quiet.** Long straight lines build speed, and speed is loud (orange on your
+  route). Nearby guards turn toward footsteps. Bends slow you down.
+- **Read ahead.** Hover or drag along your route to see where every guard will be
+  when you get there. **Watch** plays the guards' rounds.
+- **Pauses.** The run pauses as you step into each new gallery, so you can redraw.
+- **Scoring.** Escape +150, paintings +100 to +300 each, and +4 for every second
+  left of 45. Get caught and the wing scores 0. Only your first run of each wing counts.
+
+Share links look like `#night/2026-12-15/838`: the same museum, with your score to beat.
+
+## Run it
+
+No build step and no dependencies. Serve the folder with any static server:
+
+```sh
+npm start            # python3 -m http.server 8000, then open http://localhost:8000
+npm test             # node --test: determinism, level sanity, solvability
+```
+
+To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
+a branch, root folder).
+
+## How it works
+
+| File | Job |
+| --- | --- |
+| `src/rng.js` | Seeded random numbers, dates and share links. The date is the seed. |
+| `src/grid.js` | The 15 × 19 tile museum: walls, line of sight, collision. |
+| `src/level.js` | Builds a night: three wings, each with three galleries chosen from layout templates, doors, guards and paintings. |
+| `src/guards.js` | Patrols are timed loops, so a guard's position is a pure function of time. Guards also hear footsteps and turn to stare. |
+| `src/thief.js` | Turns route knots into a path with rounded corners and walks it. Speed builds on straights and drops on turns. |
+| `src/sim.js` | A fixed 60 Hz simulation of a whole attempt, recorded frame by frame and played back. It pauses at each gallery; resuming replays the committed choices from the start. |
+| `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. |
+| `src/render.js` | Everything is drawn in code on one canvas: parquet floors, darkness with flashlight beams cut out of it, guards, thief and route. |
+| `src/main.js` | Game flow, panels, input, saving and sharing. |
+
+Saves keep only the routes you drew, never the results. On load the simulation
+replays them, so a save can't disagree with the game.
+
+`tests/bot.js` is a blunt solver that plans gallery by gallery the way a player
+does. The test suite uses it to check that every wing of the next 30 nights can be
+escaped.
+
+See [BACKLOG.md](BACKLOG.md) for ideas waiting their turn.

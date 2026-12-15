@@ -1,0 +1,36 @@
+# Backlog
+
+Ideas for later. Each keeps the same core loop as Frame Job: draw on the board,
+watch a predictable simulation play it out, pause and redraw, and share a daily score.
+
+## Other games to explore
+
+| Game | What you draw | What the simulation does | Pause moment | Build difficulty |
+| --- | --- | --- | --- | --- |
+| **Firebreak** | Barrier lines, with a limited amount of "shovel" | Wildfire spreads across a grid; wind and terrain come from the day's seed | The wind shifts; you get more shovel to draw new breaks | Easy |
+| **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
+| **Snowplow** | The plow's route through a small town | Snow keeps falling; whatever the plow touches is cleared; fuel runs down | Fuel stops; the school bus's departure time arrives | Easy |
+| **Herd** | Only the sheepdog's path, never the sheep's | The flock moves as a group and runs from the dog | The flock reaches each gate | Medium |
+| **Downhill Line** | A ski line down a mountain | Speed builds going straight downhill; sharp carves cost speed; ice and trees | Each gate section | Medium |
+| **Ant Trail** | One scent trail from the nest to food | 40 ants follow it with wobble; tight spots jam up; a beetle and rain interfere | The first ant reaches food; then you draw the trip home | Medium |
+| **Tide Moat** | Channels dug in the sand | The tide rises and water flows downhill toward your sandcastle | Between waves | Harder |
+
+Notes:
+
+- **Firebreak** flips the idea: you draw walls instead of a route. The simulation is
+  just a grid and a few rules, so it's the quickest to build.
+- **Herd** is indirect control: you move the dog, and the sheep react to it.
+- **Downhill Line** can put the whole route in the share link, so a friend races your
+  ghost run, not just your score.
+- **Ant Trail** has one path used by 40 runners at once, so a narrow spot becomes a
+  traffic jam.
+
+## Frame Job, later
+
+- **Endless mode:** wing after wing until you're caught, with guards speeding up.
+- **Security cameras:** fixed sweeping cones that can't hear but never blink.
+- **Ghost links:** put the routes in the share link so a friend can watch your run.
+- **Highlight clips:** export a run as a GIF or a share-card image.
+- **Locked doors and keys:** an optional key that opens a shortcut.
+- **Hint for stuck players:** after two failed practice tries, flash a safe window.
+- **More layouts:** a staircase gallery, a hall of mirrors (beams reflect), a vault.
