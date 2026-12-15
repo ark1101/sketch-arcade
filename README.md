@@ -9,7 +9,8 @@ then watch it play out.
 | **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
 | **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
-| Minnow, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
+| Minnow, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -53,7 +54,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -270,5 +271,48 @@ Everything below lives in `games/herd/`.
 | `src/paint.js` | The field, painted once per day: mown grass, flowers, the pen with its straw and trough, the pond, fences with open gates, trees, rocks and bushes, and the sheep and dog sprites in four directions. |
 | `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, the dog's run and reach, the next gate's chevrons, and sheep names on hover. |
 | `src/main.js` | Game flow, drawing, the live simulation, panels, saving and sharing. |
+
+## Downhill Line
+
+A ski race against the clock. Draw the skier's line from the start hut through seven
+gates to the finish, and the lowest time wins. Everyone gets the same mountain each
+day; practice runs are random.
+
+### How to play
+
+- **Draw the line.** Drag from the skier down the hill, then drop in. A countdown
+  starts the clock. Tap to add a straight line, and Undo takes back a stroke.
+- **Speed.** The skier speeds up pointing down the fall line and slows going across
+  it. Steep pitches have tightly packed contour lines and darker snow; flats have
+  none, so carry your speed into them.
+- **Turning.** The faster you go, the wider you turn. Ask for a turn too sharp for
+  your speed and the skier skids: they slide wide of your line, spray snow, and
+  scrub off speed. Ice barely holds an edge, and deep powder slows you right down.
+- **Pauses.** The clock stops at each of the two timing splits so you can draw the
+  next part; the rest of your line is kept, so you can just carry on. A fall into a
+  tree, a rock or the safety net costs about two seconds and a new line.
+- **Gates.** Pass between the two flags, in order. A missed gate adds 10 seconds,
+  which is more than any shortcut can save.
+- **Keys.** Ctrl+Z undoes a stroke, Enter drops in.
+
+Share links carry every line (`#day/2026-12-15/1281/C0Ek…`), so a friend's game
+replays them to check the time, and then **races your ghost**: a faint skier going
+down beside theirs, with split times showing how far ahead or behind they are. Ski
+again and you race your own ghost. The share text is a row of gates: a flag for each
+one made, a white square for a miss.
+
+### How it works
+
+Everything below lives in `games/downhill/`.
+
+| File | Job |
+| --- | --- |
+| `src/course.js` | Builds a day's mountain from its seed: the piste and its nets, the slope profile with steep pitches and a flat, seven gates that swap sides, two splits, ice near the gates, powder by the edges, and trees and rocks kept off the fair line and out of the gates. |
+| `src/ski.js` | The skier at 30 ticks a second: follows a point a little way along the line, turns as hard as the snow's grip allows at that speed (skidding past it), gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Only `+ - * /` and `sqrt`, so a run replays exactly from its lines. |
+| `src/solver.js` | A plain racer that tries smooth lines through the gates ahead at each pause and keeps the quickest clean one. The tests use it to check that every course can be skied. |
+| `src/codec.js` | Packs the lines into a share link, and simplifies a drawn line to the points that matter. |
+| `src/paint.js` | The mountain, painted once per day: groomed corduroy, contour lines, the forest beyond the orange nets, ice and powder, the start hut, the timing posts and the finish line. |
+| `src/render.js` | Composes each frame: tracks cut into the snow (wider where you skidded), gates with flapping flags, trees, the skier leaning into turns, the ghost, the chairlift going up and down, the crowd cheering at the finish arch, snow spray and falling snow. |
+| `src/main.js` | Game flow, drawing, the countdown, the live run and the ghost, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

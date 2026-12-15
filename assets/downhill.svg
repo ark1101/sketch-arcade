@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" fill="#8fd3ff"/>
+  <path d="M0 6h3v-1h3v-1h3v-1h3v-1h4v14h-16z" fill="#f3f7fd"/>
+  <path d="M0 6h3v1h-3zM3 5h3v1h-3zM6 4h3v1h-3zM9 3h3v1h-3zM12 2h4v1h-4z" fill="#d9e4f4"/>
+  <rect x="2" y="8" width="1" height="5" fill="#ff5d6c"/>
+  <rect x="3" y="8" width="2" height="2" fill="#ff5d6c"/>
+  <rect x="12" y="5" width="1" height="5" fill="#3d6bff"/>
+  <rect x="13" y="5" width="2" height="2" fill="#3d6bff"/>
+  <rect x="7" y="8" width="2" height="2" fill="#f1c9a0"/>
+  <rect x="6" y="10" width="3" height="3" fill="#ffb02e"/>
+  <rect x="6" y="13" width="1" height="1" fill="#2a2030"/>
+  <rect x="8" y="13" width="1" height="1" fill="#2a2030"/>
+  <rect x="4" y="14" width="7" height="1" fill="#2a2030"/>
+  <rect x="10" y="13" width="1" height="1" fill="#2a2030"/>
+  <path d="M1 15h1v1h-1zM12 14h1v1h-1zM14 13h1v1h-1z" fill="#c4d3ea"/>
+</svg>
