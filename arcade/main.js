@@ -152,41 +152,63 @@ function placeCat() {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
-function frameJobStats() {
-  let nights = 0,
-    best = 0,
-    tonight = null
+// What each game saved for each day: { day: points }.
+function savedDays(prefix, points) {
+  const out = {}
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (!key?.startsWith('frame-job:1:')) continue
+      if (!key?.startsWith(prefix)) continue
       const save = JSON.parse(localStorage.getItem(key))
-      if (!save?.done) continue
-      nights++
-      best = Math.max(best, save.total ?? 0)
-      if (key.endsWith(today)) tonight = save.total ?? 0
+      if (save?.done) out[key.slice(prefix.length)] = points(save)
     }
   } catch {
     /* no storage */
   }
-  return { nights, best, tonight }
+  return out
+}
+function gameStats(id) {
+  const days =
+    id === 'frame-job' ? savedDays('frame-job:1:', (s) => s.total ?? 0) : id === 'firebreak' ? savedDays('firebreak:1:', (s) => s.score ?? 0) : {}
+  const scores = Object.values(days)
+  return { played: scores.length, best: scores.reduce((a, b) => Math.max(a, b), 0), today: days[today] ?? null }
+}
+
+const STATS_WORDS = {
+  'frame-job': {
+    none: 'No heists yet. Tonight’s museum is waiting.',
+    today: 'Tonight',
+    notYet: 'Tonight’s museum is still unrobbed',
+    best: 'Best night',
+    unit: ['night', 'nights'],
+  },
+  firebreak: {
+    none: 'No fires fought yet. Today’s valley is waiting.',
+    today: 'Today',
+    notYet: 'Today’s valley is still burning',
+    best: 'Best fire',
+    unit: ['fire', 'fires'],
+  },
 }
 
 function statsLine(it) {
-  if (it.id !== 'frame-job') return ''
-  const s = frameJobStats()
-  if (!s.nights) return 'No heists yet. Tonight’s museum is waiting.'
-  const parts = [s.tonight != null ? 'Tonight: ' + s.tonight + ' pts' : 'Tonight’s museum is still unrobbed']
-  parts.push('Best night: ' + s.best)
-  parts.push(s.nights + (s.nights === 1 ? ' night played' : ' nights played'))
+  const w = STATS_WORDS[it.id]
+  if (!w) return ''
+  const s = gameStats(it.id)
+  if (!s.played) return w.none
+  const parts = [s.today != null ? w.today + ': ' + s.today + ' pts' : w.notYet]
+  parts.push(w.best + ': ' + s.best)
+  parts.push(s.played + ' ' + w.unit[s.played === 1 ? 0 : 1] + ' played')
   return parts.join(' · ')
 }
 
 function tickerText() {
-  const s = frameJobStats()
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT']
-  if (s.best) bits.push('YOUR BEST NIGHT: ' + s.best + ' PTS')
-  bits.push('NEW GAMES COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
+  const fj = gameStats('frame-job'),
+    fb = gameStats('firebreak')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND']
+  if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
+  if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
+  bits.push('MORE GAMES COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
 let ticker = tickerText()

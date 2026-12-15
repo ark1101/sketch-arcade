@@ -4,6 +4,9 @@
 import { INK, R, P, makeCanvas, ctx2d, h3, shade, alpha, dither, drawText, textImage, textWidth, clamp } from './pixel.js'
 import { drawScreen, SW, SH } from './screens.js'
 
+// The blinking line along the bottom of a cabinet's screen.
+export const SCREEN_LABELS = { start: 'START', demo: 'DEMO', credit: 'CREDIT 1' }
+
 export const WALL_DEPTH = 0.85 // the back wall scrolls at this fraction of the floor
 export const SCREEN = { x: 7, y: 26, w: SW, h: SH }
 const BODY = '#1a1426'
@@ -503,8 +506,8 @@ function drawCabinet(g, item, v) {
   // The screen: attract mode, scanlines, and a curved glass edge.
   const sc = screenCanvas(item.id)
   const on = v.power?.[item.id] ?? 1
-  const label = item.status === 'play' ? (selected ? 'PRESS START' : null) : 'DEMO'
-  drawScreen(sc.g, item.id, t + v.i * 1.7, { label: v.insert?.id === item.id ? 'CREDIT 1' : label, title: item.status === 'play' ? item.marquee.join(' ') : null })
+  const label = item.status === 'play' ? (selected ? SCREEN_LABELS.start : null) : SCREEN_LABELS.demo
+  drawScreen(sc.g, item.id, t + v.i * 1.7, { label: v.insert?.id === item.id ? SCREEN_LABELS.credit : label, title: item.status === 'play' ? item.marquee.join(' ') : null })
   const x = sx + SCREEN.x,
     y = y0 + SCREEN.y
   g.drawImage(sc.c, x, y)

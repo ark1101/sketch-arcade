@@ -6,7 +6,8 @@ then watch it play out.
 | Game | Status |
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
-| Firebreak, Minnow, Snowplow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
+| Minnow, Snowplow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -50,7 +51,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page. Frame Job is in `games/frame-job/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -138,5 +139,51 @@ replays them, so a save can't disagree with the game.
 `src/solver.js` (re-exported by `tests/bot.js`) plans gallery by gallery the way a player
 does. The test suite uses it to check that every wing of the next 30 nights can be
 escaped.
+
+## Firebreak
+
+Lightning has started a fire in the valley. Dig firebreaks with a limited shovel,
+then watch the wildfire spread on the wind. Everyone gets the same valley each day;
+practice valleys are random.
+
+### How to play
+
+- **Dig.** Drag across the map to dig a trench. Fire can't cross it. Start a drag on
+  a trench to fill it back in. Pines cost twice as much shovel as meadow or scrub.
+- **Read the wind.** The arrow in the corner shows where the wind blows. Fire races
+  downwind, creeps sideways and barely moves against the wind. A dotted orange line
+  shows where the fire will be 15 seconds from now, with your breaks as drawn.
+- **Fuel.** Meadow catches fast and burns out fast, scrub is slower, and pines are
+  slow to catch but burn long and hot. Rock, water and dirt tracks don't burn.
+- **Embers.** In a strong wind, burning pines and cabins throw embers straight
+  downwind over a one-cell gap. A two-cell break holds.
+- **The wind turns.** 15 seconds in, the run pauses and the wind swings round. You
+  get more shovel, but you can't dig right next to the flames.
+- **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
+  for each cabin saved. Only your first run of the day counts.
+- **Keys.** Arrows move a cursor on the map, Space digs, Shift with an arrow digs as
+  you go, Ctrl+Z undoes, and Enter lets it burn.
+
+Share links look like `#day/2026-12-15/1118/hjBA…`: the same valley, your score to
+beat, and the cells you dug. A friend's game replays them to check the score, and
+can play your run back. The share text includes a 5 × 6 emoji map of what burned.
+
+### How it works
+
+Everything below lives in `games/firebreak/`.
+
+| File | Job |
+| --- | --- |
+| `src/land.js` | The 30 × 38 grid, the kinds of land, and a 4-connected line walk. A 4-connected break always stops a fire that spreads to all eight neighbours. |
+| `src/valley.js` | Builds a day's valley from its seed: two octaves of noise cut into meadow, scrub and pine, a river or pond, rock outcrops, the strike, the two winds, and cabins with dirt tracks. Cabins go where a trial burn of the bare valley reaches them, and a valley where the fire would fizzle or spare most cabins is redrawn. |
+| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. The fire has an 8-second head start before you dig. |
+| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best. The tests use it to check that digging pays on every valley. |
+| `src/codec.js` | Packs the dug cells into a share link: sorted, stored as gaps, about one character per cell. |
+| `src/paint.js` | The ground, painted once per valley with nudged cell edges and shorelines, and the sprites: pines, snags, cabins, flames, scorch, trenches, glow and smoke. |
+| `src/render.js` | Composes each frame: scorch and trenches, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the planning overlays (forecast, too-hot ring, wind streaks, the wind rose). |
+| `src/main.js` | Game flow, digging, panels, saving and sharing. |
+
+As in Frame Job, saves keep only the cells you dug, and the result is rebuilt by
+replaying them.
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

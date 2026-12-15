@@ -8,6 +8,7 @@
   the game powers on like a CRT. Its arcade button zooms back out.
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
 - **Coming-soon cabinets** for the games below, which spit your coin back out.
+- **Firebreak** is the second playable cabinet.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -21,12 +22,12 @@
 
 ## Other games to explore
 
-Each keeps the same core loop as Frame Job: draw on the board, watch a predictable
-simulation play it out, pause and redraw, and share a daily score.
+Firebreak is built (see the README). The rest each keep the same core loop as Frame
+Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
+and share a daily score.
 
 | Game | What you draw | What the simulation does | Pause moment | Build difficulty |
 | --- | --- | --- | --- | --- |
-| **Firebreak** | Barrier lines, with a limited amount of "shovel" | Wildfire spreads across a grid; wind and terrain come from the day's seed | The wind shifts; you get more shovel to draw new breaks | Easy |
 | **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
 | **Snowplow** | The plow's route through a small town | Snow keeps falling; whatever the plow touches is cleared; fuel runs down | Fuel stops; the school bus's departure time arrives | Easy |
 | **Herd** | Only the sheepdog's path, never the sheep's | The flock moves as a group and runs from the dog | The flock reaches each gate | Medium |
@@ -36,8 +37,6 @@ simulation play it out, pause and redraw, and share a daily score.
 
 Notes:
 
-- **Firebreak** flips the idea: you draw walls instead of a route. The simulation is
-  just a grid and a few rules, so it's the quickest to build.
 - **Herd** is indirect control: you move the dog, and the sheep react to it.
 - **Downhill Line** can put the whole route in the share link, so a friend races your
   ghost run, not just your score.
@@ -65,3 +64,11 @@ Notes:
 
 - **Hall of mirrors:** flashlight beams that bounce off mirrored walls. It needs
   reflected sight cones in the simulation and the renderer, so it's left for later.
+
+## Firebreak, later
+
+- **Hints in practice:** the solver already finds decent breaks; it could suggest one
+  after a bad run, like Frame Job's hints.
+- **Share picture:** a PNG of the burnt valley with your breaks, like Frame Job's card.
+- **More weather:** gusts that change the wind's strength mid-burn, or a second
+  lightning strike.

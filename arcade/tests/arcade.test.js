@@ -71,3 +71,10 @@ test('every attract screen draws for a whole loop without errors', async () => {
   assert.equal(SW, 38)
   assert.equal(SH, 32)
 })
+
+test('the blinking labels on the cabinet screens fit inside them', async () => {
+  const { fitsScreen } = await import('../screens.js')
+  const { SCREEN_LABELS } = await import('../scene.js')
+  for (const label of Object.values(SCREEN_LABELS)) assert.ok(fitsScreen(label), label + ' fits')
+  assert.ok(!fitsScreen('PRESS START'))
+})
