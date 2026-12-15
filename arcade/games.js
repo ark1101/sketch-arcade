@@ -106,6 +106,20 @@ export const GAMES = [
     draw: 'A minnow’s path home across a reef',
     twist: 'It pauses at each ridge you cross',
   },
+  {
+    id: 'floodlight',
+    title: 'Floodlight',
+    marquee: ['FLOOD', 'LIGHT'],
+    status: 'play',
+    href: 'games/floodlight/',
+    color: '#ffcf6a',
+    side: '#2c1a4a',
+    tagline: 'A salvage story',
+    blurb: 'A rail shooter in a drowned neon city. Duck behind cover, shoot back, grab the salvage and decide when to get out. Four missions and a finale.',
+    draw: 'Nothing: you aim, shoot and duck',
+    twist: 'Push on for more loot, or get out with what you have',
+    story: true,
+  },
 ]
 
 const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [70, 104], jukebox: [50, 106] }
@@ -132,7 +146,7 @@ export const ATTRACTIONS = [
     kind: 'counter',
     title: 'Prize Counter',
     tagline: 'Trade tickets for treats',
-    blurb: 'Every daily puzzle you finish prints 10 tickets, and every claw prize 5. Spend them on the arcade itself.',
+    blurb: 'Every daily puzzle you finish prints 10 tickets, and so does every Floodlight mission you clear. Claw prizes print 5. Spend them on the arcade itself.',
   },
   {
     id: 'jukebox',

@@ -7,11 +7,14 @@
 - **Into the machine:** insert a coin and the view falls into the cabinet's screen;
   the game powers on like a CRT. Its arcade button zooms back out.
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
-- **Coming-soon cabinets** spit your coin back out (all eight are playable now, but
+- **Coming-soon cabinets** spit your coin back out (all nine are playable now, but
   the code's still there for the next one).
 - **Firebreak** is the second playable cabinet.
 - **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth,
   **Ant Trail** the sixth, **Tide Moat** the seventh and **Minnow** the eighth.
+- **Floodlight** is the ninth, and the first story game: a rail shooter with an
+  extraction twist, four missions and a finale. Its cabinet shows missions cleared
+  and best run, and each mission cleared prints tickets.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -114,6 +117,19 @@ it out, pause and redraw, and share a daily score.
 - **A storm day.** Waves that come in at an angle, so one side of the castle takes
   the worst of it.
 - **Share picture.** The beach at high tide with your trenches, for the share card.
+
+## Floodlight, later
+
+- **Shared hi-scores.** Raids are deterministic and already record their input, so
+  the server could replay a full mission run to check its score, like the daily
+  games. It needs a weekly or all-time board, since there's no daily seed.
+- **Arcade mode.** All fifteen areas in a row with three continues and no
+  extracting, for a single score.
+- **Hard mode** after the ending: faster brackets, fewer seconds per fight.
+- **Gamepad** aiming with a stick, and a light-gun feel with the mouse locked to
+  the screen.
+- **More stash**: a second sidearm for bosses, a scope that slows the bracket you
+  aim at.
 
 ## Minnow, later
 
