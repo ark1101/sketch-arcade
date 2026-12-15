@@ -7,10 +7,11 @@
 - **Into the machine:** insert a coin and the view falls into the cabinet's screen;
   the game powers on like a CRT. Its arcade button zooms back out.
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
-- **A coming-soon cabinet** for the game below, which spits your coin back out.
+- **Coming-soon cabinets** spit your coin back out (all eight are playable now, but
+  the code's still there for the next one).
 - **Firebreak** is the second playable cabinet.
 - **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth,
-  **Ant Trail** the sixth and **Tide Moat** the seventh.
+  **Ant Trail** the sixth, **Tide Moat** the seventh and **Minnow** the eighth.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -24,13 +25,10 @@
 
 ## Other games to explore
 
-Firebreak, Snowplow, Herd, Downhill Line, Ant Trail and Tide Moat are built (see the
-README). The one left keeps the same core loop as Frame Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
-and share a daily score.
-
-| Game | What you draw | What the simulation does | Pause moment | Build difficulty |
-| --- | --- | --- | --- | --- |
-| **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
+Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
+Line, Ant Trail, Tide Moat and Minnow (see the README). New ideas should keep the
+same core loop as Frame Job: draw on the board, watch a predictable simulation play
+it out, pause and redraw, and share a daily score.
 
 ## Frame Job, shipped since launch
 
@@ -101,3 +99,12 @@ and share a daily score.
 - **A storm day.** Waves that come in at an angle, so one side of the castle takes
   the worst of it.
 - **Share picture.** The beach at high tide with your trenches, for the share card.
+
+## Minnow, later
+
+- **Night reef.** A dark day where only the glowing plankton near the minnow lights
+  the way, and the barracuda's eyes shine.
+- **A turtle.** A big slow turtle on a path of its own that the school can hide
+  beside, like a moving rock.
+- **Share picture.** The reef with the minnow's path and a fish for each one home,
+  for the share card.

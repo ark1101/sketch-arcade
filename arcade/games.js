@@ -97,13 +97,14 @@ export const GAMES = [
     id: 'minnow',
     title: 'Minnow',
     marquee: ['MINNOW'],
-    status: 'soon',
+    status: 'play',
+    href: 'games/minnow/',
     color: '#5fd4ff',
     side: '#123a5a',
     tagline: 'Little fish, big reef',
-    blurb: 'Draw a small fish’s path across the reef. Predators give chase, and schools of other fish make moving cover.',
-    draw: 'A small fish’s path across a reef',
-    twist: 'It pauses at each reef ridge you cross',
+    blurb: 'Draw a little fish’s path home across the reef, gathering its lost family on the way. Barracudas lunge, morays snap, and kelp and silver shoals hide you.',
+    draw: 'A minnow’s path home across a reef',
+    twist: 'It pauses at each ridge you cross',
   },
 ]
 

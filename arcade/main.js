@@ -90,7 +90,7 @@ let prizes = store.get('prizes', [])
 let dailyDay = store.get('daily', null)
 let music = { playing: false, song: 0 }
 
-// The cat sleeps on one of the coming-soon machines.
+// The cat sleeps on top of one of the cabinets.
 const cabinets = items.map((it, i) => (it.kind === 'cabinet' ? i : -1)).filter((i) => i >= 0)
 let cat = null
 
@@ -169,6 +169,7 @@ function savedDays(prefix, points) {
 }
 // Downhill Line is a race: its score is a time in hundredths, and lower wins.
 const TIMED = new Set(['downhill'])
+const SCORED = new Set(['firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow'])
 const secs = (h) => {
   const m = Math.floor(h / 6000),
     rest = h % 6000
@@ -179,7 +180,7 @@ function gameStats(id) {
   const days =
     id === 'frame-job'
       ? savedDays('frame-job:1:', (s) => s.total ?? 0)
-      : id === 'firebreak' || id === 'snowplow' || id === 'herd' || id === 'downhill' || id === 'ant-trail' || id === 'tide-moat'
+      : SCORED.has(id)
         ? savedDays(id + ':1:', (s) => s.score ?? 0)
         : {}
   const scores = Object.values(days).filter((v) => !TIMED.has(id) || v > 0)
@@ -233,6 +234,13 @@ const STATS_WORDS = {
     suffix: '% standing',
     unit: ['tide', 'tides'],
   },
+  minnow: {
+    none: 'No fish home yet. Today’s reef is waiting.',
+    today: 'Today',
+    notYet: 'Today’s school is still lost on the reef',
+    best: 'Best swim',
+    unit: ['swim', 'swims'],
+  },
   downhill: {
     none: 'No runs yet. Today’s course is freshly groomed.',
     today: 'Today',
@@ -260,8 +268,9 @@ function tickerText() {
     hd = gameStats('herd'),
     dh = gameStats('downhill'),
     at = gameStats('ant-trail'),
-    tm = gameStats('tide-moat')
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE']
+    tm = gameStats('tide-moat'),
+    mn = gameStats('minnow')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -269,7 +278,8 @@ function tickerText() {
   if (dh.best) bits.push('YOUR FASTEST RUN: ' + secs(dh.best) + ' S')
   if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
-  bits.push('ONE MORE GAME COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
+  if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
+  bits.push('ALL EIGHT MACHINES PLUGGED IN', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
 let ticker = tickerText()

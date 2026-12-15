@@ -12,7 +12,7 @@ then watch it play out.
 | **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
-| Minnow | A cabinet on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Minnow**: a daily reef. Draw a little fish's path home and gather its lost family past barracudas and morays. | Playable |
 
 ## The arcade floor
 
@@ -56,7 +56,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`, `games/minnow/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -400,5 +400,50 @@ Everything below lives in `games/tide-moat/`.
 | `src/paint.js` | The beach, painted once per day: sand shaded by its slope with dotted contour lines, damp sand and ripples, dunes with marram grass, a sand fence and a plank bridge, rocks with barnacles and weed, shells, a starfish and footprints. |
 | `src/render.js` | Composes each frame pixel by pixel from the grid: trenches and walls, clear shallow water and deep blue sea with foam at every edge, swell rolling in and ripples running with the stream. Then the castle as columns of sand that slump where the water eats them, its flag, the bucket and spade, a crab on the waterline, gulls, spray and the forecast line. |
 | `src/main.js` | Game flow, digging and the spade, the waves, panels, saving and sharing. |
+
+## Minnow
+
+A little fish a long way from home. Its anemone is at the top of the reef, two coral
+ridges stand in the way, and five of its brothers and sisters are lost along the
+route. Draw the way home and bring back as many as you can. Everyone gets the same
+reef each day; practice reefs are random.
+
+### How to play
+
+- **Draw the path.** Drag from the minnow. It swims along your path at a steady
+  pace, a little slower through kelp, and can't swim through coral: each ridge has
+  three gaps, narrow to wide. A path has to reach the next ridge (or home), so the
+  school is never stranded mid-reef.
+- **Gather the family.** Swim close to a lost fish and it joins the line, following
+  exactly where the minnow went. A long line takes a while to get past danger.
+- **The barracuda** patrols a beat. It sees fish out in the open ahead of it (the
+  pink half-ring), tenses for half a second with a **!**, then lunges. Kelp and the
+  silver shoals that loop slowly round the reef hide you from it.
+- **Morays** live in holes by the gaps, and snap at any fish that passes inside the
+  dotted ring. A long line is in the ring for longer.
+- **Ridges.** The reef pauses each time the minnow crosses a ridge. The rest of the
+  path is still there: carry on, extend it, or start a new stroke at the minnow to
+  replace it.
+- **Score.** A hundred for each fish home, and a point for each second to spare.
+- **Keys.** Ctrl+Z undoes a stroke, Enter swims.
+
+Share links carry the path set at each ridge (`#day/2026-12-13/442/CWEe…~~`, where
+an empty part means carry on), so a friend's swim replays exactly to check the
+score and can be watched. The share text is a fish for each one home, a bone for
+each one eaten.
+
+### How it works
+
+Everything below lives in `games/minnow/`.
+
+| File | Job |
+| --- | --- |
+| `src/reef.js` | Builds a day's reef from its seed: two ridges of coral heads with three gaps each, boulders, the start and the anemone, moray holes beside a gap in each ridge, kelp beds, the barracudas' beats, shoals looping on fixed tracks, and the five lost fish, two or one to a section. Also the coral collision test. |
+| `src/swim.js` | The swim at 30 ticks a second. The minnow follows the path; every fish in the line replays the minnow's trail a few ticks behind the one in front. Lost fish join when the minnow passes close. Barracudas patrol, spot, wind up and lunge in a straight line; morays wait, wind up and strike. Only `+ - * /` and `sqrt`, so a swim replays exactly from its paths. |
+| `src/solver.js` | A* across the reef with extra cost near morays and barracuda beats and less in kelp, tried for every subset of the lost fish. The tests use it to check that every reef can bring most of the family home. |
+| `src/codec.js` | Packs the path at each ridge into a share link. |
+| `src/paint.js` | The reef, painted once per day: sand tinted by the water, ripples, seagrass, brain coral, staghorn, plate coral and sea fans, boulders, shells and the anemone's rock. |
+| `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, the path, and the planning overlays (what the barracuda sees, moray reach, shoal tracks). |
+| `src/main.js` | Game flow, drawing and keeping the path at each ridge, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).
