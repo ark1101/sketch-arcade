@@ -81,6 +81,19 @@ export const GAMES = [
     twist: 'Then you draw the trip home',
   },
   {
+    id: 'tide-moat',
+    title: 'Tide Moat',
+    marquee: ['TIDE', 'MOAT'],
+    status: 'play',
+    href: 'games/tide-moat/',
+    color: '#62e2d0',
+    side: '#1c4a52',
+    tagline: 'Save the sandcastle',
+    blurb: 'Dig trenches to steer a stream away from your sandcastle and heap walls against four rising waves. Water always runs downhill.',
+    draw: 'Trenches dug in the sand',
+    twist: 'Dig more between waves',
+  },
+  {
     id: 'minnow',
     title: 'Minnow',
     marquee: ['MINNOW'],
@@ -91,18 +104,6 @@ export const GAMES = [
     blurb: 'Draw a small fish’s path across the reef. Predators give chase, and schools of other fish make moving cover.',
     draw: 'A small fish’s path across a reef',
     twist: 'It pauses at each reef ridge you cross',
-  },
-  {
-    id: 'tide-moat',
-    title: 'Tide Moat',
-    marquee: ['TIDE', 'MOAT'],
-    status: 'soon',
-    color: '#62e2d0',
-    side: '#1c4a52',
-    tagline: 'Save the sandcastle',
-    blurb: 'Dig channels in the sand and watch the tide come in. Water runs downhill, so steer it away from your castle.',
-    draw: 'Channels dug in the sand',
-    twist: 'Redraw between waves',
   },
 ]
 

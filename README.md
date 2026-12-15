@@ -11,7 +11,8 @@ then watch it play out.
 | **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
 | **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
-| Minnow, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
+| Minnow | A cabinet on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -25,7 +26,7 @@ The home page is a little arcade you walk along, not a menu.
 - **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
   says CREDIT 1, and the view falls into the screen. The game powers on like an old
   CRT. Its arcade button (top left) zooms you back out of the same cabinet.
-- **Coming-soon cabinets** spit your coin back out.
+- **The coming-soon cabinet** spits your coin back out.
 - **Tokens.** Collect 3 free tokens a day from the change machine, and pick up the
   odd token someone dropped on the carpet.
 - **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
@@ -55,7 +56,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -357,5 +358,47 @@ Everything below lives in `games/ant-trail/`.
 | `src/paint.js` | The garden, painted once per day: soil, grass tufts, leaves, twigs, pebbles, the puddle, the nest mound and the food. |
 | `src/render.js` | Composes each frame: the scent trails as faint bands with drifting specks, the ants and their crumbs, the beetle, the rain and its splashes, the puddles growing in, and the evening light. |
 | `src/main.js` | Game flow, drawing both trails, the pauses, panels, saving and sharing. |
+
+## Tide Moat
+
+A sandcastle against the tide. Someone built it right where a stream runs down the
+beach, and four waves are coming, each higher than the last. Dig trenches to steer
+the water away, and keep as much of the castle standing as you can. Everyone gets
+the same beach each day; practice beaches are random.
+
+### How to play
+
+- **Dig.** Drag to dig a trench. The sand from it is heaped into a wall along the
+  side facing the castle, so one stroke makes a channel and a wall. You get some
+  digging before each wave (the spade bar), and what you don't use carries over.
+- **The stream** runs all the time. Water runs downhill, and the faint contour
+  lines show which way that is: a trench that keeps going downhill carries the
+  stream away, but if it pools against the castle, the castle melts.
+- **The waves.** Before each wave, a dotted line of foam shows how far its biggest
+  surge will reach, and it moves as you dig. A wave comes over a wall only if it's
+  higher than the wall, so the low gully below the castle is the weak spot. Dig a
+  second trench beside a wall to heap it twice as high.
+- **Sand wears.** Water beating on a wall wears it down, the same way it eats the
+  castle, so walls dug early take more of a battering.
+- **Keys.** Ctrl+Z undoes a trench, Enter sends in the next wave.
+
+Share links carry every trench and the wave it was dug before
+(`#day/2026-12-15/93/CGB2…~~BeD…~BeD…`), so a friend's game replays the whole tide
+to check the score and can watch it. The share text is a row for the four towers
+and the keep: standing, slumped or washed away.
+
+### How it works
+
+Everything below lives in `games/tide-moat/`.
+
+| File | Job |
+| --- | --- |
+| `src/beach.js` | Builds a day's beach from its seed on a grid of 4 × 4 pixel cells: the sand sloping to the sea, dunes, gentle humps and hollows, the stream's gully, rocks, a rock pool, the castle (four towers, walls, a courtyard and a keep) standing in the gully, and the heights of the four waves. Also works out which cells a stroke digs and where its wall goes. |
+| `src/tide.js` | The water at 30 ticks a second. Each cell passes a share of any difference in water level to its neighbours; the sea floods every cell it can reach below its level, so a wave tops a wall exactly when it's higher; the stream pours in at the top and the sand soaks a little up. Water standing against the castle or a wall washes sand away, faster where it's moving. Only `+ - * /` and `sqrt`, so a tide replays exactly from its trenches. |
+| `src/solver.js` | A plain beachcomber: a trench from the stream round the castle, then a wall in front of it, doubled. The tests use it to check that every beach can be saved. |
+| `src/codec.js` | Packs the trenches, wave by wave, into a share link. |
+| `src/paint.js` | The beach, painted once per day: sand shaded by its slope with dotted contour lines, damp sand and ripples, dunes with marram grass, a sand fence and a plank bridge, rocks with barnacles and weed, shells, a starfish and footprints. |
+| `src/render.js` | Composes each frame pixel by pixel from the grid: trenches and walls, clear shallow water and deep blue sea with foam at every edge, swell rolling in and ripples running with the stream. Then the castle as columns of sand that slump where the water eats them, its flag, the bucket and spade, a crab on the waterline, gulls, spray and the forecast line. |
+| `src/main.js` | Game flow, digging and the spade, the waves, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

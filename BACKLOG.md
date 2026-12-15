@@ -7,10 +7,10 @@
 - **Into the machine:** insert a coin and the view falls into the cabinet's screen;
   the game powers on like a CRT. Its arcade button zooms back out.
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
-- **Coming-soon cabinets** for the games below, which spit your coin back out.
+- **A coming-soon cabinet** for the game below, which spits your coin back out.
 - **Firebreak** is the second playable cabinet.
-- **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth and
-  **Ant Trail** the sixth.
+- **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth,
+  **Ant Trail** the sixth and **Tide Moat** the seventh.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -24,14 +24,13 @@
 
 ## Other games to explore
 
-Firebreak, Snowplow, Herd, Downhill Line and Ant Trail are built (see the README).
-The rest each keep the same core loop as Frame Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
+Firebreak, Snowplow, Herd, Downhill Line, Ant Trail and Tide Moat are built (see the
+README). The one left keeps the same core loop as Frame Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
 and share a daily score.
 
 | Game | What you draw | What the simulation does | Pause moment | Build difficulty |
 | --- | --- | --- | --- | --- |
 | **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
-| **Tide Moat** | Channels dug in the sand | The tide rises and water flows downhill toward your sandcastle | Between waves | Harder |
 
 ## Frame Job, shipped since launch
 
@@ -94,3 +93,11 @@ and share a daily score.
 - **Ants that learn.** Trails that fade unless ants walk them, so a long detour
   weakens over the day.
 - **Share picture.** The garden at sunset with both trails, for the share card.
+
+## Tide Moat, later
+
+- **Driftwood.** A plank washed up on the beach that you can drag into place as a
+  dam, once per day.
+- **A storm day.** Waves that come in at an angle, so one side of the castle takes
+  the worst of it.
+- **Share picture.** The beach at high tide with your trenches, for the share card.
