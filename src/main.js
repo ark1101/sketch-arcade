@@ -12,6 +12,7 @@ import { shareText, share } from './share.js'
 import { encodeRuns, decodeRuns } from './codec.js'
 import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
+import { hint } from './solver.js'
 import { sound, setSound, unlock } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
@@ -78,6 +79,9 @@ let overlayCache = { key: '', value: null }
 // wing of theirs being watched (with the game to come back to).
 let their = null,
   viewer = null
+// Failed runs of each wing, and the hint on show (for one spot in one wing).
+const fails = new Map()
+let shownHint = null
 
 const wing = () => night[index]
 const editing = () => phase === 'plan' || phase === 'pause'
@@ -272,6 +276,7 @@ function endAnim() {
   const replaying = phase === 'replay'
   anim = null
   if (phase === 'theirs') return nextTheirs()
+  if (!replaying && (run.reason === 'caught' || run.reason === 'time')) fails.set(failKey(), (fails.get(failKey()) || 0) + 1)
   canvas.classList.remove('locked')
   if (run.reason === 'pause' && !replaying) {
     phase = 'pause'
@@ -309,6 +314,28 @@ function replay() {
   if (!run) return
   if (!run.frames.length) run = filmed(index)
   startAnim(0, 'replay')
+}
+
+// ---------- hints ----------
+
+const failKey = () => seed + ':' + index
+const hintKey = () => failKey() + ':' + phase + ':' + (pauseState()?.t ?? 0)
+// Two failed runs of a wing unlock hints for practice tries of it.
+const canHint = () => editing() && retry && (fails.get(failKey()) || 0) >= 2
+const hintOn = () => canHint() && shownHint?.key === hintKey()
+
+function showHint() {
+  if (!canHint()) return
+  const st = pauseState()
+  const knots = hint(wing(), st ? { knots: pending.knots, adjustments: pending.adjustments, state: st } : {})
+  if (!knots) return toast('No safe way found from here. Try the wing again from the start.')
+  shownHint = { key: hintKey(), knots }
+  sound('tick')
+}
+function useHint() {
+  if (!hintOn()) return
+  editor.commit(shownHint.knots.map((k) => ({ x: k.x, y: k.y, wait: k.wait || 0 })))
+  shownHint = null
 }
 
 // ---------- a friend's run ----------
@@ -455,6 +482,7 @@ function draw() {
     now: clock,
     patrols: editing(),
     plan,
+    hint: hintOn() ? { path: buildPath(editor.origin, shownHint.knots), knots: shownHint.knots, origin: editor.origin } : null,
     trail: upto > 0 ? trailFor(upto) : [],
     rings: rings.map((r) => ({ ...r, age: clock - r.born })),
     pops: pops.map((p) => ({ ...p, age: (clock - p.born) / 1.2 })),
@@ -511,6 +539,14 @@ function renderBoard() {
 const legend =
   '<span class="legend"><span><i style="background:var(--mint)"></i>Quiet</span><span><i style="background:var(--orange)"></i>Loud</span><span><i class="dia"></i>Lift</span></span>'
 
+const hintNote = 'The gold line is one safe way through this gallery. Trace it, or use it as your route.'
+function hintRow() {
+  if (!canHint()) return ''
+  return hintOn()
+    ? `<div class="row">${btn('usehint', 'Use this route', '', 'next')}${btn('hidehint', 'Hide hint', '', 'eye')}</div>`
+    : `<div class="row">${btn('hint', 'Stuck? Show a way through', 'hint', 'help')}</div>`
+}
+
 function renderPanel() {
   const w = wing()
   let call = '',
@@ -527,14 +563,14 @@ function renderPanel() {
           ? 'Drag from the thief to draw a route to the green exit. The run pauses at each doorway so you can redraw.'
           : 'New wing, new guards. Drag from the thief, and hover your route to see where everyone will be.'
     }</p>`
-    controls = btn('go', 'Go', 'primary', 'play') + btn('full', 'Run without stopping', '', 'ff') + tools()
-    note = legend
+    controls = btn('go', 'Go', 'primary', 'play') + btn('full', 'Run without stopping', '', 'ff') + tools() + hintRow()
+    note = hintOn() ? hintNote : legend
   } else if (phase === 'pause') {
     const room = w.rooms[run.room]
     const drawn = editor.knots.length > 0
     call = `<p class="kicker">Gallery ${run.room + 1} of 3 · Paused</p><h2>${esc(room.name)}</h2><p class="lede">Draw a new route from here, or keep your plan. The guards are frozen until you move.</p>`
-    controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools()
-    note = 'Hover or drag along a route to see where the guards will be when you get there.'
+    controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
+    note = hintOn() ? hintNote : 'Hover or drag along a route to see where the guards will be when you get there.'
   } else if (phase === 'run' || phase === 'replay') {
     call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : 'Wing ' + (index + 1) + ' of 3'}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
@@ -627,6 +663,7 @@ function help() {
 <p><b>Pauses.</b> The run pauses as you step into each new gallery. Redraw from there or keep going.</p>
 <p><b>Lifting.</b> Walk up to a gold frame to lift it. It takes almost a second, standing still. The pips under a frame show its value.</p>
 <p><b>Scoring.</b> Escape +150, each painting +100 to +300, plus 4 points for every second left of ${ROUND_LIMIT}. Get caught and the wing scores 0. Only your first run of each wing counts.</p>
+<p><b>Stuck?</b> After two failed runs of a wing, its practice tries offer a hint: a safe way through the gallery you're in.</p>
 <p><b>Daily.</b> Everyone gets the same museum each night. Practice builds a random one.</p>
 <p><b>Sharing.</b> Your link carries your routes. A friend who opens it gets your score to beat, checked by replaying your run, and can watch how you did it.</p>
 <p>Keys: Enter go · Space keep going · Z undo · Esc clear · W watch guards.</p>`)
@@ -808,6 +845,15 @@ function handle(act) {
       return
     case 'stopghost':
       return stopTheirs()
+    case 'hint':
+      showHint()
+      break
+    case 'usehint':
+      useHint()
+      break
+    case 'hidehint':
+      shownHint = null
+      break
     case 'help':
       return help()
     case 'stats':

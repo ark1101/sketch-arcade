@@ -7,7 +7,7 @@ import { buildPath, blockedAt, RADIUS } from '../src/thief.js'
 import { simulate, preview, scoreRun, explain, DT } from '../src/sim.js'
 import { parseHash, dayShift } from '../src/rng.js'
 import { encodeRuns, decodeRuns, snap } from '../src/codec.js'
-import { solveByRoom } from './bot.js'
+import { solveByRoom, hint } from './bot.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
 const strip = (w) => JSON.stringify({ ...w, grid: Array.from(w.grid) })
@@ -187,4 +187,20 @@ test('broken share codes are ignored', () => {
   const good = encodeRuns(night, [{ knots: [{ x: 7.5, y: 0.5, wait: 0 }], adjustments: [] }])
   assert.equal(decodeRuns(night, good.slice(0, 2)), null)
   assert.equal(decodeRuns(night, 'A' + good.slice(1)), null)
+})
+
+test('hints lead safely to the next doorway, from the start and from a pause', () => {
+  for (const day of days(4, '2026-12-20')) {
+    for (const w of makeNight(day)) {
+      const leg = hint(w)
+      assert.ok(leg, day + ' wing ' + w.index + ' has a hint')
+      const run = simulate(w, leg, { interactive: true, film: false })
+      assert.ok(['pause', 'escaped'].includes(run.reason), day + ' hint ran into ' + run.reason)
+      if (run.reason !== 'pause') continue
+      const next = hint(w, { knots: leg, adjustments: [], state: run.state })
+      assert.ok(next)
+      const run2 = simulate(w, leg, { interactive: true, adjustments: [next], film: false })
+      assert.ok(['pause', 'escaped'].includes(run2.reason))
+    }
+  }
 })

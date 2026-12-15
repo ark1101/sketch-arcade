@@ -207,6 +207,9 @@ nav {
 .btn.gold:active {
   border-image-source: var(--frame-gold-down);
 }
+.btn.hint {
+  color: var(--gold);
+}
 .btn:disabled {
   opacity: 0.45;
   cursor: default;

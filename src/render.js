@@ -488,6 +488,20 @@ export function drawScene(ctx, s) {
   }
   // The whole way walked, for the share card.
   if (s.walked?.length > 1) line(g, s.walked, C.route)
+  // A suggested way through, dashed in gold under the player's own route.
+  if (s.hint) {
+    const { path, knots, origin } = s.hint
+    line(g, path, C.gold, [3, 3])
+    for (const k of knots) {
+      const here = k.x === origin.x && k.y === origin.y
+      if (k.wait) tag(g, P(k.x) + 5, P(k.y) - (here ? 28 : 12), k.wait + 'S', C.gold)
+    }
+    const end = path.at(-1)
+    if (end) {
+      R(g, P(end.x) - 2, P(end.y) - 2, 5, 5, INK)
+      R(g, P(end.x) - 1, P(end.y) - 1, 3, 3, C.gold)
+    }
+  }
   if (s.plan) drawPlan(g, s.plan)
 
   if (s.ghosts) {

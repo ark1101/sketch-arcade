@@ -42,6 +42,8 @@ night. Practice mode builds a random one.
 - **Read ahead.** Hover or drag along your route to see where every guard will be
   when you get there. **Watch** plays the guards' rounds.
 - **Pauses.** The run pauses as you step into each new gallery, so you can redraw.
+- **Stuck?** After two failed runs of a wing, practice tries of it offer a hint: a
+  safe way through the gallery you're in, found by the same solver the tests use.
 - **Scoring.** Escape +150, paintings +100 to +300 each, and +4 for every second
   left of 45. Get caught and the wing scores 0. Only your first run of each wing counts.
 
@@ -66,6 +68,7 @@ and can film any wing as a GIF to share.
 | `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. Knots snap to a 1/64-tile grid. |
 | `src/card.js` | The share picture: all three wings side by side with the route walked, under the night's score. |
 | `src/clip.js`, `src/gif.js` | A wing's run as a looping GIF: frames from the renderer, a median-cut palette, and a small LZW encoder that stores only what changed. |
+| `src/solver.js` | Plans gallery by gallery like a careful player: random waypoints and waits joined by grid pathfinding, keeping what slips through. The tests use it to prove every night can be beaten, and the game uses it for hints. |
 | `src/codec.js` | Packs routes into a share link: about 3 characters per knot, exact on the 1/64 grid, in URL-safe base64. |
 | `src/pixel.js` | Pixel-art basics: a 240 × 304 art grid (16 pixels per tile), colour helpers, stable noise and a tiny 3 × 5 bitmap font. |
 | `src/building.js` | Paints each wing once: parquet, walls seen at a three-quarter angle with wallpaper and wainscot, rugs, plinths with sculptures, doorways and signs. |
@@ -76,7 +79,7 @@ and can film any wing as a GIF to share.
 Saves keep only the routes you drew, never the results. On load the simulation
 replays them, so a save can't disagree with the game.
 
-`tests/bot.js` is a blunt solver that plans gallery by gallery the way a player
+`src/solver.js` (re-exported by `tests/bot.js`) plans gallery by gallery the way a player
 does. The test suite uses it to check that every wing of the next 30 nights can be
 escaped.
 

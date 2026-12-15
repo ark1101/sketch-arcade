@@ -42,11 +42,12 @@ Notes:
   to beat and can watch your run. Practice links carry their museum.
 - **Highlight picture and clips:** a PNG of the night's three maps with your routes,
   and a GIF of any wing, made in the browser.
+- **Hints:** after two failed runs of a wing, practice tries show a safe way through
+  the current gallery, from the in-browser solver.
 
 ## Frame Job, later
 
 - **Endless mode:** wing after wing until you're caught, with guards speeding up.
 - **Security cameras:** fixed sweeping cones that can't hear but never blink.
 - **Locked doors and keys:** an optional key that opens a shortcut.
-- **Hint for stuck players:** after two failed practice tries, flash a safe window.
 - **More layouts:** a staircase gallery, a hall of mirrors (beams reflect), a vault.
