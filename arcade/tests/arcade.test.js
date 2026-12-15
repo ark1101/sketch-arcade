@@ -78,3 +78,42 @@ test('the blinking labels on the cabinet screens fit inside them', async () => {
   for (const label of Object.values(SCREEN_LABELS)) assert.ok(fitsScreen(label), label + ' fits')
   assert.ok(!fitsScreen('PRESS START'))
 })
+
+test('tickets add up, and prizes cost what they say', async () => {
+  const { SHOP, ticketsFor, buy, toggle, preview, cleanState, DEFAULT_LOOK } = await import('../prizes.js')
+  assert.equal(ticketsFor({ puzzles: 3, plush: 2, spent: 0 }), 40)
+  assert.equal(ticketsFor({ puzzles: 1, plush: 0, spent: 30 }), 0, 'never below zero')
+  let state = cleanState(null)
+  assert.deepEqual(state, { owned: [], spent: 0, look: DEFAULT_LOOK })
+  assert.match(buy(state, 'tuxedo', 19).error, /1 more/)
+  assert.match(buy(state, 'nope', 99).error, /No such/)
+  state = buy(state, 'tuxedo', 25)
+  assert.deepEqual(state.owned, ['tuxedo'])
+  assert.equal(state.spent, 20)
+  assert.equal(state.look.cat, 'tuxedo', 'a new prize goes straight into use')
+  assert.match(buy(state, 'tuxedo', 99).error, /Already/)
+  assert.equal(toggle(state.look, 'tuxedo').cat, 'ginger', 'putting it away brings back the default')
+  assert.equal(toggle(DEFAULT_LOOK, 'bonus'), DEFAULT_LOOK, 'songs are not worn')
+  assert.equal(preview(DEFAULT_LOOK, 'stars').carpet, 'stars')
+  // Stale or hand-edited saves are tidied up.
+  const odd = cleanState({ owned: ['grey', 'grey', 'gold-cat'], spent: -4, look: { cat: 'calico', neon: 'grey' } })
+  assert.deepEqual(odd.owned, ['grey'])
+  assert.equal(odd.spent, 20)
+  assert.equal(odd.look.cat, 'ginger', 'cannot wear what you do not own')
+  assert.equal(odd.look.neon, 'classic')
+  assert.ok(SHOP.length <= 8, 'the pegboard has eight hooks')
+})
+
+test('every prize has something to show for it', async () => {
+  const { SHOP } = await import('../prizes.js')
+  const { COATS, NEON, paintCarpet } = await import('../scene.js')
+  const { SONGS } = await import('../audio.js')
+  for (const p of SHOP) {
+    if (p.group === 'cat') assert.ok(COATS[p.id], p.id)
+    else if (p.group === 'neon') assert.ok(NEON[p.id], p.id)
+    else if (p.group === 'carpet') assert.ok(paintCarpet(p.id), p.id)
+    else if (p.group === 'song') assert.ok(SONGS.some((s) => s.prize === p.id), p.id)
+    else assert.fail('unknown group ' + p.group)
+    assert.ok(p.price > 0 && p.price % 5 === 0, p.id + ' costs a round number')
+  }
+})

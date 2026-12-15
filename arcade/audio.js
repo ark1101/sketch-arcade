@@ -1,5 +1,5 @@
 // Synthesized sound for the arcade: short effects, and a tiny sequencer that
-// plays the jukebox's three chiptunes. Nothing sounds until the visitor acts.
+// plays the jukebox's chiptunes. Nothing sounds until the visitor acts.
 let ctx = null,
   sfxGain = null,
   musicGain = null,
@@ -102,6 +102,24 @@ const SFX = {
     for (let i = 0; i < 5; i++) tone(120, t + i * 0.05, 0.03, { wave: 'sawtooth', vol: 0.03 })
   },
   zoom: (t) => tone(220, t, 0.7, { wave: 'triangle', vol: 0.05, to: 1760 }),
+  // The counter bell: a bright strike with a long, slightly detuned ring.
+  ding: (t) => {
+    tone(2637, t, 0.9, { wave: 'sine', vol: 0.07 })
+    tone(2650, t, 0.7, { wave: 'sine', vol: 0.04 })
+    tone(5274, t, 0.25, { wave: 'sine', vol: 0.02 })
+  },
+  // The ticket printer chattering, n tickets long.
+  print: (t, n = 4) => {
+    for (let i = 0; i < Math.min(n, 16); i++) {
+      noise(t + i * 0.07, 0.03, 0.05, sfxGain, true)
+      tone(180, t + i * 0.07, 0.03, { wave: 'square', vol: 0.02 })
+    }
+  },
+  // Trying something on.
+  poof: (t) => {
+    noise(t, 0.12, 0.05)
+    tone(660, t, 0.12, { wave: 'triangle', vol: 0.04, to: 1320 })
+  },
 }
 
 export function sfx(name, arg) {
@@ -132,6 +150,14 @@ export const SONGS = [
     bpm: 96,
     bass: [-3, null, -3, null, 2, null, 0, null, -5, null, -5, null, 0, null, -1, null],
     lead: [9, 12, 16, 12, 14, 12, 9, 7, 7, 11, 14, 11, 12, 11, 7, 4],
+  },
+  // Bought at the prize counter.
+  {
+    name: 'Bonus Round',
+    prize: 'bonus',
+    bpm: 144,
+    bass: [2, null, 2, 9, 7, null, 5, null, 0, null, 0, 7, 5, null, 4, null],
+    lead: [14, 17, 21, 17, 19, null, 21, 24, 12, 16, 19, 16, 17, 16, 14, null],
   },
 ]
 

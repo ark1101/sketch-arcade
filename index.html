@@ -16,20 +16,21 @@
       if (/^#(night|practice|endless)(\/|$)/.test(location.hash)) location.replace('games/frame-job/' + location.hash)
     </script>
     <link rel="icon" href="./assets/arcade.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./arcade/hub.css?v=10" />
-    <script type="module" src="./arcade/main.js?v=10"></script>
+    <link rel="stylesheet" href="./arcade/hub.css?v=11" />
+    <script type="module" src="./arcade/main.js?v=11"></script>
   </head>
   <body>
     <h1 class="sr-only">Sketch Arcade</h1>
     <canvas
       id="room"
       role="img"
-      aria-label="The arcade floor: a row of game cabinets, a change machine, a prize claw and a jukebox. Browse with the card below or the arrow keys."
+      aria-label="The arcade floor: a row of game cabinets, a change machine, a prize claw, a prize counter and a jukebox. Browse with the card below or the arrow keys."
     ></canvas>
     <div id="flash" aria-hidden="true"></div>
     <header class="hud">
       <span></span>
       <div class="hud-right">
+        <button type="button" id="tickets" data-act="tickets" title="Tickets for the prize counter"><i class="ticket" aria-hidden="true"></i><b>0</b><span class="sr-only"> tickets, go to the prize counter</span></button>
         <span id="tokens" title="Tokens for the prize claw"><i class="coin" aria-hidden="true"></i><b>0</b><span class="sr-only"> tokens</span></span>
         <button class="icon" data-act="sound" aria-label="Sound" aria-pressed="true">
           <svg class="on" aria-hidden="true" width="20" height="20" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h1v9H3zM2 1h1v7H2zM0 2h2v5H0zM5 2h1v1H5zM6 3h1v3H6zM5 6h1v1H5zM7 1h1v1H7zM8 2h1v5H8zM7 7h1v1H7z"/></svg>

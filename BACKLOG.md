@@ -15,14 +15,17 @@
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
+- **Prize counter:** tickets for every daily puzzle and claw prize, spent on cat
+  coats, neon colours, carpets and a bonus jukebox song, tried on while you browse.
 - **High-score attract loop:** each playable cabinet's screen wipes from its demo to
   a HI SCORE page with your best and today's score (or NEW TODAY / PLAY ME!), at
   staggered times along the floor.
 
 ## The arcade, later
 
-- **Prize spending:** a counter where tokens or plush prizes buy cosmetic unlocks
-  (cabinet colours, a different cat, extra jukebox songs).
+- **More prizes:** cabinet colour schemes, a second cat that visits on weekends,
+  and a disco ball for the ceiling.
+- **Ticket streaks:** bonus tickets for finishing every game on the same day.
 
 ## Other games to explore
 

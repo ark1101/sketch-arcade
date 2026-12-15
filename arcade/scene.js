@@ -219,13 +219,47 @@ function paintWall(floorY) {
 
 // ---------- the carpet ----------
 
-let carpetTile = null
-function paintCarpet() {
-  if (carpetTile) return carpetTile
+const carpetTiles = new Map()
+// Three carpets: the confetti it came with, and two from the prize counter.
+export function paintCarpet(style = 'confetti') {
+  let tile = carpetTiles.get(style)
+  if (tile) return tile
   const W = 64,
     H = 64
-  carpetTile = makeCanvas(W, H)
-  const g = ctx2d(carpetTile)
+  tile = makeCanvas(W, H)
+  carpetTiles.set(style, tile)
+  const g = ctx2d(tile)
+  if (style === 'stars') {
+    R(g, 0, 0, W, H, '#0c0a22')
+    for (let k = 0; k < 40; k++) P(g, h3(k, 5) * W, h3(k, 6) * H, k % 3 ? '#3a3470' : '#8f88d8')
+    for (let k = 0; k < 5; k++) {
+      const x = Math.floor(h3(k, 7) * W),
+        y = Math.floor(h3(k, 8) * H),
+        c = k % 2 ? '#ffd36b' : '#f6f3ea'
+      P(g, x, y, c)
+      P(g, (x + 1) % W, y, c)
+      P(g, (x + W - 1) % W, y, c)
+      P(g, x, (y + 1) % H, c)
+      P(g, x, (y + H - 1) % H, c)
+    }
+    // Two little ringed planets.
+    for (const [px, py, c] of [
+      [14, 20, '#ff6fae'],
+      [46, 48, '#3fe0ff'],
+    ]) {
+      R(g, px - 1, py - 2, 3, 5, c)
+      R(g, px - 2, py - 1, 5, 3, c)
+      R(g, px - 4, py, 9, 1, '#ffd36b')
+      P(g, px - 1, py - 1, '#ffffff')
+    }
+    return tile
+  }
+  if (style === 'checker') {
+    for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 8) R(g, x, y, 8, 8, ((x + y) / 8) % 2 ? '#1a1030' : '#2a1a4a')
+    const cols = ['#ff4fa3', '#3fe0ff', '#7cf5c4']
+    for (let k = 0; k < 18; k++) P(g, h3(k, 9) * W, h3(k, 10) * H, cols[k % 3])
+    return tile
+  }
   R(g, 0, 0, W, H, '#140d2a')
   const cols = ['#ff4fa3', '#3fe0ff', '#ffd36b', '#7c5cff']
   for (let k = 0; k < 26; k++) {
@@ -245,8 +279,11 @@ function paintCarpet() {
     }
   }
   for (let k = 0; k < 60; k++) P(g, h3(k, 3) * W, h3(k, 4) * H, '#1d1438')
-  return carpetTile
+  return tile
 }
+
+// The big sign's two colours, as the prize counter can re-gas them.
+export const NEON = { classic: ['#ff4fa3', '#3fe0ff'], mint: ['#7cf5c4', '#ffd36b'], sunset: ['#ff8a3c', '#ff5d8f'] }
 
 // ---------- neon ----------
 
@@ -300,9 +337,15 @@ export function drawPlush(g, kind, x, y) {
 
 // ---------- the cat ----------
 
-function drawCat(g, x, y, cat, t) {
-  const c = '#e08a3c',
-    d = '#a85a1f'
+export const COATS = {
+  ginger: { c: '#e08a3c', d: '#a85a1f', eye: '#7cf5c4' },
+  tuxedo: { c: '#2a2638', d: '#f6f3ea', eye: '#ffd36b' },
+  calico: { c: '#f6f3ea', d: '#e08a3c', p: '#2a2638', eye: '#7cf5c4' },
+  grey: { c: '#9aa6bf', d: '#5f6a80', eye: '#ffd36b' },
+}
+
+function drawCat(g, x, y, cat, t, coat = COATS.ginger) {
+  const { c, d } = coat
   if (cat.mode === 'sleep') {
     R(g, x - 4, y - 4, 9, 4, c)
     R(g, x - 3, y - 5, 7, 1, c)
@@ -313,6 +356,10 @@ function drawCat(g, x, y, cat, t) {
     R(g, x - 6, y - 2, 3, 1, d)
     R(g, x - 3, y - 4, 1, 3, d)
     R(g, x, y - 4, 1, 3, d)
+    if (coat.p) {
+      R(g, x - 1, y - 4, 2, 2, coat.p)
+      P(g, x + 4, y - 7, coat.p)
+    }
     const breathe = Math.sin(t * 2) > 0 ? 1 : 0
     if (breathe) R(g, x - 3, y - 5, 6, 1, shade(c, 0.15))
   } else {
@@ -323,8 +370,12 @@ function drawCat(g, x, y, cat, t) {
     R(g, x - 2, y - 9, 5, 3, c)
     P(g, x - 2, y - 10, c)
     P(g, x + 2, y - 10, c)
-    P(g, x - 1, y - 8, '#7cf5c4')
-    P(g, x + 1, y - 8, '#7cf5c4')
+    if (coat.p) {
+      R(g, x + 1, y - 10, 2, 2, coat.p)
+      R(g, x - 2, y - 5, 2, 2, coat.p)
+    }
+    P(g, x - 1, y - 8, coat.eye)
+    P(g, x + 1, y - 8, coat.eye)
     R(g, x - 1, y - 4, 3, 1, d)
     if (air) R(g, x - 6, y - 4, 4, 1, c)
     else R(g, x + 3, y - 1 - (Math.floor(t * 3) % 2), 3, 1, c)
@@ -355,6 +406,7 @@ function screenCanvas(id) {
 
 export function drawRoom(g, s) {
   const { AW, AH, floorY, camX, t, items, sel, hover } = s
+  const look = s.look || {}
   const wallX = camX * WALL_DEPTH
   // Back wall.
   const wall = paintWall(floorY)
@@ -366,11 +418,12 @@ export function drawRoom(g, s) {
   // The neon strip along the wall behind the machines.
   const ny = floorY - 58
   const pulse = 0.55 + 0.25 * Math.sin(t * 1.6)
-  R(g, 0, ny - 1, AW, 3, alpha('#ff4fa3', 0.12 * pulse))
-  R(g, 0, ny, AW, 1, alpha('#ff7cc0', 0.6 + 0.3 * pulse))
+  const tube = (NEON[look.neon] || NEON.classic)[0]
+  R(g, 0, ny - 1, AW, 3, alpha(tube, 0.12 * pulse))
+  R(g, 0, ny, AW, 1, alpha(shade(tube, 0.25), 0.6 + 0.3 * pulse))
 
   // Carpet.
-  const carpet = paintCarpet()
+  const carpet = paintCarpet(look.carpet)
   const coff = ((camX % 64) + 64) % 64
   for (let y = floorY; y < AH; y += 64) for (let x = -coff; x < AW; x += 64) g.drawImage(carpet, Math.round(x), y)
   R(g, 0, floorY, AW, 1, '#05030a')
@@ -393,6 +446,7 @@ export function drawRoom(g, s) {
     if (item.kind === 'cabinet') drawCabinet(g, item, view)
     else if (item.kind === 'claw') drawClaw(g, item, view)
     else if (item.kind === 'jukebox') drawJukebox(g, item, view)
+    else if (item.kind === 'counter') drawCounter(g, item, view)
     else drawChange(g, item, view)
     if (view.selected) {
       const bob = Math.round(Math.sin(t * 5) * 1.5)
@@ -429,7 +483,7 @@ export function drawRoom(g, s) {
   // The cat, asleep on a machine or leaping between them.
   if (s.cat) {
     const c = s.cat
-    drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t)
+    drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t, COATS[s.look?.cat] || COATS.ginger)
     if (c.mode === 'sleep')
       for (let k = 0; k < 3; k++) {
         const u = (t * 0.5 + k / 3) % 1
@@ -460,7 +514,7 @@ function shadow(g, sx, floorY, w) {
 }
 
 function side(g, item, sx, y0, lean) {
-  const base = item.side || (item.kind === 'claw' ? '#3a1d4a' : item.kind === 'jukebox' ? '#3a1a10' : '#2a3550')
+  const base = item.side || { claw: '#3a1d4a', jukebox: '#3a1a10', counter: '#3a2416' }[item.kind] || '#2a3550'
   const n = Math.abs(lean)
   const x0 = lean > 0 ? sx + item.w : sx - n
   for (let k = 0; k < n; k++) {
@@ -647,7 +701,7 @@ function drawJukebox(g, item, v) {
       if (d > 3 && Math.abs(((ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - 0.8) < 0.22) c = '#5a5468'
       P(g, cx + x, cy + y, c)
     }
-  for (let k = 0; k < 5; k++) if (playing && v.music.song === k % 3 && k < 3) R(g, sx + 9 + k * 7, y0 + 55, 5, 4, '#ffd36b')
+  if (playing && v.music.song < 5) R(g, sx + 9 + v.music.song * 7, y0 + 55, 5, 4, '#ffd36b')
   // Bass cones thump in time.
   if (playing) {
     const thump = Math.floor(t * 4) % 2
@@ -672,6 +726,184 @@ function drawChange(g, item, v) {
       if (Math.floor(t * 2 + k) % 4 === 0) P(g, x + 1, y - 2, '#fff6cf')
     }
   R(g, sx + 6, y0 + 60, item.w - 12, 3, alpha('#7cf5c4', v.daily ? 0.5 + 0.4 * Math.sin(t * 4) : 0.15))
+}
+
+// ---------- the prize counter ----------
+
+// Where each prize hangs on the pegboard, in the counter's own pixels.
+export const PEG = { x: 5, y: 15, w: 15, h: 18, cols: 4 }
+export const pegSlot = (i) => ({ x: PEG.x + (i % PEG.cols) * PEG.w, y: PEG.y + Math.floor(i / PEG.cols) * PEG.h })
+
+function counterBody(item) {
+  const W = item.w,
+    H = item.h
+  return cached('counter', W, H, (g) => {
+    // The sign.
+    R(g, 4, 0, W - 8, 13, INK)
+    R(g, 5, 1, W - 10, 11, '#3a1250')
+    R(g, 5, 1, W - 10, 1, '#6a2a8a')
+    // Pegboard behind the counter.
+    R(g, 2, 13, W - 4, 52, INK)
+    R(g, 3, 13, W - 6, 51, '#a7814f')
+    for (let y = 15; y < 64; y += 3) for (let x = 5; x < W - 4; x += 3) P(g, x, y, '#86643b')
+    R(g, 3, 13, W - 6, 1, '#c9a46c')
+    // The counter top.
+    R(g, 0, 64, W, 5, INK)
+    R(g, 1, 65, W - 2, 3, '#8a5a33')
+    R(g, 1, 65, W - 2, 1, '#c08850')
+    // The glass case: sweets on the top shelf, ticket rolls below.
+    R(g, 0, 69, W, H - 69, INK)
+    R(g, 2, 70, W - 4, H - 75, '#16233a')
+    R(g, 2, 85, W - 4, 1, '#3a4a68')
+    const sweets = ['#ff6fae', '#ffd36b', '#7cf5c4', '#5fd4ff', '#b48cff']
+    for (let k = 0; k < 9; k++) {
+      const x = 4 + k * 7
+      R(g, x, 80, 5, 5, INK)
+      R(g, x + 1, 81, 3, 3, sweets[k % 5])
+      P(g, x + 1, 81, '#ffffff')
+      if (k % 3 === 1) R(g, x - 1, 82, 7, 1, sweets[(k + 2) % 5])
+    }
+    for (let k = 0; k < 4; k++) {
+      const x = 5 + k * 16
+      R(g, x, 89, 10, 8, '#ff8fb8')
+      R(g, x, 89, 10, 1, '#ffd0e2')
+      R(g, x + 3, 91, 4, 4, '#16233a')
+      R(g, x + 10, 94, 4, 3, '#ff8fb8')
+    }
+    for (let k = 0; k < 3; k++)
+      for (let y = 71; y < H - 6; y++) {
+        const x = Math.round(8 + k * 22 + (y - 71) / 2)
+        if (dither(x, y) < 0.5) P(g, x, y, 'rgba(255,255,255,0.14)')
+      }
+    R(g, 1, H - 5, W - 2, 4, BODY_LO)
+  })
+}
+
+function drawPrizeIcon(g, p, x, y, look) {
+  if (p.group === 'cat') {
+    const coat = COATS[p.id]
+    R(g, x + 2, y + 2, 7, 6, INK)
+    R(g, x + 3, y + 3, 5, 4, coat.c)
+    P(g, x + 2, y + 1, INK)
+    P(g, x + 8, y + 1, INK)
+    P(g, x + 3, y + 2, coat.c)
+    P(g, x + 7, y + 2, coat.c)
+    if (coat.p) R(g, x + 6, y + 3, 2, 2, coat.p)
+    P(g, x + 4, y + 4, coat.eye)
+    P(g, x + 6, y + 4, coat.eye)
+    P(g, x + 5, y + 6, coat.d)
+  } else if (p.group === 'neon') {
+    const [a, b] = NEON[p.id]
+    R(g, x, y + 1, 11, 8, '#1a1030')
+    R(g, x + 1, y + 2, 9, 2, a)
+    R(g, x + 1, y + 6, 9, 2, b)
+    P(g, x + 2, y + 2, '#ffffff')
+    P(g, x + 3, y + 6, '#ffffff')
+  } else if (p.group === 'carpet') {
+    R(g, x, y + 1, 11, 8, INK)
+    if (p.id === 'stars') {
+      R(g, x + 1, y + 2, 9, 6, '#1c1850')
+      P(g, x + 2, y + 3, '#f6f3ea')
+      P(g, x + 8, y + 6, '#ffd36b')
+      P(g, x + 7, y + 3, '#8f88d8')
+      R(g, x + 4, y + 4, 2, 2, '#ff6fae')
+      R(g, x + 3, y + 5, 4, 1, '#ffd36b')
+    } else {
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) R(g, x + 1 + i * 3, y + 2 + j * 3, 3, 3, (i + j) % 2 ? '#2a1a4a' : '#6a4aa8')
+      P(g, x + 3, y + 3, '#3fe0ff')
+      P(g, x + 7, y + 6, '#ff4fa3')
+    }
+  } else {
+    // A record with a note.
+    R(g, x + 1, y + 2, 7, 7, INK)
+    R(g, x + 2, y + 3, 5, 5, '#1f1930')
+    P(g, x + 4, y + 5, '#ffd36b')
+    R(g, x + 9, y, 1, 6, '#ffd36b')
+    R(g, x + 7, y + 5, 2, 2, '#ffd36b')
+    P(g, x + 10, y + 1, '#ffd36b')
+  }
+}
+
+function drawCounter(g, item, v) {
+  const { sx, y0, t, selected } = v
+  const shop = v.shop || { owned: [], browse: 0, tickets: 0, items: [] }
+  const W = item.w
+  g.drawImage(counterBody(item), sx, y0)
+  bulbs(g, sx + 6, sx + W - 7, y0 + 1, t, selected, '#ffd36b')
+  bulbs(g, sx + 6, sx + W - 7, y0 + 11, t + 0.3, selected, '#ffd36b')
+  drawText(g, 'PRIZES', sx + W / 2, y0 + 4, '#ffd36b', { center: true })
+  // The prizes on their hooks.
+  shop.items.forEach((p, i) => {
+    const s = pegSlot(i),
+      x = sx + s.x,
+      y = y0 + s.y
+    R(g, x + 6, y, 3, 1, '#3a2818')
+    R(g, x + 7, y + 1, 1, 1, '#3a2818')
+    drawPrizeIcon(g, p, x + 2, y + 1, v.look)
+    // The tag: a price, a tick once it's yours, ON while it's in use.
+    const own = shop.owned.includes(p.id)
+    const on = own && v.saved?.[p.group] === p.id
+    const tag = on ? '#ffd36b' : own ? '#7cf5c4' : '#f6f3ea'
+    R(g, x + 3, y + 11, 9, 6, tag)
+    R(g, x + 3, y + 17, 9, 1, shade(tag, -0.45))
+    if (own) {
+      P(g, x + 5, y + 13, INK)
+      P(g, x + 6, y + 14, INK)
+      P(g, x + 7, y + 13, INK)
+      P(g, x + 8, y + 12, INK)
+      if (on && Math.floor(t * 2 + i) % 4 === 0) P(g, x + 12, y + 10, '#ffffff')
+    } else drawText(g, String(p.price), x + 7.5, y + 12, p.price > shop.tickets ? '#b0283a' : INK, { center: true })
+    if (selected && i === shop.browse && Math.floor(t * 3) % 3 !== 0) {
+      R(g, x, y - 1, 15, 1, '#ffe45c')
+      R(g, x, y + 18, 15, 1, '#ffe45c')
+      R(g, x, y - 1, 1, 20, '#ffe45c')
+      R(g, x + 14, y - 1, 1, 20, '#ffe45c')
+    }
+  })
+  // The bell, which wobbles when it's rung.
+  const ring = t - (shop.bellAt ?? -9)
+  const wob = ring < 0.6 ? Math.round(Math.sin(ring * 40) * (1 - ring / 0.6)) : 0
+  const bx = sx + 7 + wob,
+    by = y0 + 58
+  R(g, bx, by + 5, 9, 2, INK)
+  R(g, bx + 1, by + 2, 7, 4, INK)
+  R(g, bx + 2, by + 1, 5, 1, INK)
+  R(g, bx + 2, by + 2, 5, 3, '#f2c14e')
+  P(g, bx + 3, by + 2, '#fff2b0')
+  R(g, bx + 1, by + 5, 7, 1, '#b8913f')
+  R(g, bx + 4, by - 1, 1, 2, INK)
+  if (ring < 0.4)
+    for (const [dx, dy] of [
+      [-3, 0],
+      [11, 0],
+      [-2, -3],
+      [10, -3],
+    ])
+      P(g, bx + dx, by + dy, '#fff6cf')
+  // The ticket dispenser with its count.
+  const dx = sx + W - 22,
+    dy = y0 + 50
+  R(g, dx, dy, 19, 15, INK)
+  R(g, dx + 1, dy + 1, 17, 13, '#a3243a')
+  R(g, dx + 1, dy + 1, 17, 1, '#d84a5e')
+  R(g, dx + 2, dy + 3, 15, 7, '#1a0508')
+  const pr = shop.print
+  const u = pr ? clamp((t - pr.at) / 1.6, 0, 1) : 1
+  const shown = pr ? Math.round(pr.from + (shop.tickets - pr.from) * u) : shop.tickets
+  drawText(g, String(Math.min(999, shown)).padStart(3, '0'), dx + 9.5, dy + 4, '#ff4f5e', { center: true })
+  R(g, dx + 4, dy + 12, 11, 1, INK)
+  // A strip of tickets spills out as they print.
+  if (pr && t - pr.at < 3.2) {
+    const n = Math.min(10, Math.max(1, Math.ceil((shop.tickets - pr.from) / 5)))
+    const len = Math.round(n * 4 * clamp((t - pr.at) / 1.6, 0, 1))
+    g.globalAlpha = clamp((3.2 - (t - pr.at)) / 0.6, 0, 1)
+    for (let k = 0; k < len; k++) {
+      const y = dy + 13 + k,
+        sway = Math.round(Math.sin(k * 0.5 + t * 3) * (k / 16))
+      R(g, dx + 6 + sway, y, 7, 1, k % 4 === 3 ? '#c2577a' : '#ff8fb8')
+    }
+    g.globalAlpha = 1
+  }
 }
 
 // ---------- the wall's own furniture ----------
@@ -739,8 +971,9 @@ function drawWallDecor(g, s, wallX) {
       if (flick > 0 && h3(x, n) < 0.5) return false
       return !(x - signX > 20 * k && x - signX < 27 * k && h3(Math.floor(t * 3), 9) < 0.05)
     }
-    neonText(g, 'SKETCH', signX, signY, '#ff4fa3', k, off)
-    neonText(g, 'ARCADE', signX + 6 * k, signY + 9 * k, '#3fe0ff', k, (ch, x) => !(flick > 0 && h3(x, Math.floor(t * 9) + 3) < 0.4))
+    const [n1, n2] = NEON[s.look?.neon] || NEON.classic
+    neonText(g, 'SKETCH', signX, signY, n1, k, off)
+    neonText(g, 'ARCADE', signX + 6 * k, signY + 9 * k, n2, k, (ch, x) => !(flick > 0 && h3(x, Math.floor(t * 9) + 3) < 0.4))
     // The pencil draws a squiggle, then it fades and starts again.
     const px0 = signX + 43 * k,
       py0 = signY + 2 * k - (k === 1 ? 8 : 0)

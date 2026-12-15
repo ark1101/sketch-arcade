@@ -108,7 +108,7 @@ export const GAMES = [
   },
 ]
 
-const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], jukebox: [50, 106] }
+const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [70, 104], jukebox: [50, 106] }
 const GAP = 20
 
 export const ATTRACTIONS = [
@@ -128,10 +128,17 @@ export const ATTRACTIONS = [
     blurb: 'Time the drop as the claw swings over the pile. Grab a plush and it goes on your prize shelf by the door.',
   },
   {
+    id: 'counter',
+    kind: 'counter',
+    title: 'Prize Counter',
+    tagline: 'Trade tickets for treats',
+    blurb: 'Every daily puzzle you finish prints 10 tickets, and every claw prize 5. Spend them on the arcade itself.',
+  },
+  {
     id: 'jukebox',
     kind: 'jukebox',
     title: 'Jukebox',
-    tagline: 'Three tunes, no charge',
+    tagline: 'Chiptunes, no charge',
     blurb: 'A little chiptune for the room. Pick a song, or switch it off and listen to the machines hum.',
   },
 ]

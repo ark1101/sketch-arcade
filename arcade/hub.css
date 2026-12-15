@@ -164,6 +164,7 @@ button {
   gap: 8px;
 }
 #tokens,
+#tickets,
 .icon {
   display: inline-flex;
   align-items: center;
@@ -180,8 +181,26 @@ button {
   padding: 0 6px 2px 2px;
   color: #ffe08a;
 }
-#tokens.bump {
+#tokens.bump,
+#tickets.bump {
   animation: bump 0.35s steps(4);
+}
+#tickets {
+  padding: 0 6px 2px 2px;
+  color: #ff9ec4;
+  cursor: pointer;
+}
+#tickets:hover {
+  border-image-source: var(--frame-btn-hover);
+}
+.ticket {
+  display: inline-block;
+  width: 18px;
+  height: 14px;
+  flex: none;
+  image-rendering: pixelated;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 7' shape-rendering='crispEdges'%3E%3Cpath fill='%2307060d' d='M0 0h9v7H0z'/%3E%3Cpath fill='%23ff8fb8' d='M1 1h7v5H1z'/%3E%3Cpath fill='%2307060d' d='M1 3h1v1H1zM7 3h1v1H7z'/%3E%3Cpath fill='%23ffd0e2' d='M2 1h5v1H2z'/%3E%3Cpath fill='%23c2577a' d='M3 3h3v1H3z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 @keyframes bump {
   40% {
@@ -422,6 +441,12 @@ button {
   50% {
     transform: scale(1.04);
   }
+}
+.btn.step {
+  min-width: 48px;
+  color: #ffe45c;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 .btn:disabled {
   cursor: default;

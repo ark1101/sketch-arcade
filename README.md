@@ -22,16 +22,23 @@ The home page is a little arcade you walk along, not a menu.
   and arrows on the card. The room scrolls in parallax and each cabinet leans in
   perspective as it passes.
 - **Every cabinet runs an attract demo** on its screen: a tiny looping preview of
-  how its game plays.
+  how its game plays, then a HI SCORE page with your best and today's score.
 - **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
   says CREDIT 1, and the view falls into the screen. The game powers on like an old
   CRT. Its arcade button (top left) zooms you back out of the same cabinet.
-- **The coming-soon cabinet** spits your coin back out.
+- **Coming-soon cabinets** spit your coin back out (every game is playable now).
 - **Tokens.** Collect 3 free tokens a day from the change machine, and pick up the
   odd token someone dropped on the carpet.
 - **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
   shelf by the door. The machine holds 9 prizes a day.
-- **Jukebox** with three original chiptune songs, synthesised in the browser.
+- **Prize counter.** Every daily puzzle you finish prints 10 tickets, and every
+  claw prize 5; new ones spill out of the counter's dispenser when you arrive (the
+  ticket button top right walks you there). Tickets buy things for the arcade
+  itself: a tuxedo, calico or grey cat, mint or sunset neon for the big sign, a
+  starry or checkerboard carpet, and a fourth jukebox song. Browsing a prize tries
+  it on, so the cat changes coat in a puff while you look.
+- **Jukebox** with three original chiptune songs (four, with the bonus one),
+  synthesised in the browser.
 - **And** a cat who naps on the cabinets, a neon sign you can poke, an LED ticker
   with your best scores, and rain on the door.
 
@@ -68,10 +75,11 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | --- | --- |
 | `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
 | `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos (your best, today's score, or a nudge to play). |
-| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, jukebox, change machine, cat and plush toys. Static parts are cached sprites. |
+| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, cat and plush toys, in whichever coat, neon and carpet you've picked. Static parts are cached sprites. |
 | `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
 | `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
-| `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens, the cat, and the info card. Saves tokens and prizes in `localStorage` under `arcade:`. |
+| `arcade/prizes.js` | The prize counter's catalogue and sums: tickets earned and spent, buying, wearing and trying on. Pure functions, tested. |
+| `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens and tickets, the prize counter, the cat, and the info card. Saves tokens, prizes and purchases in `localStorage` under `arcade:`. |
 | `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |
 
 ## Frame Job

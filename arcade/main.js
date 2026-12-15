@@ -1,8 +1,10 @@
 // The arcade floor: walk along the machines, pick one, drop a coin in and
-// fall into its screen. Also a prize claw, a jukebox, free tokens and a cat.
+// fall into its screen. Also a prize claw, a prize counter, a jukebox, free
+// tokens and a cat.
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
 import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
-import { drawRoom, hitBox, screenRect, signPlace, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
+import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
+import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH } from './prizes.js'
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
 
@@ -89,6 +91,12 @@ if (tokens == null) {
 let prizes = store.get('prizes', [])
 let dailyDay = store.get('daily', null)
 let music = { playing: false, song: 0 }
+// The prize counter: what's been bought and what's in use.
+let shop = cleanState(store.get('shop', null))
+let browse = 0,
+  bellAt = -9,
+  print = null
+let seenEarned = store.get('earned', null)
 
 // The cat sleeps on top of one of the cabinets.
 const cabinets = items.map((it, i) => (it.kind === 'cabinet' ? i : -1)).filter((i) => i >= 0)
@@ -279,7 +287,7 @@ function tickerText() {
   if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
   if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
-  bits.push('ALL EIGHT MACHINES PLUGGED IN', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
+  bits.push('ALL EIGHT MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }
 let ticker = tickerText()
@@ -298,6 +306,43 @@ function screenScores() {
   return out
 }
 let scores = screenScores()
+
+// ---------- tickets ----------
+
+function puzzlesDone() {
+  return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0)
+}
+const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH
+let ticketCount = 0
+
+// Tickets earned since the last visit print out of the counter's dispenser.
+function checkTickets({ delay = 0, quiet = false } = {}) {
+  const earned = earnedNow()
+  const gained = earned - (seenEarned ?? 0)
+  seenEarned = earned
+  store.set('earned', earned)
+  const before = ticketCount
+  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, spent: shop.spent })
+  if (gained <= 0) return setTicketHud(false)
+  print = { at: t + delay, from: Math.max(0, ticketCount - gained) }
+  setTimeout(() => {
+    sfx('print', Math.ceil(gained / 5))
+    setTicketHud(true)
+    if (!quiet) toast('+' + gained + ' tickets! They’re waiting at the prize counter.')
+  }, delay * 1000)
+  if (before === ticketCount) setTicketHud(false)
+}
+function setTicketHud(bump) {
+  const el = $('#tickets')
+  if (!el) return
+  el.querySelector('b').textContent = ticketCount
+  if (!bump) return
+  el.classList.remove('bump')
+  void el.offsetWidth
+  el.classList.add('bump')
+}
+
+const songsInside = () => SONGS.map((_, i) => i).filter((i) => !SONGS[i].prize || shop.owned.includes(SONGS[i].prize))
 
 const btn = (act, label, cls = '', extra = '') => `<button class="btn ${cls}" data-act="${act}" ${extra}>${label}</button>`
 
@@ -332,7 +377,25 @@ function renderCard() {
     body = `<p class="blurb">${esc(it.blurb)}</p>`
     actions =
       btn('music', music.playing ? 'Stop the music' : 'Play a tune', 'primary') + btn('song', 'Next song', '', music.playing ? '' : 'disabled')
-    facts = `<p class="facts">${music.playing ? '♪ Now playing: ' + esc(SONGS[music.song].name) : 'Silent. Three songs inside.'}</p>`
+    const n = songsInside().length
+    facts = `<p class="facts">${music.playing ? '♪ Now playing: ' + esc(SONGS[music.song].name) : 'Silent. ' + (n === 4 ? 'Four' : 'Three') + ' songs inside.'}</p>`
+  } else if (it.kind === 'counter') {
+    const p = SHOP[browse]
+    const own = shop.owned.includes(p.id)
+    const on = own && shop.look[p.group] === p.id
+    kicker = `<span class="kicker gold">Prize counter · ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}</span>`
+    body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
+    const state = own ? (on ? 'In use' : 'Yours') : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
+    facts = `<p class="facts"><b>${esc(p.name)}</b> · ${state}. ${esc(p.note)}</p>`
+    let main
+    if (!own)
+      main =
+        ticketCount >= p.price
+          ? btn('shopMain', 'Buy for ' + p.price + ' tickets', 'primary')
+          : btn('shopMain', 'Need ' + (p.price - ticketCount) + ' more tickets', 'primary', 'disabled')
+    else if (p.group === 'song') main = btn('shopMain', music.playing && music.song === songIndex(p.id) ? 'Playing now' : 'Play it', 'primary')
+    else main = btn('shopMain', on ? 'Put it away' : 'Use it', 'primary')
+    actions = btn('shopPrev', '◀', 'step', 'aria-label="Previous prize"') + main + btn('shopNext', '▶', 'step', 'aria-label="Next prize"')
   } else {
     kicker = `<span class="kicker gold">Change machine</span>`
     body = `<p class="blurb">${esc(it.blurb)}</p>`
@@ -355,6 +418,7 @@ function renderCard() {
     <div class="actions">${actions}</div>
     <p class="keys">Drag or ← → to browse · Enter to play</p>`
   $('#tokens b').textContent = tokens
+  setTicketHud(false)
   requestAnimationFrame(resize)
 }
 
@@ -392,6 +456,7 @@ function activate() {
   if (it.kind === 'cabinet') return coinIn(it)
   if (it.kind === 'claw') return clawAction()
   if (it.kind === 'jukebox') return toggleMusic()
+  if (it.kind === 'counter') return shopMain()
   return collectDaily()
 }
 
@@ -593,7 +658,8 @@ function updateClaw(dt) {
         store.set('pile', { day: today, gone: claw.pile.filter((p) => p.gone).map((p) => p.k) })
         sfx('win')
         confetti(it.x + it.w - 10, floorY - it.h + 60)
-        toast('You won a plush ' + won.kind + '! It’s on your shelf by the door.')
+        toast('You won a plush ' + won.kind + '! It’s on your shelf, and 5 tickets are at the counter.')
+        checkTickets({ delay: 0.6, quiet: true })
         claw.phase = 'return'
         claw.at = t
       }
@@ -610,6 +676,72 @@ function updateClaw(dt) {
   if (claw.won && t - claw.wonAt > 2.5) claw.won = null
 }
 
+// ---------- the prize counter ----------
+
+const songIndex = (id) => SONGS.findIndex((s) => s.prize === id)
+
+function browseTo(i) {
+  browse = (i + SHOP.length) % SHOP.length
+  sfx('select', browse)
+  renderCard()
+}
+
+function shopMain() {
+  const p = SHOP[browse]
+  const it = items[indexOf('counter')]
+  if (!shop.owned.includes(p.id)) {
+    const res = buy(shop, p.id, ticketCount)
+    if (res.error) {
+      sfx('reject')
+      return toast(res.error)
+    }
+    shop = res
+    store.set('shop', shop)
+    ticketCount -= p.price
+    setTicketHud(true)
+    bellAt = t
+    sfx('ding')
+    confetti(it.cx, floorY - it.h + 34)
+    particles.push({ x: it.x + it.w - 12, y: floorY - it.h + 40, vy: -14, life: 1.3, max: 1.3, text: '-' + p.price, color: '#ff8fb8' })
+    if (p.group === 'song') {
+      music.song = songIndex(p.id)
+      music.playing = true
+      playSong(music.song)
+      toast(p.name + ' is in the jukebox now. Here it is!')
+    } else toast(p.name + ' is yours!')
+  } else if (p.group === 'song') {
+    music.song = songIndex(p.id)
+    music.playing = true
+    playSong(music.song)
+  } else {
+    shop = { ...shop, look: toggle(shop.look, p.id) }
+    store.set('shop', shop)
+    sfx('select', 7)
+  }
+  renderCard()
+}
+
+// What the floor wears right now: at the counter, a prize you don't own yet is
+// tried on so you can see it.
+function lookNow() {
+  const it = items[sel]
+  const p = SHOP[browse]
+  if (it.kind === 'counter' && !shop.owned.includes(p.id)) return preview(shop.look, p.id)
+  return shop.look
+}
+let wearing = null
+function noticeLook(look) {
+  if (wearing && look.cat !== wearing.cat && cat) {
+    sfx('poof')
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2
+      particles.push({ x: cat.x + Math.cos(a) * 3, y: cat.y - 5 + Math.sin(a) * 3, vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, life: 0.45, max: 0.45, color: '#f6f3ea' })
+    }
+  }
+  if (wearing && look.neon !== wearing.neon) flicker = Math.max(flicker, 0.6)
+  wearing = look
+}
+
 // ---------- jukebox, tokens ----------
 
 function toggleMusic() {
@@ -619,7 +751,8 @@ function toggleMusic() {
   renderCard()
 }
 function nextSong() {
-  music.song = (music.song + 1) % SONGS.length
+  const list = songsInside()
+  music.song = list[(list.indexOf(music.song) + 1) % list.length]
   if (music.playing) playSong(music.song)
   renderCard()
 }
@@ -763,6 +896,8 @@ function frame(now) {
   updateCat()
 
   const x = camX()
+  const look = lookNow()
+  noticeLook(look)
   const view = {
     AW,
     AH,
@@ -783,6 +918,9 @@ function frame(now) {
     prizes,
     ticker,
     scores,
+    look,
+    saved: shop.look,
+    shop: { items: SHOP, owned: shop.owned, browse, tickets: ticketCount, bellAt, print },
     insert,
     daily: dailyDay !== today,
     worldWidth,
@@ -873,6 +1011,20 @@ function endDrag(e) {
       flicker = 0.8
       return sfx('buzz')
     }
+    const hit = items[h.i]
+    if (hit.kind === 'counter') {
+      // A prize on the pegboard: look at that one.
+      const px = toArt(e).x + camX() - hit.x,
+        py = toArt(e).y - (floorY - hit.h)
+      const col = Math.floor((px - PEG.x) / PEG.w),
+        row = Math.floor((py - PEG.y) / PEG.h)
+      const slot = row * PEG.cols + col
+      if (col >= 0 && col < PEG.cols && row >= 0 && slot < SHOP.length) {
+        if (h.i !== sel) select(h.i)
+        if (slot !== browse) return browseTo(slot)
+        return
+      }
+    }
     if (h.i === sel) return activate()
     return select(h.i)
   }
@@ -923,6 +1075,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') select(sel - 1)
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') select(sel + 1)
+  else if ((k === 'ArrowUp' || k === 'ArrowDown') && items[sel].kind === 'counter') browseTo(browse + (k === 'ArrowUp' ? -1 : 1))
   else if (k === 'Home') select(0)
   else if (k === 'End') select(items.length - 1)
   else if ((k === 'Enter' || k === ' ') && !(e.target instanceof HTMLButtonElement)) activate()
@@ -944,6 +1097,10 @@ document.addEventListener('click', (e) => {
   else if (act === 'music') toggleMusic()
   else if (act === 'song') nextSong()
   else if (act === 'daily') collectDaily()
+  else if (act === 'shopPrev') browseTo(browse - 1)
+  else if (act === 'shopNext') browseTo(browse + 1)
+  else if (act === 'shopMain') shopMain()
+  else if (act === 'tickets') select(indexOf('counter'))
   else if (act === 'sound') {
     setEnabled(!isEnabled())
     store.set('sound', isEnabled())
@@ -963,6 +1120,7 @@ function soundButton() {
 
 setEnabled(store.get('sound', true))
 soundButton()
+checkTickets({ delay: 1.6 })
 renderCard()
 resize()
 window.addEventListener('resize', resize)
@@ -985,6 +1143,7 @@ window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return
   ticker = tickerText()
   scores = screenScores()
+  checkTickets({ delay: 0.8 })
   insert = null
   zoom = null
   canvas.style.transform = ''
@@ -1001,4 +1160,4 @@ requestAnimationFrame((now) => {
 })
 
 // For the browser checks.
-window.__arcade = { items: () => items, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
+window.__arcade = { items: () => items, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
