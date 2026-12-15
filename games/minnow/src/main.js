@@ -8,6 +8,7 @@ import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, swoosh, bubble } from './audio.js'
+import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -302,6 +303,7 @@ function finish(res, { quiet = false } = {}) {
   }
   if (!quiet) sound(target != null && res.score > target ? 'good' : res.home >= 4 ? 'good' : res.home >= 2 ? 'okay' : 'bad')
   render()
+  if (mode === 'daily' && counted?.done) board.finished(day, encodeSteps(counted.steps))
 }
 
 function skipToPause() {
@@ -482,7 +484,7 @@ function renderPanel() {
     html = `<p class="kicker">${kick} · home time</p><h2>${verdict}</h2>
 <div class="ledger"><div><span>Fish home</span><span>${r.home} of ${TOTAL}</span></div><div><span>Eaten on the way</span><span>${r.eaten}</span></div><div><span>Seconds to spare</span><span>${bonus}</span></div><div class="sum"><span>Score</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted swim</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New reef', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their swim', '', 'eye')
@@ -643,12 +645,20 @@ function tick() {
   if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run') load()
 }
 
-window.addEventListener('hashchange', load)
+// A run picked on the hi-score board loads like a friend's link, then plays.
+function loadAndWatch() {
+  load()
+  const who = takeWatch()
+  if (who && shared) watch(shared, who + "'s swim")
+}
+const board = makeBoard({ game: 'minnow', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has swum today’s reef yet.' })
+
+window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
-load()
+loadAndWatch()
 tick()
 setInterval(tick, 30000)
 requestAnimationFrame(frame)

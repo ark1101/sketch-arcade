@@ -1,0 +1,77 @@
+// The shared hi-score board's pure parts: ranks, score text, watch links and
+// initials. (The network side is checked against the live board by hand.)
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { place, fmtScore, runHash, LOWER_WINS } from '../board.js'
+import { cleanInitials, okInitials } from '../initials.js'
+
+const GAMES = ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'minnow', 'snowplow', 'tide-moat']
+
+test('ranks read like an arcade', () => {
+  const got = [1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 101, 111, 112].map(place)
+  assert.deepEqual(got, ['1ST', '2ND', '3RD', '4TH', '10TH', '11TH', '12TH', '13TH', '21ST', '22ND', '23RD', '101ST', '111TH', '112TH'])
+})
+
+test('scores read as each game shows them', () => {
+  assert.equal(fmtScore('downhill', 1281), '12.81')
+  assert.equal(fmtScore('downhill', 6512), '1:05.12')
+  assert.equal(fmtScore('tide-moat', 99), '99%')
+  assert.equal(fmtScore('minnow', 444), '444')
+  assert.deepEqual([...LOWER_WINS], ['downhill'])
+})
+
+test('initials are three capital letters, and a few are off the board', () => {
+  assert.equal(cleanInitials('a1b c'), 'ABC')
+  assert.equal(cleanInitials('zzzz'), 'ZZZ')
+  assert.equal(cleanInitials(null), '')
+  assert.ok(okInitials('ABC'))
+  assert.ok(!okInitials('AB'))
+  assert.ok(!okInitials('abc'))
+  assert.ok(!okInitials('FUK'))
+})
+
+test('every game loads the watch links the board makes', async () => {
+  const today = '2026-12-15'
+  for (const game of GAMES) {
+    const { parseHash } = await import(`../../games/${game}/src/rng.js`)
+    // Each game's codes use its own letters: Frame Job's have no dots, three games use ~.
+    const code = game === 'frame-job' ? 'AbC-_9' : ['minnow', 'ant-trail', 'tide-moat'].includes(game) ? 'AbC-_.9~' : 'AbC-_.9'
+    const row = { day: '2026-12-14', score: 412, code }
+    const h = parseHash(runHash(game, row), today)
+    assert.equal(h.mode, 'daily', game)
+    assert.equal(h.day, '2026-12-14', game)
+    assert.equal(h.target, 412, game)
+    assert.equal(h.digs ?? h.runs, row.code, game)
+  }
+  assert.equal(runHash('firebreak', { day: '2026-12-14', score: 3, code: '' }), null)
+})
+
+// The server function imports the games' rules from the repo at one commit.
+// If those rules change, the server must move to the new commit and be
+// redeployed, or it will turn down real runs (see README, "Shared hi-scores").
+test('the hi-score server checks runs with the rules the site plays', async (t) => {
+  const { readFileSync } = await import('node:fs')
+  const { execFileSync } = await import('node:child_process')
+  const root = new URL('../../', import.meta.url)
+  const server = readFileSync(new URL('supabase/functions/submit/index.ts', root), 'utf8')
+  const shas = new Set([...server.matchAll(/sketch-arcade\/([0-9a-f]{40})\//g)].map((m) => m[1]))
+  assert.equal(shas.size, 1, 'every import names the same commit')
+  const [sha] = shas
+  // Every file the checkers load, following their imports.
+  const files = new Set(['arcade/initials.js'])
+  const todo = GAMES.map((g) => `games/${g}/src/verify.js`)
+  while (todo.length) {
+    const f = todo.pop()
+    if (files.has(f)) continue
+    files.add(f)
+    const dir = f.slice(0, f.lastIndexOf('/') + 1)
+    for (const m of readFileSync(new URL(f, root), 'utf8').matchAll(/from '\.\/([\w-]+\.js)'/g)) todo.push(dir + m[1])
+  }
+  let changed
+  try {
+    changed = execFileSync('git', ['diff', '--name-only', sha, '--', ...files], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return t.skip('this checkout does not have commit ' + sha.slice(0, 7))
+  }
+  assert.equal(changed, '', 'game rules changed since the hi-score server was deployed: point it at the new commit and redeploy')
+})

@@ -8,6 +8,7 @@ import { AW, AH, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, scrape, whoosh } from './audio.js'
+import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -394,6 +395,7 @@ function showDone(res, r, { quiet = false } = {}) {
   }
   if (!quiet) sound(res.bus.onTime && res.homes / res.of >= 0.4 ? 'good' : res.bus.onTime ? 'okay' : 'bad')
   render()
+  if (mode === 'daily' && counted?.done) board.finished(day, encodeRoute(counted.route))
 }
 
 // Things that happen as the clock passes them: streets cleared, homes dug
@@ -704,7 +706,7 @@ function renderPanel() {
     html = `<p class="kicker ${r.bus.onTime ? '' : 'bad'}">${kick}</p><h2>${verdict}</h2>
 <div class="ledger"><div><span>Homes dug out · ${r.homes} × ${HOME_POINTS}</span><span>${r.homes * HOME_POINTS}</span></div><div><span>Early shifts · ${r.earlyCount} of 3 × ${EARLY_POINTS}</span><span>${r.earlyCount * EARLY_POINTS}</span></div><div><span>School bus ${r.bus.onTime ? 'on time' : 'stuck'}</span><span>${r.bus.onTime ? BUS_POINTS : 0}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     if (!r.bus.onTime) html += `<p class="tip"><b>No bus today.</b> The kids are thrilled, but it costs you ${BUS_POINTS} points.</p>`
     controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New town', '', 'next')
@@ -905,12 +907,23 @@ function tick() {
   if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'drive' && phase !== 'bus') load()
 }
 
-window.addEventListener('hashchange', load)
+// A run picked on the hi-score board loads like a friend's link, then plays.
+function loadAndWatch() {
+  load()
+  const who = takeWatch()
+  if (!who || !shared) return
+  if (phase !== 'plan') return watch(shared.result, who + "'s run")
+  watching = { back: { phase: 'plan' }, label: who + "'s run" }
+  startDrive(shared.result)
+}
+const board = makeBoard({ game: 'snowplow', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has plowed today’s town yet.' })
+
+window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
-load()
+loadAndWatch()
 tick()
 setInterval(tick, 30000)
 requestAnimationFrame(frame)
