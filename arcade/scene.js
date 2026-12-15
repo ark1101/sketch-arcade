@@ -507,7 +507,12 @@ function drawCabinet(g, item, v) {
   const sc = screenCanvas(item.id)
   const on = v.power?.[item.id] ?? 1
   const label = item.status === 'play' ? (selected ? SCREEN_LABELS.start : null) : SCREEN_LABELS.demo
-  drawScreen(sc.g, item.id, t + v.i * 1.7, { label: v.insert?.id === item.id ? SCREEN_LABELS.credit : label, title: item.status === 'play' ? item.marquee.join(' ') : null })
+  drawScreen(sc.g, item.id, t + v.i * 1.7, {
+    label: v.insert?.id === item.id ? SCREEN_LABELS.credit : label,
+    title: item.status === 'play' ? item.marquee.join(' ') : null,
+    score: v.insert?.id === item.id ? null : v.scores?.[item.id],
+    color: item.color,
+  })
   const x = sx + SCREEN.x,
     y = y0 + SCREEN.y
   g.drawImage(sc.c, x, y)

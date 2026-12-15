@@ -67,7 +67,7 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | File | Job |
 | --- | --- |
 | `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
-| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen. |
+| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos (your best, today's score, or a nudge to play). |
 | `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, jukebox, change machine, cat and plush toys. Static parts are cached sprites. |
 | `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
 | `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |

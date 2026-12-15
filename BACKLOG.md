@@ -15,11 +15,12 @@
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
+- **High-score attract loop:** each playable cabinet's screen wipes from its demo to
+  a HI SCORE page with your best and today's score (or NEW TODAY / PLAY ME!), at
+  staggered times along the floor.
 
 ## The arcade, later
 
-- **High-score marquee:** once there are a few games, each cabinet's screen could
-  alternate its demo with your best scores, like a real attract loop.
 - **Prize spending:** a counter where tokens or plush prizes buy cosmetic unlocks
   (cabinet colours, a different cat, extra jukebox songs).
 

@@ -284,6 +284,21 @@ function tickerText() {
 }
 let ticker = tickerText()
 
+// What each cabinet's screen shows on its high-score page: short enough for a
+// 38-pixel screen.
+function screenScores() {
+  const out = {}
+  for (const it of items) {
+    const w = STATS_WORDS[it.id]
+    if (it.status !== 'play' || !w) continue
+    const s = gameStats(it.id)
+    const fmt = (v) => (s.timed ? secs(v) : w.suffix?.startsWith('%') ? v + '%' : String(v))
+    out[it.id] = { best: s.played ? fmt(s.best) : null, today: s.today != null ? fmt(s.today) : null }
+  }
+  return out
+}
+let scores = screenScores()
+
 const btn = (act, label, cls = '', extra = '') => `<button class="btn ${cls}" data-act="${act}" ${extra}>${label}</button>`
 
 function renderCard() {
@@ -767,6 +782,7 @@ function frame(now) {
     particles,
     prizes,
     ticker,
+    scores,
     insert,
     daily: dailyDay !== today,
     worldWidth,
@@ -967,6 +983,8 @@ else if (!reduced) {
 // Coming back with the browser's back button restores the page as it was left.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return
+  ticker = tickerText()
+  scores = screenScores()
   insert = null
   zoom = null
   canvas.style.transform = ''

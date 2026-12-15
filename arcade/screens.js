@@ -1,6 +1,6 @@
 // Attract mode: each cabinet's screen loops a tiny demo of its game, drawn in
 // code at 38 x 32 pixels. Every demo is a pure function of time.
-import { R, P, h3, drawText, textWidth, dither, INK } from './pixel.js'
+import { R, P, h3, drawText, textWidth, dither, INK, FONTS } from './pixel.js'
 
 export const SW = 38,
   SH = 32
@@ -350,11 +350,76 @@ const DEMOS = {
   'tide-moat': tideMoat,
 }
 
-// Draws one screen. `label` is an optional blinking line along the bottom.
-export function drawScreen(g, id, t, { label = null, title = null } = {}) {
+// ---------- the high-score page between demos ----------
+
+const HUES = ['#ff5d6c', '#ffb02e', '#ffe45c', '#7cf2a0', '#5fd4ff', '#b48cff']
+const DEMO_TIME = 14, // seconds of demo, then the scores
+  SCORE_TIME = 4.5,
+  CYCLE = DEMO_TIME + SCORE_TIME
+const bigFits = (s) => [...s].every((c) => FONTS.big.glyphs[c]) && textWidth(s, 'big') <= SW - 2
+
+function hiScore(g, u, score, color) {
+  R(g, 0, 0, SW, SH, '#0b0918')
+  // Stars drifting down, and a frame in the cabinet's colour.
+  for (let k = 0; k < 10; k++) {
+    const x = Math.floor(h3(k, 3) * SW),
+      y = Math.floor((h3(k, 7) * SH + u * (2 + (k % 3) * 2)) % SH)
+    P(g, x, y, k % 3 ? '#2b2545' : '#4a4170')
+  }
+  for (let x = 0; x < SW; x += 2) {
+    const on = (x / 2 + Math.floor(u * 10)) % 4 === 0
+    P(g, x, 0, on ? color : '#1f1932')
+    P(g, SW - 1 - x, SH - 1, on ? color : '#1f1932')
+  }
+  // HI SCORE, each letter in a rolling colour.
+  const title = 'HI SCORE'
+  let x = Math.round((SW - textWidth(title)) / 2)
+  for (let i = 0; i < title.length; i++) {
+    const ch = title[i]
+    if (ch !== ' ') drawText(g, ch, x, 3, HUES[(i + Math.floor(u * 8)) % HUES.length])
+    x += textWidth(ch) + 1
+  }
+  // The best, popping in.
+  const best = score.best ?? '?'
+  const pop = Math.min(1, u / 0.25)
+  if (pop > 0.4) {
+    const pct = best.endsWith('%') && bigFits(best.slice(0, -1))
+    const num = pct ? best.slice(0, -1) : best
+    const big = pct || bigFits(best)
+    const w = textWidth(num, big ? 'big' : 'small') + (pct ? 1 + textWidth('%') : 0)
+    const left = Math.round((SW - w) / 2)
+    drawText(g, num, left, big ? 11 : 12, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
+    if (pct) drawText(g, '%', left + w - textWidth('%'), 13, '#f6f3ea', { outline: '#3a2f63' })
+  }
+  // Today, or a nudge to play it.
+  if (score.today != null) {
+    const line = 'TODAY ' + score.today
+    const text = textWidth(line) <= SW - 2 ? line : Math.floor(u / 1.1) % 2 ? score.today : 'TODAY'
+    drawText(g, text, SW / 2, 21, color, { center: true })
+  }
+  else if (Math.floor(u * 3) % 2 === 0) drawText(g, score.best ? 'NEW TODAY' : 'PLAY ME!', SW / 2, 21, '#7cf2a0', { center: true })
+}
+
+// Draws one screen. `label` is an optional blinking line along the bottom;
+// with `score`, the demo gives way to a high-score page now and then.
+export function drawScreen(g, id, t, { label = null, title = null, score = null, color = '#f6f3ea' } = {}) {
   g.clearRect(0, 0, SW, SH)
+  const c = t % CYCLE
+  const onScores = score && c >= DEMO_TIME
   ;(DEMOS[id] || frameJob)(g, t)
-  if (title && t % 9 < 1.4) band(g, title, 2, '#f6f3ea')
+  if (onScores) {
+    // The page wipes down over the demo, and back up at the end.
+    const u = c - DEMO_TIME
+    const wipe = Math.min(1, u / 0.3, (SCORE_TIME - u) / 0.3)
+    const h = Math.round(SH * wipe)
+    g.save()
+    g.beginPath()
+    g.rect(0, 0, SW, h)
+    g.clip()
+    hiScore(g, u, score, color)
+    g.restore()
+    if (h > 0 && h < SH) R(g, 0, h, SW, 1, '#f6f3ea')
+  } else if (title && t % 9 < 1.4) band(g, title, 2, '#f6f3ea')
   if (label && Math.floor(t * 2.5) % 2 === 0) band(g, label, SH - 7, '#f6f3ea', 'rgba(7,6,13,0.8)')
 }
 
