@@ -1,14 +1,51 @@
 # Sketch Arcade
 
-A small web arcade of daily puzzle games. In each one you sketch a plan, then
-watch it play out.
+A small pixel-art web arcade of daily puzzle games. In each one you sketch a plan,
+then watch it play out.
 
 | Game | Status |
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
-| More games, and an arcade home page to pick them from | See [BACKLOG.md](BACKLOG.md) |
+| **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
+| **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
+| **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
+| **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
+| **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
+| **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
+| **Minnow**: a daily reef. Draw a little fish's path home and gather its lost family past barracudas and morays. | Playable |
 
-For now the site opens straight into Frame Job.
+## The arcade floor
+
+The home page is a little arcade you walk along, not a menu.
+
+- **Browse** by dragging or swiping the room, scrolling, the arrow keys, or the dots
+  and arrows on the card. The room scrolls in parallax and each cabinet leans in
+  perspective as it passes.
+- **Every cabinet runs an attract demo** on its screen: a tiny looping preview of
+  how its game plays, then a HI SCORE page with your best and today's score. A gold
+  star lights up on top of each cabinet once you've done its puzzle today.
+- **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
+  says CREDIT 1, and the view falls into the screen. The game powers on like an old
+  CRT. Its arcade button (top left) zooms you back out of the same cabinet.
+- **Coming-soon cabinets** spit your coin back out (every game is playable now).
+- **Tokens.** Collect 3 free tokens a day from the change machine, and pick up the
+  odd token someone dropped on the carpet.
+- **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
+  shelf by the door. The machine holds 9 prizes a day.
+- **Prize counter.** Every daily puzzle you finish prints 10 tickets, and every
+  claw prize 5; new ones spill out of the counter's dispenser when you arrive (the
+  ticket button top right walks you there). Tickets buy things for the arcade
+  itself: a tuxedo, calico or grey cat, mint or sunset neon for the big sign, a
+  starry or checkerboard carpet, and a fourth jukebox song. Browsing a prize tries
+  it on, so the cat changes coat in a puff while you look.
+- **Jukebox** with three original chiptune songs (four, with the bonus one),
+  synthesised in the browser.
+- **And** a cat who naps on the cabinets, a neon sign you can poke, an LED ticker
+  with your best scores, and rain on the door.
+
+Sound starts with your first tap or key press, as browsers require; the speaker
+button (top right) mutes it. With reduced motion turned on, the zooms, CRT effects
+and most of the animation are skipped.
 
 ## Run it
 
@@ -16,11 +53,35 @@ No build step and no dependencies. Serve the folder with any static server:
 
 ```sh
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
-npm test             # node --test: determinism, level sanity, solvability
+npm test             # node --test: determinism, level sanity, solvability, arcade layout
 ```
 
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
-a branch, root folder).
+a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
+
+### Layout
+
+| Path | What's there |
+| --- | --- |
+| `index.html`, `arcade/` | The arcade floor (home page). |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`, `games/tide-moat/`, `games/minnow/`. |
+| `assets/` | Shared fonts and icons. |
+
+Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
+`games/frame-job/` with the same hash, so links shared before the move still work.
+
+### How the arcade works
+
+| File | Job |
+| --- | --- |
+| `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
+| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos (your best, today's score, or a nudge to play). |
+| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, cat and plush toys, in whichever coat, neon and carpet you've picked. Static parts are cached sprites. |
+| `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
+| `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
+| `arcade/prizes.js` | The prize counter's catalogue and sums: tickets earned and spent, buying, wearing and trying on. Pure functions, tested. |
+| `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens and tickets, the prize counter, the cat, and the info card. Saves tokens, prizes and purchases in `localStorage` under `arcade:`. |
+| `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |
 
 ## Frame Job
 
@@ -65,6 +126,8 @@ and can film any wing as a GIF to share.
 
 ### How it works
 
+Everything below lives in `games/frame-job/`.
+
 | File | Job |
 | --- | --- |
 | `src/rng.js` | Seeded random numbers, dates and share links. The date is the seed. |
@@ -90,5 +153,306 @@ replays them, so a save can't disagree with the game.
 `src/solver.js` (re-exported by `tests/bot.js`) plans gallery by gallery the way a player
 does. The test suite uses it to check that every wing of the next 30 nights can be
 escaped.
+
+## Firebreak
+
+Lightning has started a fire in the valley. Dig firebreaks with a limited shovel,
+then watch the wildfire spread on the wind. Everyone gets the same valley each day;
+practice valleys are random.
+
+### How to play
+
+- **Dig.** Drag across the map to dig a trench. Fire can't cross it. Start a drag on
+  a trench to fill it back in. Pines cost twice as much shovel as meadow or scrub.
+- **Read the wind.** The arrow in the corner shows where the wind blows. Fire races
+  downwind, creeps sideways and barely moves against the wind. A dotted orange line
+  shows where the fire will be 15 seconds from now, with your breaks as drawn.
+- **Fuel.** Meadow catches fast and burns out fast, scrub is slower, and pines are
+  slow to catch but burn long and hot. Rock, water and dirt tracks don't burn.
+- **Embers.** In a strong wind, burning pines and cabins throw embers straight
+  downwind over a one-cell gap. A two-cell break holds.
+- **The wind turns.** 15 seconds in, the run pauses and the wind swings round. You
+  get more shovel, but you can't dig right next to the flames.
+- **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
+  for each cabin saved. Only your first run of the day counts.
+- **Keys.** Arrows move a cursor on the map, Space digs, Shift with an arrow digs as
+  you go, Ctrl+Z undoes, and Enter lets it burn.
+
+Share links look like `#day/2026-12-15/1118/hjBA…`: the same valley, your score to
+beat, and the cells you dug. A friend's game replays them to check the score, and
+can play your run back. The share text includes a 5 × 6 emoji map of what burned.
+
+### How it works
+
+Everything below lives in `games/firebreak/`.
+
+| File | Job |
+| --- | --- |
+| `src/land.js` | The 30 × 38 grid, the kinds of land, and a 4-connected line walk. A 4-connected break always stops a fire that spreads to all eight neighbours. |
+| `src/valley.js` | Builds a day's valley from its seed: two octaves of noise cut into meadow, scrub and pine, a river or pond, rock outcrops, the strike, the two winds, and cabins with dirt tracks. Cabins go where a trial burn of the bare valley reaches them, and a valley where the fire would fizzle or spare most cabins is redrawn. |
+| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. The fire has an 8-second head start before you dig. |
+| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best. The tests use it to check that digging pays on every valley. |
+| `src/codec.js` | Packs the dug cells into a share link: sorted, stored as gaps, about one character per cell. |
+| `src/paint.js` | The ground, painted once per valley with nudged cell edges and shorelines, and the sprites: pines, snags, cabins, flames, scorch, trenches, glow and smoke. |
+| `src/render.js` | Composes each frame: scorch and trenches, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the planning overlays (forecast, too-hot ring, wind streaks, the wind rose). |
+| `src/main.js` | Game flow, digging, panels, saving and sharing. |
+
+As in Frame Job, saves keep only the cells you dug, and the result is rebuilt by
+replaying them.
+
+## Snowplow
+
+It snowed all night. You have one plow, from 4:00 until the school bus leaves at
+7:00: plan its route to dig out as much of town as you can. Everyone gets the same
+town each day; practice towns are random.
+
+### How to play
+
+- **Draw the route.** Drag from the plow along the streets. Tap any corner to drive
+  there the quickest way, and drag back along your line to take streets off it. With
+  a mouse, hovering a corner previews the way there and when you'd arrive.
+- **Time.** A clear road takes 2 minutes, snow 4, and deep drifts 6. The snow keeps
+  falling, so unplowed streets get slower as the night goes on, and cleared ones
+  slowly fill back in. Each day's storm has its own shape: easing off, getting
+  heavier, steady, or in squalls.
+- **Fuel.** Every street uses a block of fuel. Passing the gas station fills the
+  tank, which takes 3 minutes.
+- **Scoring.** 10 points for every home on a street you clear, 40 for each of the
+  three early shifts whose street is open by the time on their tag, and 150 if the
+  bus finds cleared streets all the way from its garage to school at 7:00. The board
+  shows the score of the route as drawn, so you can tune it before you start.
+- **Then watch.** The plow drives the route with the clock running, houses light up
+  as their street is cleared, and at 7:00 the bus sets off, or gets stuck.
+- **Keys.** Arrows drive one street, Backspace takes one back, Ctrl+Z undoes, and
+  Enter starts the plow.
+
+Share links look like `#day/2026-12-15/630/As…`: the same town, your score to beat,
+and the route, two bits a street. The share text includes a 6 × 4 emoji map of the
+cleared streets.
+
+### How it works
+
+Everything below lives in `games/snowplow/`.
+
+| File | Job |
+| --- | --- |
+| `src/town.js` | Builds a day's town from its seed: a 7 × 9 grid of corners with a few streets closed (never leaving a dead end or a cut-off corner), houses in a pinwheel of four lots per block, the depot, bus garage, school and gas station, drifts, the storm, and the three early shifts at sensible distances from the depot. |
+| `src/plow.js` | The night in whole minutes: how deep each street is at any moment, how long it takes to drive, fuel and refuelling, the bus's way to school, and the score. A route is a list of directions, so it replays exactly. |
+| `src/solver.js` | A greedy driver that keeps heading for the best value per minute while keeping enough fuel to reach the gas station. The tests use it to check that every town lets the bus through, and still leaves plenty to beat. |
+| `src/codec.js` | Packs a route into a share link: a two-character length, then three moves per character. |
+| `src/paint.js` | The town, painted once per day: drifted snow, yards, houses, pines, snowmen and the four buildings, plus a plowed copy of every street with its snowbanks, and the sprites for the plow and the bus. |
+| `src/render.js` | Composes each frame: the streets cleared so far (the one being plowed revealed up to the blade), fresh snow settling on them, lit houses, the plow and bus, night light warming to dawn at 7:00, chimney smoke, falling snow, and the route overlays. |
+| `src/main.js` | Game flow, route drawing, panels, saving and sharing. |
+
+## Herd
+
+Twelve sheep graze at the bottom of the field. Bring them through two gates and
+into the pen at the top, steering only the sheepdog. Everyone gets the same field
+each day; practice fields are random.
+
+### How to play
+
+- **Draw the dog's run.** Drag from the dog to draw where she runs, then whistle.
+  Tap to add a straight line, and Undo takes back a stroke.
+- **The flock.** Sheep run from the dog once she's inside the dotted circle, try to
+  stay together, and match each other's pace. Come at them from behind to drive
+  them on, from the side to turn them. Alarm spreads through the flock, so a scare
+  at the back moves the front.
+- **Pauses.** The field stops for your next run when the whole flock is through a
+  gate, or when the dog has finished her run and sat for a moment.
+- **Scoring.** 100 points for every sheep in the pen. Pen all twelve and every
+  second left of the 2½ minutes is worth 5 more. Only your first try of the day
+  counts.
+- **Keys.** Ctrl+Z undoes a stroke, Enter whistles.
+
+Share links carry every run of the dog (`#day/2026-12-15/1610/C0Ek…`), so a friend's
+game replays them to check the score and can play your trial back. The share text is
+a row of sheep: one for each penned, a cloud for each stray.
+
+### How it works
+
+Everything below lives in `games/herd/`.
+
+| File | Job |
+| --- | --- |
+| `src/field.js` | Builds a day's field from its seed: the pen, two tilted fences with gates on opposite sides, the flock's start, and a pond, trees, rocks and bushes kept clear of the gates. Uses squared distances only, so every browser builds the same field. |
+| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from the dog's paths. Also the pause rules and the score. |
+| `src/solver.js` | A plain sheepdog that circles behind the flock and walks it toward the next gate. The tests use it to check that every field can be penned. |
+| `src/codec.js` | Packs the dog's paths into a share link (first point in full, then small zigzag-coded steps), and simplifies a drawn path to the points that matter. |
+| `src/paint.js` | The field, painted once per day: mown grass, flowers, the pen with its straw and trough, the pond, fences with open gates, trees, rocks and bushes, and the sheep and dog sprites in four directions. |
+| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, the dog's run and reach, the next gate's chevrons, and sheep names on hover. |
+| `src/main.js` | Game flow, drawing, the live simulation, panels, saving and sharing. |
+
+## Downhill Line
+
+A ski race against the clock. Draw the skier's line from the start hut through seven
+gates to the finish, and the lowest time wins. Everyone gets the same mountain each
+day; practice runs are random.
+
+### How to play
+
+- **Draw the line.** Drag from the skier down the hill, then drop in. A countdown
+  starts the clock. Tap to add a straight line, and Undo takes back a stroke.
+- **Speed.** The skier speeds up pointing down the fall line and slows going across
+  it. Steep pitches have tightly packed contour lines and darker snow; flats have
+  none, so carry your speed into them.
+- **Turning.** The faster you go, the wider you turn. Ask for a turn too sharp for
+  your speed and the skier skids: they slide wide of your line, spray snow, and
+  scrub off speed. Ice barely holds an edge, and deep powder slows you right down.
+- **Pauses.** The clock stops at each of the two timing splits so you can draw the
+  next part; the rest of your line is kept, so you can just carry on. A fall into a
+  tree, a rock or the safety net costs about two seconds and a new line.
+- **Gates.** Pass between the two flags, in order. A missed gate adds 10 seconds,
+  which is more than any shortcut can save.
+- **Keys.** Ctrl+Z undoes a stroke, Enter drops in.
+
+Share links carry every line (`#day/2026-12-15/1281/C0Ek…`), so a friend's game
+replays them to check the time, and then **races your ghost**: a faint skier going
+down beside theirs, with split times showing how far ahead or behind they are. Ski
+again and you race your own ghost. The share text is a row of gates: a flag for each
+one made, a white square for a miss.
+
+### How it works
+
+Everything below lives in `games/downhill/`.
+
+| File | Job |
+| --- | --- |
+| `src/course.js` | Builds a day's mountain from its seed: the piste and its nets, the slope profile with steep pitches and a flat, seven gates that swap sides, two splits, ice near the gates, powder by the edges, and trees and rocks kept off the fair line and out of the gates. |
+| `src/ski.js` | The skier at 30 ticks a second: follows a point a little way along the line, turns as hard as the snow's grip allows at that speed (skidding past it), gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Only `+ - * /` and `sqrt`, so a run replays exactly from its lines. |
+| `src/solver.js` | A plain racer that tries smooth lines through the gates ahead at each pause and keeps the quickest clean one. The tests use it to check that every course can be skied. |
+| `src/codec.js` | Packs the lines into a share link, and simplifies a drawn line to the points that matter. |
+| `src/paint.js` | The mountain, painted once per day: groomed corduroy, contour lines, the forest beyond the orange nets, ice and powder, the start hut, the timing posts and the finish line. |
+| `src/render.js` | Composes each frame: tracks cut into the snow (wider where you skidded), gates with flapping flags, trees, the skier leaning into turns, the ghost, the chairlift going up and down, the crowd cheering at the finish arch, snow spray and falling snow. |
+| `src/main.js` | Game flow, drawing, the countdown, the live run and the ghost, panels, saving and sharing. |
+
+## Ant Trail
+
+An ant colony against the sunset. Draw a scent trail from the nest to the food and
+another back home, and forty ants carry crumbs along them until the sun goes down.
+The most crumbs wins. Everyone gets the same garden each day; practice gardens are
+random.
+
+### How to play
+
+- **The trail out.** Drag from the nest at the bottom of the garden to the food at
+  the top, then send them out. Ants leave one after another and follow your scent,
+  wobbling a little as they go. A trail drawn backwards is turned round for you.
+- **The trail home.** When the first ant reaches the food, the garden pauses: draw
+  the way back to the nest. Ants carry a crumb home, drop it in the mound, and head
+  out again.
+- **Traffic.** An ant slows down behind other ants, and slows right down for ants
+  coming the other way. Each row of pebbles has a narrow, a middle and a wide gap,
+  so two trails through the same narrow gap turn into a queue. Grass is slow going.
+- **The beetle** walks to and fro on its beat. Any ant it meets is bowled over and
+  drops its crumb.
+- **Rain.** A shower comes partway through. The dotted circles show where the new
+  puddles will form, and the garden pauses so you can redraw either trail.
+- **Keys.** Ctrl+Z undoes a stroke, Enter sends them out.
+
+Share links carry both trails and every redraw (`#day/2026-12-15/183/o…~h…`), so a
+friend's game replays them to check the haul and can watch your colony at work. The
+share text is a row of the day's food, one for every 20 crumbs.
+
+### How it works
+
+Everything below lives in `games/ant-trail/`.
+
+| File | Job |
+| --- | --- |
+| `src/field.js` | Builds a day's garden from its seed: the nest and the food, two tilted rows of pebbles each with a narrow, a middle and a wide gap, loose pebbles, twigs, grass, a puddle, the beetle's beat, the time of the shower and the puddles it leaves. |
+| `src/colony.js` | Forty ants at 30 ticks a second: each one joins the nearest point of its trail, follows it a little way ahead with a wobble, slows for ants ahead and more for ants coming the other way, and is pushed out of pebbles and puddles. Also the beetle, the crumbs and the pauses. Only `+ - * /` and `sqrt`, so a game replays exactly from its trails. |
+| `src/solver.js` | A plain forager that finds both trails with A* on a coarse grid, steering clear of the beetle and keeping the way home apart from the way out. The tests use it to check that every garden can be played. |
+| `src/codec.js` | Packs the trails, and which pause each was drawn at, into a share link. |
+| `src/paint.js` | The garden, painted once per day: soil, grass tufts, leaves, twigs, pebbles, the puddle, the nest mound and the food. |
+| `src/render.js` | Composes each frame: the scent trails as faint bands with drifting specks, the ants and their crumbs, the beetle, the rain and its splashes, the puddles growing in, and the evening light. |
+| `src/main.js` | Game flow, drawing both trails, the pauses, panels, saving and sharing. |
+
+## Tide Moat
+
+A sandcastle against the tide. Someone built it right where a stream runs down the
+beach, and four waves are coming, each higher than the last. Dig trenches to steer
+the water away, and keep as much of the castle standing as you can. Everyone gets
+the same beach each day; practice beaches are random.
+
+### How to play
+
+- **Dig.** Drag to dig a trench. The sand from it is heaped into a wall along the
+  side facing the castle, so one stroke makes a channel and a wall. You get some
+  digging before each wave (the spade bar), and what you don't use carries over.
+- **The stream** runs all the time. Water runs downhill, and the faint contour
+  lines show which way that is: a trench that keeps going downhill carries the
+  stream away, but if it pools against the castle, the castle melts.
+- **The waves.** Before each wave, a dotted line of foam shows how far its biggest
+  surge will reach, and it moves as you dig. A wave comes over a wall only if it's
+  higher than the wall, so the low gully below the castle is the weak spot. Dig a
+  second trench beside a wall to heap it twice as high.
+- **Sand wears.** Water beating on a wall wears it down, the same way it eats the
+  castle, so walls dug early take more of a battering.
+- **Keys.** Ctrl+Z undoes a trench, Enter sends in the next wave.
+
+Share links carry every trench and the wave it was dug before
+(`#day/2026-12-15/93/CGB2…~~BeD…~BeD…`), so a friend's game replays the whole tide
+to check the score and can watch it. The share text is a row for the four towers
+and the keep: standing, slumped or washed away.
+
+### How it works
+
+Everything below lives in `games/tide-moat/`.
+
+| File | Job |
+| --- | --- |
+| `src/beach.js` | Builds a day's beach from its seed on a grid of 4 × 4 pixel cells: the sand sloping to the sea, dunes, gentle humps and hollows, the stream's gully, rocks, a rock pool, the castle (four towers, walls, a courtyard and a keep) standing in the gully, and the heights of the four waves. Also works out which cells a stroke digs and where its wall goes. |
+| `src/tide.js` | The water at 30 ticks a second. Each cell passes a share of any difference in water level to its neighbours; the sea floods every cell it can reach below its level, so a wave tops a wall exactly when it's higher; the stream pours in at the top and the sand soaks a little up. Water standing against the castle or a wall washes sand away, faster where it's moving. Only `+ - * /` and `sqrt`, so a tide replays exactly from its trenches. |
+| `src/solver.js` | A plain beachcomber: a trench from the stream round the castle, then a wall in front of it, doubled. The tests use it to check that every beach can be saved. |
+| `src/codec.js` | Packs the trenches, wave by wave, into a share link. |
+| `src/paint.js` | The beach, painted once per day: sand shaded by its slope with dotted contour lines, damp sand and ripples, dunes with marram grass, a sand fence and a plank bridge, rocks with barnacles and weed, shells, a starfish and footprints. |
+| `src/render.js` | Composes each frame pixel by pixel from the grid: trenches and walls, clear shallow water and deep blue sea with foam at every edge, swell rolling in and ripples running with the stream. Then the castle as columns of sand that slump where the water eats them, its flag, the bucket and spade, a crab on the waterline, gulls, spray and the forecast line. |
+| `src/main.js` | Game flow, digging and the spade, the waves, panels, saving and sharing. |
+
+## Minnow
+
+A little fish a long way from home. Its anemone is at the top of the reef, two coral
+ridges stand in the way, and five of its brothers and sisters are lost along the
+route. Draw the way home and bring back as many as you can. Everyone gets the same
+reef each day; practice reefs are random.
+
+### How to play
+
+- **Draw the path.** Drag from the minnow. It swims along your path at a steady
+  pace, a little slower through kelp, and can't swim through coral: each ridge has
+  three gaps, narrow to wide. A path has to reach the next ridge (or home), so the
+  school is never stranded mid-reef.
+- **Gather the family.** Swim close to a lost fish and it joins the line, following
+  exactly where the minnow went. A long line takes a while to get past danger.
+- **The barracuda** patrols a beat. It sees fish out in the open ahead of it (the
+  pink half-ring), tenses for half a second with a **!**, then lunges. Kelp and the
+  silver shoals that loop slowly round the reef hide you from it.
+- **Morays** live in holes by the gaps, and snap at any fish that passes inside the
+  dotted ring. A long line is in the ring for longer.
+- **Ridges.** The reef pauses each time the minnow crosses a ridge. The rest of the
+  path is still there: carry on, extend it, or start a new stroke at the minnow to
+  replace it.
+- **Score.** A hundred for each fish home, and a point for each second to spare.
+- **Keys.** Ctrl+Z undoes a stroke, Enter swims.
+
+Share links carry the path set at each ridge (`#day/2026-12-13/442/CWEe…~~`, where
+an empty part means carry on), so a friend's swim replays exactly to check the
+score and can be watched. The share text is a fish for each one home, a bone for
+each one eaten.
+
+### How it works
+
+Everything below lives in `games/minnow/`.
+
+| File | Job |
+| --- | --- |
+| `src/reef.js` | Builds a day's reef from its seed: two ridges of coral heads with three gaps each, boulders, the start and the anemone, moray holes beside a gap in each ridge, kelp beds, the barracudas' beats, shoals looping on fixed tracks, and the five lost fish, two or one to a section. Also the coral collision test. |
+| `src/swim.js` | The swim at 30 ticks a second. The minnow follows the path; every fish in the line replays the minnow's trail a few ticks behind the one in front. Lost fish join when the minnow passes close. Barracudas patrol, spot, wind up and lunge in a straight line; morays wait, wind up and strike. Only `+ - * /` and `sqrt`, so a swim replays exactly from its paths. |
+| `src/solver.js` | A* across the reef with extra cost near morays and barracuda beats and less in kelp, tried for every subset of the lost fish. The tests use it to check that every reef can bring most of the family home. |
+| `src/codec.js` | Packs the path at each ridge into a share link. |
+| `src/paint.js` | The reef, painted once per day: sand tinted by the water, ripples, seagrass, brain coral, staghorn, plate coral and sea fans, boulders, shells and the anemone's rock. |
+| `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, the path, and the planning overlays (what the barracuda sees, moray reach, shoal tracks). |
+| `src/main.js` | Game flow, drawing and keeping the path at each ridge, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

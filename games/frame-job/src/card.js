@@ -66,7 +66,7 @@ export async function drawCard({ wings, heading, detail, total }) {
   const sample = 'Frame Job 0123456789 PTS'
   if (document.fonts)
     await Promise.all([`700 48px ${TITLE}`, `600 24px ${TITLE}`, `20px ${LABEL}`].map((f) => document.fonts.load(f, sample).catch(() => null)))
-  const logo = await loadImage(new URL('../assets/icon.svg', import.meta.url).href)
+  const logo = await loadImage(new URL('../../../assets/icon.svg', import.meta.url).href)
   const c = makeCanvas(CARD_W, CARD_H)
   const g = c.getContext('2d')
   g.imageSmoothingEnabled = false

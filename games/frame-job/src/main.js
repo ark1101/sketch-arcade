@@ -39,6 +39,7 @@ const ICONS = {
   image: ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........'],
   save: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '#.......#', '#.......#', '#########'],
   moon: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.####...#', '.#######.', '...####..'],
+  arcade: ['...###...', '...###...', '....#....', '....#....', '....#....', '.#######.', '##.....##', '#########', '.........'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
 const iconPaths = {}
@@ -1064,6 +1065,7 @@ function tick() {
 window.addEventListener('hashchange', load)
 window.addEventListener('resize', resize)
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
+$('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
@@ -1072,4 +1074,10 @@ load()
 tick()
 setInterval(tick, 1000)
 requestAnimationFrame(loop)
-if (!read('frame-job:seen-help')) help()
+// Arriving from the arcade, the screen powers on first; the welcome sheet
+// would sit on top of that in the dialog layer, so it waits its turn.
+const poweringOn = document.documentElement.classList.contains('crt-on') && !matchMedia('(prefers-reduced-motion: reduce)').matches
+if (!read('frame-job:seen-help')) {
+  if (poweringOn) setTimeout(() => sheet.open || help(), 1150)
+  else help()
+}

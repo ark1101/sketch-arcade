@@ -1,0 +1,1078 @@
+// Draws the arcade: a long room seen from the front, its back wall scrolling a
+// little slower than the machines for depth. All art is drawn in code at low
+// resolution and scaled up with square pixels.
+import { INK, R, P, makeCanvas, ctx2d, h3, shade, alpha, dither, drawText, textImage, textWidth, clamp } from './pixel.js'
+import { drawScreen, SW, SH } from './screens.js'
+
+// The blinking line along the bottom of a cabinet's screen.
+export const SCREEN_LABELS = { start: 'START', demo: 'DEMO', credit: 'CREDIT 1' }
+
+export const WALL_DEPTH = 0.85 // the back wall scrolls at this fraction of the floor
+export const SCREEN = { x: 7, y: 26, w: SW, h: SH }
+const BODY = '#1a1426'
+const BODY_HI = '#2a2140'
+const BODY_LO = '#100b1a'
+
+// ---------- cached sprites ----------
+
+const sprites = new Map()
+function cached(key, w, h, paint) {
+  let c = sprites.get(key)
+  if (c) return c
+  c = makeCanvas(w, h)
+  paint(ctx2d(c))
+  sprites.set(key, c)
+  return c
+}
+
+// A cabinet without its moving parts, 4 px of overhang either side.
+function cabinetBody(item) {
+  const W = item.w,
+    H = item.h,
+    ox = 4
+  return cached('cab:' + item.id, W + 8, H, (g) => {
+    const col = item.color,
+      dark = shade(col, -0.55)
+    // Marquee box, lit from inside.
+    R(g, ox - 3, 0, W + 6, 21, INK)
+    R(g, ox - 2, 1, W + 4, 19, shade(col, -0.15))
+    R(g, ox - 1, 2, W + 2, 17, col)
+    R(g, ox - 1, 2, W + 2, 1, shade(col, 0.45))
+    for (let x = ox - 1; x < ox + W + 1; x++) if (dither(x, 7) < 0.12) P(g, x, 17, shade(col, -0.1))
+    const lines = item.marquee
+    lines.forEach((text, i) => {
+      const y = lines.length === 1 ? 7 : 3 + i * 8
+      const img = textImage(text, INK, { size: 'big', outline: shade(col, 0.55) })
+      g.drawImage(img, Math.round(ox + W / 2 - img.width / 2), y - 1)
+    })
+    // Head and screen bezel.
+    R(g, ox, 21, W, 43, INK)
+    R(g, ox + 1, 21, W - 2, 43, BODY)
+    R(g, ox + 1, 21, W - 2, 3, BODY_LO)
+    R(g, ox + 4, 24, W - 8, 37, '#0b0812')
+    R(g, ox + 5, 25, W - 10, 35, '#1f1930')
+    R(g, ox + 1, 22, 2, 40, dark)
+    R(g, ox + W - 3, 22, 2, 40, dark)
+    // Control panel ledge.
+    R(g, ox - 4, 63, W + 8, 18, INK)
+    R(g, ox - 3, 64, W + 6, 7, shade(item.side, 0.15))
+    R(g, ox - 3, 64, W + 6, 1, shade(item.side, 0.45))
+    R(g, ox - 3, 71, W + 6, 9, BODY_HI)
+    R(g, ox - 3, 74, W + 6, 2, col)
+    R(g, ox - 3, 79, W + 6, 1, BODY_LO)
+    // Joystick plate and button wells.
+    R(g, ox + 10, 67, 9, 3, '#0b0812')
+    for (const bx of [29, 35, 41]) R(g, ox + bx - 1, 66, 5, 4, '#0b0812')
+    // Lower body with side stripes.
+    R(g, ox, 81, W, H - 81, INK)
+    R(g, ox + 1, 81, W - 2, H - 82, BODY)
+    R(g, ox + 1, 81, 3, H - 82, item.side)
+    R(g, ox + W - 4, 81, 3, H - 82, item.side)
+    R(g, ox + 2, 81, 1, H - 82, col)
+    R(g, ox + W - 3, 81, 1, H - 82, col)
+    // Coin door.
+    R(g, ox + 15, 86, 22, 20, INK)
+    R(g, ox + 16, 87, 20, 18, '#4a4f63')
+    R(g, ox + 16, 87, 20, 1, '#7d8496')
+    R(g, ox + 16, 104, 20, 1, '#2e3242')
+    for (const sx of [20, 29]) {
+      R(g, ox + sx, 89, 3, 7, INK)
+      R(g, ox + sx - 1, 97, 5, 1, '#2e3242')
+    }
+    R(g, ox + 23, 99, 6, 4, INK)
+    R(g, ox + 24, 100, 4, 2, '#2a2030')
+    // Kick plate.
+    R(g, ox + 1, H - 6, W - 2, 5, BODY_LO)
+    R(g, ox + 1, H - 6, W - 2, 1, '#2a2140')
+  })
+}
+
+function clawBody(item) {
+  const W = item.w,
+    H = item.h
+  return cached('claw', W, H, (g) => {
+    const pink = '#ff6fae',
+      teal = '#4fe3d0'
+    R(g, 0, 0, W, 17, INK)
+    R(g, 1, 1, W - 2, 15, '#7a2a5a')
+    R(g, 2, 2, W - 4, 13, pink)
+    R(g, 2, 2, W - 4, 1, '#ffc1de')
+    const img = textImage('PRIZE CLAW', INK, { size: 'big', outline: '#ffd6ea' })
+    g.drawImage(img, Math.round(W / 2 - img.width / 2), 4)
+    // Glass box frame.
+    R(g, 0, 17, W, 60, INK)
+    R(g, 1, 17, 3, 59, teal)
+    R(g, W - 4, 17, 3, 59, teal)
+    R(g, 1, 17, 1, 59, '#b6fff3')
+    R(g, 4, 18, W - 8, 58, '#140f22')
+    R(g, 4, 18, W - 8, 2, '#2a2140')
+    // Prize chute in the front corner.
+    R(g, W - 17, 58, 13, 18, '#0b0812')
+    R(g, W - 17, 58, 13, 1, teal)
+    R(g, W - 17, 58, 1, 18, teal)
+    // Lower cabinet.
+    R(g, 0, 76, W, H - 76, INK)
+    R(g, 1, 77, W - 2, H - 78, '#3a1d4a')
+    R(g, 1, 77, W - 2, 8, '#5a2d6a')
+    R(g, 1, 77, W - 2, 1, '#8a4a9a')
+    R(g, 8, 80, 7, 3, '#0b0812')
+    R(g, 40, 79, 7, 5, INK)
+    // Prize flap and coin slot.
+    R(g, 36, 92, 20, 16, INK)
+    R(g, 37, 93, 18, 14, '#1d1028')
+    R(g, 37, 93, 18, 1, '#5a2d6a')
+    R(g, 10, 92, 14, 18, INK)
+    R(g, 11, 93, 12, 16, '#4a4f63')
+    R(g, 15, 95, 3, 6, INK)
+    drawText(g, '1', 13, 103, '#ffd36b')
+    R(g, 1, H - 6, W - 2, 5, BODY_LO)
+  })
+}
+
+function jukeboxBody(item) {
+  const W = item.w,
+    H = item.h
+  return cached('juke', W, H, (g) => {
+    const r = W / 2
+    for (let y = 0; y < r; y++) {
+      const half = Math.round(Math.sqrt(r * r - (r - y) * (r - y)))
+      R(g, r - half, y, half * 2, 1, INK)
+      if (half > 1) R(g, r - half + 1, y, half * 2 - 2, 1, '#5a2a1a')
+    }
+    R(g, 0, r, W, H - r, INK)
+    R(g, 1, r, W - 2, H - r - 1, '#5a2a1a')
+    // Record window.
+    R(g, 9, 30, W - 18, 22, INK)
+    R(g, 10, 31, W - 20, 20, '#140f22')
+    // Grille.
+    R(g, 7, 62, W - 14, 30, INK)
+    R(g, 8, 63, W - 16, 28, '#3a1a10')
+    for (let y = 64; y < 90; y += 3) R(g, 9, y, W - 18, 1, '#8a5a33')
+    // Song buttons.
+    for (let k = 0; k < 5; k++) R(g, 9 + k * 7, 55, 5, 4, '#d6cfbf')
+    R(g, 1, H - 6, W - 2, 5, BODY_LO)
+  })
+}
+
+function changeBody(item) {
+  const W = item.w,
+    H = item.h
+  return cached('change', W, H, (g) => {
+    R(g, 0, 0, W, H, INK)
+    R(g, 1, 1, W - 2, H - 2, '#3b4a6b')
+    R(g, 1, 1, W - 2, 1, '#6b7ea8')
+    R(g, 1, 1, 1, H - 2, '#55678f')
+    R(g, 3, 3, W - 6, 13, INK)
+    R(g, 4, 4, W - 8, 11, '#3a0d16')
+    R(g, 5, 26, W - 10, 18, '#2a3550')
+    R(g, 8, 30, W - 16, 2, INK)
+    drawText(g, 'BILLS', W / 2, 35, '#8f9abb', { center: true })
+    R(g, 7, 50, W - 14, 6, '#2a3550')
+    drawText(g, 'PUSH', W / 2, 51, '#c9cfe0', { center: true })
+    // The coin cup.
+    R(g, 5, 74, W - 10, 14, INK)
+    R(g, 6, 75, W - 12, 12, '#1b2238')
+    R(g, 6, 75, W - 12, 1, '#55678f')
+    R(g, 1, H - 6, W - 2, 5, BODY_LO)
+  })
+}
+
+// ---------- the back wall ----------
+
+let wallTile = null,
+  wallKey = ''
+function paintWall(floorY) {
+  const key = String(floorY)
+  if (wallKey === key) return wallTile
+  wallKey = key
+  const W = 96
+  wallTile = makeCanvas(W, floorY)
+  const g = ctx2d(wallTile)
+  R(g, 0, 0, W, floorY, '#1c1030')
+  for (let y = 12; y < floorY; y++)
+    for (let x = 0; x < W; x++) {
+      const dx = ((x % 16) + 16) % 16,
+        dy = ((y % 16) + 16) % 16
+      if (Math.abs(dx - 8) + Math.abs(dy - 8) === 6) P(g, x, y, '#22133b')
+    }
+  for (const x of [0, 32, 64]) {
+    R(g, x, 12, 1, floorY, '#140a25')
+    R(g, x + 1, 12, 1, floorY, '#26173f')
+  }
+  // Ceiling with a track light per tile, each throwing a soft cone down the wall.
+  R(g, 0, 0, W, 10, '#0c0716')
+  R(g, 0, 10, W, 1, '#2a1a44')
+  R(g, 0, 11, W, 1, '#120a20')
+  R(g, 44, 9, 9, 3, '#3a3448')
+  R(g, 46, 12, 5, 3, '#5a5468')
+  R(g, 47, 15, 3, 1, '#fff1c9')
+  for (let y = 16; y < Math.min(floorY, 90); y++) {
+    const half = (y - 16) * 0.42 + 2,
+      k = 1 - (y - 16) / 74
+    for (let x = Math.floor(48 - half); x <= 48 + half; x++) if (dither(x, y) < k * 0.22) P(g, x, y, 'rgba(255,214,150,0.18)')
+  }
+  // Baseboard.
+  R(g, 0, floorY - 4, W, 4, '#0c0716')
+  R(g, 0, floorY - 4, W, 1, '#3a2456')
+  return wallTile
+}
+
+// ---------- the carpet ----------
+
+const carpetTiles = new Map()
+// Three carpets: the confetti it came with, and two from the prize counter.
+export function paintCarpet(style = 'confetti') {
+  let tile = carpetTiles.get(style)
+  if (tile) return tile
+  const W = 64,
+    H = 64
+  tile = makeCanvas(W, H)
+  carpetTiles.set(style, tile)
+  const g = ctx2d(tile)
+  if (style === 'stars') {
+    R(g, 0, 0, W, H, '#0c0a22')
+    for (let k = 0; k < 40; k++) P(g, h3(k, 5) * W, h3(k, 6) * H, k % 3 ? '#3a3470' : '#8f88d8')
+    for (let k = 0; k < 5; k++) {
+      const x = Math.floor(h3(k, 7) * W),
+        y = Math.floor(h3(k, 8) * H),
+        c = k % 2 ? '#ffd36b' : '#f6f3ea'
+      P(g, x, y, c)
+      P(g, (x + 1) % W, y, c)
+      P(g, (x + W - 1) % W, y, c)
+      P(g, x, (y + 1) % H, c)
+      P(g, x, (y + H - 1) % H, c)
+    }
+    // Two little ringed planets.
+    for (const [px, py, c] of [
+      [14, 20, '#ff6fae'],
+      [46, 48, '#3fe0ff'],
+    ]) {
+      R(g, px - 1, py - 2, 3, 5, c)
+      R(g, px - 2, py - 1, 5, 3, c)
+      R(g, px - 4, py, 9, 1, '#ffd36b')
+      P(g, px - 1, py - 1, '#ffffff')
+    }
+    return tile
+  }
+  if (style === 'checker') {
+    for (let y = 0; y < H; y += 8) for (let x = 0; x < W; x += 8) R(g, x, y, 8, 8, ((x + y) / 8) % 2 ? '#1a1030' : '#2a1a4a')
+    const cols = ['#ff4fa3', '#3fe0ff', '#7cf5c4']
+    for (let k = 0; k < 18; k++) P(g, h3(k, 9) * W, h3(k, 10) * H, cols[k % 3])
+    return tile
+  }
+  R(g, 0, 0, W, H, '#140d2a')
+  const cols = ['#ff4fa3', '#3fe0ff', '#ffd36b', '#7c5cff']
+  for (let k = 0; k < 26; k++) {
+    const x = Math.floor(h3(k, 1) * W),
+      y = Math.floor(h3(k, 2) * H),
+      c = cols[k % 4],
+      kind = k % 3
+    if (kind === 0) for (let i = 0; i < 4; i++) P(g, (x + i) % W, (y + (i % 2)) % H, c)
+    else if (kind === 1) {
+      P(g, x, y, c)
+      P(g, (x + 1) % W, y, c)
+      P(g, x, (y + 1) % H, c)
+    } else {
+      P(g, x, y, c)
+      P(g, (x + 2) % W, y, c)
+      P(g, (x + 1) % W, (y + 1) % H, c)
+    }
+  }
+  for (let k = 0; k < 60; k++) P(g, h3(k, 3) * W, h3(k, 4) * H, '#1d1438')
+  return tile
+}
+
+// The big sign's two colours, as the prize counter can re-gas them.
+export const NEON = { classic: ['#ff4fa3', '#3fe0ff'], mint: ['#7cf5c4', '#ffd36b'], sunset: ['#ff8a3c', '#ff5d8f'] }
+
+// ---------- neon ----------
+
+function neonText(g, text, x, y, color, scale, flicker = () => true) {
+  let cx = x
+  for (const ch of text) {
+    const on = flicker(ch, cx)
+    const img = textImage(ch, on ? color : '#3a2340', { size: 'big' })
+    const w = img.width * scale,
+      h = img.height * scale
+    if (on) {
+      g.globalAlpha = 0.22
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0], [0, -2], [0, 2]])
+        g.drawImage(textImage(ch, color, { size: 'big' }), cx + dx, y + dy, w, h)
+      g.globalAlpha = 1
+    }
+    g.drawImage(img, cx, y, w, h)
+    if (on) {
+      // The hot core of the tube.
+      g.globalAlpha = 0.55
+      g.drawImage(textImage(ch, '#ffffff', { size: 'big' }), cx, y, w, h / 2)
+      g.globalAlpha = 1
+    }
+    cx += w + scale
+  }
+  return cx - x - scale
+}
+
+// ---------- plushies ----------
+
+const PLUSH = {
+  bear: { c: '#b07a4a', d: '#7a4f2a', map: ['.#...#.', '#######', '##.#.##', '#######', '.#####.', '#######', '.##.##.'] },
+  duck: { c: '#ffd36b', d: '#ff9a3c', map: ['..###..', '.#####.', '.##.#dd', '.#####.', '#######', '#######', '.#####.'] },
+  star: { c: '#ffe06b', d: '#c9a12a', map: ['...#...', '..###..', '#######', '.#.#.#.', '.#####.', '.##.##.', '.#...#.'] },
+  cat: { c: '#9aa6bf', d: '#5f6a80', map: ['#.....#', '##...##', '#######', '#.#.#.#', '###d###', '.#####.', '.##.##.'] },
+  frog: { c: '#6fd36b', d: '#2f8f3a', map: ['##...##', '#.#.#.#', '#######', '#ddddd#', '.#####.', '#######', '#.#.#.#'] },
+  cloud: { c: '#f6f3ea', d: '#c9c3b4', map: ['..###..', '.#####.', '#######', '##.#.##', '#######', '#d###d#', '.#####.'] },
+}
+export const PLUSH_KINDS = Object.keys(PLUSH)
+export function drawPlush(g, kind, x, y) {
+  const p = PLUSH[kind] || PLUSH.bear
+  p.map.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i]
+      if (ch === '#') P(g, x + i, y + j, p.c)
+      else if (ch === 'd') P(g, x + i, y + j, p.d)
+      else if (ch === '.' && j > 0 && j < 6 && row[i - 1] === '#' && row[i + 1] === '#') P(g, x + i, y + j, INK)
+    }
+  })
+}
+
+// ---------- the cat ----------
+
+export const COATS = {
+  ginger: { c: '#e08a3c', d: '#a85a1f', eye: '#7cf5c4' },
+  tuxedo: { c: '#2a2638', d: '#f6f3ea', eye: '#ffd36b' },
+  calico: { c: '#f6f3ea', d: '#e08a3c', p: '#2a2638', eye: '#7cf5c4' },
+  grey: { c: '#9aa6bf', d: '#5f6a80', eye: '#ffd36b' },
+}
+
+function drawCat(g, x, y, cat, t, coat = COATS.ginger) {
+  const { c, d } = coat
+  if (cat.mode === 'sleep') {
+    R(g, x - 4, y - 4, 9, 4, c)
+    R(g, x - 3, y - 5, 7, 1, c)
+    R(g, x + 3, y - 7, 3, 3, c)
+    P(g, x + 3, y - 8, c)
+    P(g, x + 5, y - 8, c)
+    P(g, x + 4, y - 6, d)
+    R(g, x - 6, y - 2, 3, 1, d)
+    R(g, x - 3, y - 4, 1, 3, d)
+    R(g, x, y - 4, 1, 3, d)
+    if (coat.p) {
+      R(g, x - 1, y - 4, 2, 2, coat.p)
+      P(g, x + 4, y - 7, coat.p)
+    }
+    const breathe = Math.sin(t * 2) > 0 ? 1 : 0
+    if (breathe) R(g, x - 3, y - 5, 6, 1, shade(c, 0.15))
+  } else {
+    // Sitting up, or mid-leap.
+    const air = cat.mode === 'jump'
+    R(g, x - 2, y - 6, 5, 6, c)
+    R(g, x - 3, y - 2, 7, 2, c)
+    R(g, x - 2, y - 9, 5, 3, c)
+    P(g, x - 2, y - 10, c)
+    P(g, x + 2, y - 10, c)
+    if (coat.p) {
+      R(g, x + 1, y - 10, 2, 2, coat.p)
+      R(g, x - 2, y - 5, 2, 2, coat.p)
+    }
+    P(g, x - 1, y - 8, coat.eye)
+    P(g, x + 1, y - 8, coat.eye)
+    R(g, x - 1, y - 4, 3, 1, d)
+    if (air) R(g, x - 6, y - 4, 4, 1, c)
+    else R(g, x + 3, y - 1 - (Math.floor(t * 3) % 2), 3, 1, c)
+  }
+}
+
+// ---------- one frame ----------
+
+export function hitBox(item, floorY) {
+  return { x: item.x - 4, y: floorY - item.h - 2, w: item.w + 8, h: item.h + 6 }
+}
+
+// Where a cabinet's screen sits in world pixels.
+export function screenRect(item, floorY) {
+  return { x: item.x + SCREEN.x, y: floorY - item.h + SCREEN.y, w: SCREEN.w, h: SCREEN.h }
+}
+
+const screens = new Map()
+function screenCanvas(id) {
+  let c = screens.get(id)
+  if (!c) {
+    c = makeCanvas(SW, SH)
+    screens.set(id, { c, g: ctx2d(c) })
+    c = screens.get(id)
+  }
+  return c
+}
+
+export function drawRoom(g, s) {
+  const { AW, AH, floorY, camX, t, items, sel, hover } = s
+  const look = s.look || {}
+  const wallX = camX * WALL_DEPTH
+  // Back wall.
+  const wall = paintWall(floorY)
+  const off = ((wallX % 96) + 96) % 96
+  for (let x = -off; x < AW; x += 96) g.drawImage(wall, Math.round(x), 0)
+  drawBunting(g, s, wallX)
+  drawWallDecor(g, s, wallX)
+
+  // The neon strip along the wall behind the machines.
+  const ny = floorY - 58
+  const pulse = 0.55 + 0.25 * Math.sin(t * 1.6)
+  const tube = (NEON[look.neon] || NEON.classic)[0]
+  R(g, 0, ny - 1, AW, 3, alpha(tube, 0.12 * pulse))
+  R(g, 0, ny, AW, 1, alpha(shade(tube, 0.25), 0.6 + 0.3 * pulse))
+
+  // Carpet.
+  const carpet = paintCarpet(look.carpet)
+  const coff = ((camX % 64) + 64) % 64
+  for (let y = floorY; y < AH; y += 64) for (let x = -coff; x < AW; x += 64) g.drawImage(carpet, Math.round(x), y)
+  R(g, 0, floorY, AW, 1, '#05030a')
+  const edge = cached('edge', 64, 10, (eg) => {
+    for (let y = 1; y < 10; y++) for (let x = 0; x < 64; x++) if (dither(x, y) < 0.5 - y * 0.05) P(eg, x, y, 'rgba(5,3,10,0.7)')
+  })
+  for (let x = -coff; x < AW; x += 64) g.drawImage(edge, Math.round(x), floorY)
+
+  // The spotlight follows the selection.
+  if (s.spot != null) drawSpot(g, s.spot - camX, floorY, t)
+
+  items.forEach((item, i) => {
+    const sx = Math.round(item.x - camX)
+    if (sx > AW + 12 || sx + item.w < -12) return
+    const view = { ...s, i, sx, y0: floorY - item.h, selected: i === sel, hovered: i === hover }
+    // A little perspective: the side nearest the middle of the view shows.
+    const lean = clamp(Math.round(((item.cx - camX - AW / 2) / AW) * -12), -5, 5)
+    shadow(g, sx, floorY, item.w)
+    if (lean) side(g, item, sx, view.y0, lean)
+    if (item.kind === 'cabinet') drawCabinet(g, item, view)
+    else if (item.kind === 'claw') drawClaw(g, item, view)
+    else if (item.kind === 'jukebox') drawJukebox(g, item, view)
+    else if (item.kind === 'counter') drawCounter(g, item, view)
+    else drawChange(g, item, view)
+    if (view.selected) {
+      const bob = Math.round(Math.sin(t * 5) * 1.5)
+      const ax = sx + item.w / 2
+      const ay = view.y0 - 9 + bob
+      R(g, ax - 3, ay, 7, 1, INK)
+      R(g, ax - 2, ay + 1, 5, 1, '#7cf5c4')
+      R(g, ax - 1, ay + 2, 3, 1, '#7cf5c4')
+      P(g, ax, ay + 3, '#7cf5c4')
+      R(g, ax - 3, ay - 1, 7, 1, INK)
+      R(g, ax - 2, ay, 5, 1, '#7cf5c4')
+    }
+  })
+
+  // Things on the carpet: dropped tokens and their glints.
+  for (const tok of s.floorTokens || []) {
+    const x = Math.round(tok.x - camX),
+      y = floorY + 4
+    if (x < -6 || x > AW + 6) continue
+    R(g, x - 2, y + 3, 5, 1, 'rgba(0,0,0,0.5)')
+    R(g, x - 2, y - 1, 5, 4, INK)
+    R(g, x - 1, y - 2, 3, 6, INK)
+    R(g, x - 1, y - 1, 3, 4, '#f2c14e')
+    P(g, x - 1, y - 1, '#fff2b0')
+    P(g, x, y, '#b8913f')
+    const k = (t * 1.4 + tok.x * 0.01) % 2
+    if (k < 0.35) {
+      const arm = Math.round(Math.sin((k / 0.35) * Math.PI) * 3)
+      R(g, x + 2 - arm, y - 3, arm * 2 + 1, 1, '#fff6cf')
+      R(g, x + 2, y - 3 - arm, 1, arm * 2 + 1, '#fff6cf')
+    }
+  }
+
+  // The cat, asleep on a machine or leaping between them.
+  if (s.cat) {
+    const c = s.cat
+    drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t, COATS[s.look?.cat] || COATS.ginger)
+    if (c.mode === 'sleep')
+      for (let k = 0; k < 3; k++) {
+        const u = (t * 0.5 + k / 3) % 1
+        g.globalAlpha = 1 - u
+        drawText(g, 'Z', c.x - camX + 6 + u * 6 + Math.sin(u * 6) * 1.5, c.y - 12 - u * 12, '#c9cfe0')
+        g.globalAlpha = 1
+      }
+  }
+
+  for (const p of s.particles || []) {
+    const x = Math.round(p.x - camX * (p.wall ? WALL_DEPTH : 1)),
+      y = Math.round(p.y)
+    g.globalAlpha = clamp(p.life / (p.max || 1), 0, 1)
+    if (p.text) drawText(g, p.text, x, y, p.color, { center: true, outline: INK })
+    else if (p.note) {
+      R(g, x, y - 3, 1, 4, p.color)
+      R(g, x - 2, y, 2, 2, p.color)
+      R(g, x + 1, y - 3, 2, 1, p.color)
+    } else R(g, x, y, p.size || 1, p.size || 1, p.color)
+    g.globalAlpha = 1
+  }
+  vignette(g, AW, AH)
+}
+
+function shadow(g, sx, floorY, w) {
+  R(g, sx - 3, floorY, w + 6, 2, 'rgba(0,0,0,0.55)')
+  for (let x = sx - 6; x < sx + w + 6; x++) if (dither(x, floorY + 2) < 0.45) P(g, x, floorY + 2, 'rgba(0,0,0,0.4)')
+}
+
+function side(g, item, sx, y0, lean) {
+  const base = item.side || { claw: '#3a1d4a', jukebox: '#3a1a10', counter: '#3a2416' }[item.kind] || '#2a3550'
+  const n = Math.abs(lean)
+  const x0 = lean > 0 ? sx + item.w : sx - n
+  for (let k = 0; k < n; k++) {
+    const x = lean > 0 ? x0 + k : x0 + n - 1 - k
+    const top = y0 + 3 + k
+    R(g, x, top, 1, item.h - 3 - k, k === n - 1 ? INK : shade(base, -0.1 - k * 0.06))
+    if (k < n - 1 && item.color) R(g, x, y0 + 80, 1, 2, shade(item.color, -0.3))
+  }
+}
+
+function drawSpot(g, x, floorY, t) {
+  const half = Math.ceil(3 + (floorY - 6) * 0.3)
+  const cone = cached('spot:' + floorY, half * 2 + 2, floorY + 10, (sg) => {
+    const cx = half + 1
+    for (let y = 14; y < floorY + 8; y++) {
+      const hw = 3 + (y - 14) * 0.3
+      for (let px = Math.floor(cx - hw); px <= cx + hw; px++) if (dither(px, y) < 0.16) P(sg, px, y, 'rgba(255,236,190,0.35)')
+    }
+    for (let y = floorY + 1; y < floorY + 9; y++) {
+      const hw = 28 - (y - floorY) * 2.5
+      for (let px = Math.floor(cx - hw); px <= cx + hw; px++) if (dither(px, y) < 0.35) P(sg, px, y, 'rgba(255,236,190,0.22)')
+    }
+  })
+  g.globalAlpha = 0.8 + 0.2 * Math.sin(t * 2)
+  g.drawImage(cone, Math.round(x) - half - 1, 0)
+  g.globalAlpha = 1
+}
+
+function bulbs(g, x0, x1, y, t, selected, color) {
+  let i = 0
+  for (let x = x0; x <= x1; x += 4, i++) {
+    const on = selected ? (i + Math.floor(t * 12)) % 3 === 0 : (i + Math.floor(t * 1.5)) % 5 === 0
+    P(g, x, y, on ? '#fff6cf' : shade(color, -0.35))
+  }
+}
+
+function drawCabinet(g, item, v) {
+  const { sx, y0, t, selected, hovered } = v
+  g.drawImage(cabinetBody(item), sx - 4, y0)
+  bulbs(g, sx - 2, sx + item.w + 1, y0, t, selected, item.color)
+  bulbs(g, sx - 2, sx + item.w + 1, y0 + 20, t + 0.2, selected, item.color)
+  if (hovered && !selected) R(g, sx - 2, y0 + 1, item.w + 4, 19, 'rgba(255,255,255,0.12)')
+  // A gold star on top once today's puzzle is done.
+  if (v.scores?.[item.id]?.today != null) {
+    const x = sx + 3,
+      y = y0 - 6
+    R(g, x + 2, y, 1, 7, INK)
+    R(g, x, y + 2, 5, 3, INK)
+    R(g, x - 1, y + 2, 7, 1, INK)
+    R(g, x + 1, y + 1, 3, 5, INK)
+    R(g, x + 2, y + 1, 1, 5, '#ffd36b')
+    R(g, x + 1, y + 3, 3, 1, '#ffd36b')
+    R(g, x, y + 2, 5, 1, '#ffd36b')
+    P(g, x + 1, y + 5, '#ffd36b')
+    P(g, x + 3, y + 5, '#ffd36b')
+    P(g, x + 2, y + 2, '#fff6cf')
+    const k = (t * 0.9 + v.i * 0.37) % 3
+    if (k < 0.3) {
+      const arm = Math.round(Math.sin((k / 0.3) * Math.PI) * 2)
+      R(g, x + 5 - arm, y, arm * 2 + 1, 1, '#fff6cf')
+      R(g, x + 5, y - arm, 1, arm * 2 + 1, '#fff6cf')
+    }
+  }
+  // The screen: attract mode, scanlines, and a curved glass edge.
+  const sc = screenCanvas(item.id)
+  const on = v.power?.[item.id] ?? 1
+  const label = item.status === 'play' ? (selected ? SCREEN_LABELS.start : null) : SCREEN_LABELS.demo
+  drawScreen(sc.g, item.id, t + v.i * 1.7, {
+    label: v.insert?.id === item.id ? SCREEN_LABELS.credit : label,
+    title: item.status === 'play' ? item.marquee.join(' ') : null,
+    score: v.insert?.id === item.id ? null : v.scores?.[item.id],
+    color: item.color,
+  })
+  const x = sx + SCREEN.x,
+    y = y0 + SCREEN.y
+  g.drawImage(sc.c, x, y)
+  for (let k = 1; k < SH; k += 2) R(g, x, y + k, SW, 1, 'rgba(0,0,0,0.18)')
+  if (on < 1) {
+    // Warming up: a bright line that opens into the picture.
+    const open = Math.max(0, (on - 0.35) / 0.65)
+    const hh = Math.round((SH / 2) * open)
+    R(g, x, y, SW, SH / 2 - hh, '#05040a')
+    R(g, x, y + SH / 2 + hh, SW, SH / 2 - hh, '#05040a')
+    if (on > 0.05) {
+      const ww = Math.round(SW * Math.min(1, on / 0.35))
+      R(g, x + (SW - ww) / 2, y + SH / 2 - 1 - hh, ww, 1, '#f6f3ea')
+    }
+  }
+  R(g, x, y, 1, 1, '#1f1930')
+  R(g, x + SW - 1, y, 1, 1, '#1f1930')
+  R(g, x, y + SH - 1, 1, 1, '#1f1930')
+  R(g, x + SW - 1, y + SH - 1, 1, 1, '#1f1930')
+  R(g, x + 2, y + 1, 6, 1, 'rgba(255,255,255,0.18)')
+  R(g, x + 1, y + 2, 1, 4, 'rgba(255,255,255,0.12)')
+  R(g, x - 1, y - 1, SW + 2, 1, alpha(item.color, 0.25))
+  R(g, x - 1, y + SH, SW + 2, 1, alpha(item.color, 0.25))
+  // Joystick and buttons.
+  const live = selected || hovered
+  const jx = sx + 14 + (live ? Math.round(Math.sin(t * 7) * 1.4) : 0),
+    jy = y0 + 62
+  R(g, sx + 14, jy + 3, 1, 4, '#c9c1b0')
+  R(g, jx - 1, jy, 3, 3, INK)
+  R(g, jx - 1, jy, 3, 2, '#ff5d6c')
+  P(g, jx - 1, jy, '#ffc1c8')
+  ;['#ff5d6c', '#7cf5c4', '#ffd36b'].forEach((c, k) => {
+    const lit = selected ? Math.floor(t * 4) % 3 === k : false
+    R(g, sx + 29 + k * 6, y0 + 66, 3, 2, lit ? shade(c, 0.5) : c)
+    R(g, sx + 29 + k * 6, y0 + 68, 3, 1, shade(c, -0.4))
+  })
+  // Coin slots glow; FREE PLAY or a COMING SOON sign below.
+  const glow = 0.6 + 0.4 * Math.sin(t * 3 + v.i)
+  for (const cx of [20, 29]) R(g, sx + cx + 1, y0 + 90, 1, 5, alpha('#ff7a3c', glow))
+  if (item.status === 'play') {
+    const blink = Math.floor(t * 1.5) % 4 !== 0
+    drawText(g, 'FREE PLAY', sx + item.w / 2, y0 + 108, blink ? '#7cf5c4' : '#2f6b5a', { center: true })
+  } else {
+    const sway = Math.round(Math.sin(t * 1.3 + v.i) * 1.2)
+    const px = sx + 10 + sway,
+      py = y0 + 88
+    R(g, sx + 14, y0 + 81, 1, py - y0 - 81, '#c9c1b0')
+    R(g, sx + 37, y0 + 81, 1, py - y0 - 81, '#c9c1b0')
+    R(g, px - 1, py - 1, 34, 17, INK)
+    R(g, px, py, 32, 15, '#f6f3ea')
+    R(g, px, py + 14, 32, 1, '#c9c3b4')
+    drawText(g, 'COMING', px + 16, py + 2, '#c22a3a', { center: true })
+    drawText(g, 'SOON', px + 16, py + 8, INK, { center: true })
+    R(g, px - 1, py - 1, 4, 2, 'rgba(255,236,150,0.8)')
+    R(g, px + 29, py - 1, 4, 2, 'rgba(255,236,150,0.8)')
+  }
+  // The coin going in.
+  if (v.insert?.id === item.id && v.insert.coin) {
+    const c = v.insert.coin
+    const cx = Math.round(c.x - v.camX),
+      cy = Math.round(c.y)
+    const wd = Math.max(1, Math.round(Math.abs(Math.cos(c.spin)) * 4))
+    R(g, cx - Math.floor(wd / 2) - 1, cy - 3, wd + 2, 7, INK)
+    R(g, cx - Math.floor(wd / 2), cy - 2, wd, 5, '#f2c14e')
+    if (wd > 2) P(g, cx - 1, cy - 1, '#fff2b0')
+  }
+}
+
+function drawClaw(g, item, v) {
+  const { sx, y0, t, selected } = v
+  g.drawImage(clawBody(item), sx, y0)
+  bulbs(g, sx + 1, sx + item.w - 2, y0, t, selected, '#ff6fae')
+  const claw = v.claw
+  // Prizes in the pile.
+  for (const p of claw.pile) if (!p.gone && p !== claw.held) drawPlush(g, p.kind, sx + p.x, y0 + p.y)
+  // Rail, carriage, cable and claw.
+  R(g, sx + 4, y0 + 21, item.w - 8, 1, '#5a5468')
+  const cx = sx + Math.round(claw.x),
+    cy = y0 + 22 + Math.round(claw.drop)
+  R(g, cx - 3, y0 + 20, 7, 3, '#8a8496')
+  R(g, cx, y0 + 23, 1, cy - y0 - 23, '#c9c1b0')
+  const open = claw.open
+  R(g, cx - 2, cy, 5, 2, '#c9c1b0')
+  R(g, cx - 2 - open, cy + 2, 1, 3, '#e6e1d6')
+  R(g, cx + 2 + open, cy + 2, 1, 3, '#e6e1d6')
+  P(g, cx - 1 - open, cy + 5, '#e6e1d6')
+  P(g, cx + 1 + open, cy + 5, '#e6e1d6')
+  if (claw.held) drawPlush(g, claw.held.kind, cx - 3, cy + 4)
+  // A won prize waits behind the flap for a moment.
+  if (claw.won) drawPlush(g, claw.won.kind, sx + 43, y0 + 98)
+  // Glass reflections over everything inside.
+  for (let k = 0; k < 2; k++) {
+    const gx = sx + 10 + k * 22
+    for (let y = 0; y < 50; y++) if ((y + k) % 2 === 0) P(g, gx + Math.floor(y / 4), y0 + 20 + y, 'rgba(255,255,255,0.08)')
+  }
+  // Joystick and the big red button.
+  const jx = sx + 11 + (claw.phase === 'aim' ? Math.round(Math.sin(t * 9)) : 0)
+  R(g, sx + 11, y0 + 75, 1, 5, '#c9c1b0')
+  R(g, jx - 1, y0 + 73, 3, 3, '#ff5d6c')
+  const pressed = claw.phase === 'drop'
+  R(g, sx + 41, y0 + 79 + (pressed ? 1 : 0), 5, 3, pressed ? '#ff8a96' : '#ff3c50')
+  // Token slot glow, and the light along the top when someone is playing.
+  R(g, sx + 16, y0 + 96, 1, 4, alpha('#ffd36b', 0.5 + 0.5 * Math.sin(t * 3)))
+  if (claw.phase !== 'idle') for (let x = 6; x < item.w - 6; x += 3) P(g, sx + x, y0 + 18, (x + Math.floor(t * 20)) % 6 < 3 ? '#ffd6ea' : '#7a2a5a')
+}
+
+function drawJukebox(g, item, v) {
+  const { sx, y0, t, selected } = v
+  const playing = v.music?.playing
+  g.drawImage(jukeboxBody(item), sx, y0)
+  const r = item.w / 2
+  const bands = ['#ff4fa3', '#ffd36b', '#3fe0ff', '#7cf5c4']
+  for (let b = 0; b < 3; b++) {
+    const rr = r - 3 - b * 4
+    const col = bands[(b + (playing ? Math.floor(t * 4) : 0)) % 4]
+    for (let a = 0; a <= 40; a++) {
+      const ang = Math.PI + (a / 40) * Math.PI
+      P(g, sx + r + Math.round(Math.cos(ang) * rr), y0 + r + Math.round(Math.sin(ang) * rr), playing || selected ? col : shade(col, -0.5))
+    }
+  }
+  // The spinning record.
+  const cx = sx + r,
+    cy = y0 + 41
+  for (let y = -8; y <= 8; y++)
+    for (let x = -8; x <= 8; x++) {
+      const d = Math.hypot(x, y)
+      if (d > 8.5) continue
+      let c = '#0b0812'
+      if (d < 2.5) c = '#ff4fa3'
+      else if (Math.round(d) % 3 === 0) c = '#1f1930'
+      const ang = Math.atan2(y, x) - (playing ? t * 6 : 0)
+      if (d > 3 && Math.abs(((ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - 0.8) < 0.22) c = '#5a5468'
+      P(g, cx + x, cy + y, c)
+    }
+  if (playing && v.music.song < 5) R(g, sx + 9 + v.music.song * 7, y0 + 55, 5, 4, '#ffd36b')
+  // Bass cones thump in time.
+  if (playing) {
+    const thump = Math.floor(t * 4) % 2
+    R(g, sx + 10 - thump, y0 + 70, 2, 14, 'rgba(255,214,150,0.15)')
+    R(g, sx + item.w - 12 + thump, y0 + 70, 2, 14, 'rgba(255,214,150,0.15)')
+  }
+}
+
+function drawChange(g, item, v) {
+  const { sx, y0, t, selected } = v
+  g.drawImage(changeBody(item), sx, y0)
+  const on = Math.floor(t * 2) % 6 !== 0 || selected
+  drawText(g, 'TOKENS', sx + item.w / 2, y0 + 7, on ? '#ff5d6c' : '#6a1a26', { center: true })
+  if (on) R(g, sx + 4, y0 + 4, item.w - 8, 11, 'rgba(255,93,108,0.08)')
+  // Coins waiting in the cup when today's tokens are unclaimed.
+  if (v.daily)
+    for (let k = 0; k < 3; k++) {
+      const x = sx + 9 + k * 6,
+        y = y0 + 82
+      R(g, x, y, 4, 3, '#f2c14e')
+      P(g, x, y, '#fff2b0')
+      if (Math.floor(t * 2 + k) % 4 === 0) P(g, x + 1, y - 2, '#fff6cf')
+    }
+  R(g, sx + 6, y0 + 60, item.w - 12, 3, alpha('#7cf5c4', v.daily ? 0.5 + 0.4 * Math.sin(t * 4) : 0.15))
+}
+
+// ---------- the prize counter ----------
+
+// Where each prize hangs on the pegboard, in the counter's own pixels.
+export const PEG = { x: 5, y: 15, w: 15, h: 18, cols: 4 }
+export const pegSlot = (i) => ({ x: PEG.x + (i % PEG.cols) * PEG.w, y: PEG.y + Math.floor(i / PEG.cols) * PEG.h })
+
+function counterBody(item) {
+  const W = item.w,
+    H = item.h
+  return cached('counter', W, H, (g) => {
+    // The sign.
+    R(g, 4, 0, W - 8, 13, INK)
+    R(g, 5, 1, W - 10, 11, '#3a1250')
+    R(g, 5, 1, W - 10, 1, '#6a2a8a')
+    // Pegboard behind the counter.
+    R(g, 2, 13, W - 4, 52, INK)
+    R(g, 3, 13, W - 6, 51, '#a7814f')
+    for (let y = 15; y < 64; y += 3) for (let x = 5; x < W - 4; x += 3) P(g, x, y, '#86643b')
+    R(g, 3, 13, W - 6, 1, '#c9a46c')
+    // The counter top.
+    R(g, 0, 64, W, 5, INK)
+    R(g, 1, 65, W - 2, 3, '#8a5a33')
+    R(g, 1, 65, W - 2, 1, '#c08850')
+    // The glass case: sweets on the top shelf, ticket rolls below.
+    R(g, 0, 69, W, H - 69, INK)
+    R(g, 2, 70, W - 4, H - 75, '#16233a')
+    R(g, 2, 85, W - 4, 1, '#3a4a68')
+    const sweets = ['#ff6fae', '#ffd36b', '#7cf5c4', '#5fd4ff', '#b48cff']
+    for (let k = 0; k < 9; k++) {
+      const x = 4 + k * 7
+      R(g, x, 80, 5, 5, INK)
+      R(g, x + 1, 81, 3, 3, sweets[k % 5])
+      P(g, x + 1, 81, '#ffffff')
+      if (k % 3 === 1) R(g, x - 1, 82, 7, 1, sweets[(k + 2) % 5])
+    }
+    for (let k = 0; k < 4; k++) {
+      const x = 5 + k * 16
+      R(g, x, 89, 10, 8, '#ff8fb8')
+      R(g, x, 89, 10, 1, '#ffd0e2')
+      R(g, x + 3, 91, 4, 4, '#16233a')
+      R(g, x + 10, 94, 4, 3, '#ff8fb8')
+    }
+    for (let k = 0; k < 3; k++)
+      for (let y = 71; y < H - 6; y++) {
+        const x = Math.round(8 + k * 22 + (y - 71) / 2)
+        if (dither(x, y) < 0.5) P(g, x, y, 'rgba(255,255,255,0.14)')
+      }
+    R(g, 1, H - 5, W - 2, 4, BODY_LO)
+  })
+}
+
+function drawPrizeIcon(g, p, x, y, look) {
+  if (p.group === 'cat') {
+    const coat = COATS[p.id]
+    R(g, x + 2, y + 2, 7, 6, INK)
+    R(g, x + 3, y + 3, 5, 4, coat.c)
+    P(g, x + 2, y + 1, INK)
+    P(g, x + 8, y + 1, INK)
+    P(g, x + 3, y + 2, coat.c)
+    P(g, x + 7, y + 2, coat.c)
+    if (coat.p) R(g, x + 6, y + 3, 2, 2, coat.p)
+    P(g, x + 4, y + 4, coat.eye)
+    P(g, x + 6, y + 4, coat.eye)
+    P(g, x + 5, y + 6, coat.d)
+  } else if (p.group === 'neon') {
+    const [a, b] = NEON[p.id]
+    R(g, x, y + 1, 11, 8, '#1a1030')
+    R(g, x + 1, y + 2, 9, 2, a)
+    R(g, x + 1, y + 6, 9, 2, b)
+    P(g, x + 2, y + 2, '#ffffff')
+    P(g, x + 3, y + 6, '#ffffff')
+  } else if (p.group === 'carpet') {
+    R(g, x, y + 1, 11, 8, INK)
+    if (p.id === 'stars') {
+      R(g, x + 1, y + 2, 9, 6, '#1c1850')
+      P(g, x + 2, y + 3, '#f6f3ea')
+      P(g, x + 8, y + 6, '#ffd36b')
+      P(g, x + 7, y + 3, '#8f88d8')
+      R(g, x + 4, y + 4, 2, 2, '#ff6fae')
+      R(g, x + 3, y + 5, 4, 1, '#ffd36b')
+    } else {
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) R(g, x + 1 + i * 3, y + 2 + j * 3, 3, 3, (i + j) % 2 ? '#2a1a4a' : '#6a4aa8')
+      P(g, x + 3, y + 3, '#3fe0ff')
+      P(g, x + 7, y + 6, '#ff4fa3')
+    }
+  } else {
+    // A record with a note.
+    R(g, x + 1, y + 2, 7, 7, INK)
+    R(g, x + 2, y + 3, 5, 5, '#1f1930')
+    P(g, x + 4, y + 5, '#ffd36b')
+    R(g, x + 9, y, 1, 6, '#ffd36b')
+    R(g, x + 7, y + 5, 2, 2, '#ffd36b')
+    P(g, x + 10, y + 1, '#ffd36b')
+  }
+}
+
+function drawCounter(g, item, v) {
+  const { sx, y0, t, selected } = v
+  const shop = v.shop || { owned: [], browse: 0, tickets: 0, items: [] }
+  const W = item.w
+  g.drawImage(counterBody(item), sx, y0)
+  bulbs(g, sx + 6, sx + W - 7, y0 + 1, t, selected, '#ffd36b')
+  bulbs(g, sx + 6, sx + W - 7, y0 + 11, t + 0.3, selected, '#ffd36b')
+  drawText(g, 'PRIZES', sx + W / 2, y0 + 4, '#ffd36b', { center: true })
+  // The prizes on their hooks.
+  shop.items.forEach((p, i) => {
+    const s = pegSlot(i),
+      x = sx + s.x,
+      y = y0 + s.y
+    R(g, x + 6, y, 3, 1, '#3a2818')
+    R(g, x + 7, y + 1, 1, 1, '#3a2818')
+    drawPrizeIcon(g, p, x + 2, y + 1, v.look)
+    // The tag: a price, a tick once it's yours, ON while it's in use.
+    const own = shop.owned.includes(p.id)
+    const on = own && v.saved?.[p.group] === p.id
+    const tag = on ? '#ffd36b' : own ? '#7cf5c4' : '#f6f3ea'
+    R(g, x + 3, y + 11, 9, 6, tag)
+    R(g, x + 3, y + 17, 9, 1, shade(tag, -0.45))
+    if (own) {
+      P(g, x + 5, y + 13, INK)
+      P(g, x + 6, y + 14, INK)
+      P(g, x + 7, y + 13, INK)
+      P(g, x + 8, y + 12, INK)
+      if (on && Math.floor(t * 2 + i) % 4 === 0) P(g, x + 12, y + 10, '#ffffff')
+    } else drawText(g, String(p.price), x + 7.5, y + 12, p.price > shop.tickets ? '#b0283a' : INK, { center: true })
+    if (selected && i === shop.browse && Math.floor(t * 3) % 3 !== 0) {
+      R(g, x, y - 1, 15, 1, '#ffe45c')
+      R(g, x, y + 18, 15, 1, '#ffe45c')
+      R(g, x, y - 1, 1, 20, '#ffe45c')
+      R(g, x + 14, y - 1, 1, 20, '#ffe45c')
+    }
+  })
+  // The bell, which wobbles when it's rung.
+  const ring = t - (shop.bellAt ?? -9)
+  const wob = ring < 0.6 ? Math.round(Math.sin(ring * 40) * (1 - ring / 0.6)) : 0
+  const bx = sx + 7 + wob,
+    by = y0 + 58
+  R(g, bx, by + 5, 9, 2, INK)
+  R(g, bx + 1, by + 2, 7, 4, INK)
+  R(g, bx + 2, by + 1, 5, 1, INK)
+  R(g, bx + 2, by + 2, 5, 3, '#f2c14e')
+  P(g, bx + 3, by + 2, '#fff2b0')
+  R(g, bx + 1, by + 5, 7, 1, '#b8913f')
+  R(g, bx + 4, by - 1, 1, 2, INK)
+  if (ring < 0.4)
+    for (const [dx, dy] of [
+      [-3, 0],
+      [11, 0],
+      [-2, -3],
+      [10, -3],
+    ])
+      P(g, bx + dx, by + dy, '#fff6cf')
+  // The ticket dispenser with its count.
+  const dx = sx + W - 22,
+    dy = y0 + 50
+  R(g, dx, dy, 19, 15, INK)
+  R(g, dx + 1, dy + 1, 17, 13, '#a3243a')
+  R(g, dx + 1, dy + 1, 17, 1, '#d84a5e')
+  R(g, dx + 2, dy + 3, 15, 7, '#1a0508')
+  const pr = shop.print
+  const u = pr ? clamp((t - pr.at) / 1.6, 0, 1) : 1
+  const shown = pr ? Math.round(pr.from + (shop.tickets - pr.from) * u) : shop.tickets
+  drawText(g, String(Math.min(999, shown)).padStart(3, '0'), dx + 9.5, dy + 4, '#ff4f5e', { center: true })
+  R(g, dx + 4, dy + 12, 11, 1, INK)
+  // A strip of tickets spills out as they print.
+  if (pr && t - pr.at < 3.2) {
+    const n = Math.min(10, Math.max(1, Math.ceil((shop.tickets - pr.from) / 5)))
+    const len = Math.round(n * 4 * clamp((t - pr.at) / 1.6, 0, 1))
+    g.globalAlpha = clamp((3.2 - (t - pr.at)) / 0.6, 0, 1)
+    for (let k = 0; k < len; k++) {
+      const y = dy + 13 + k,
+        sway = Math.round(Math.sin(k * 0.5 + t * 3) * (k / 16))
+      R(g, dx + 6 + sway, y, 7, 1, k % 4 === 3 ? '#c2577a' : '#ff8fb8')
+    }
+    g.globalAlpha = 1
+  }
+}
+
+// ---------- the wall's own furniture ----------
+
+// The neon sign goes big when the wall is tall enough, small when it isn't.
+export function signPlace(floorY) {
+  const big = floorY - 196 >= 30
+  return big ? { x: 74, y: floorY - 196, k: 2, w: 140, h: 34 } : { x: 74, y: Math.max(28, floorY - 160), k: 1, w: 90, h: 17 }
+}
+
+function drawBunting(g, s, wallX) {
+  const { AW, t } = s
+  const y = 13
+  const cols = ['#ff4fa3', '#ffd36b', '#3fe0ff', '#7cf5c4', '#7c5cff']
+  for (let x = -((wallX % 12) + 12) % 12 - 12; x < AW + 12; x += 12) {
+    const wx = x + wallX
+    const sag = Math.round(Math.sin((wx / 120) * Math.PI * 2) * 3 + 3)
+    const sway = Math.round(Math.sin(t * 1.5 + wx * 0.05) * 0.8)
+    R(g, x, y + sag, 12, 1, '#4a3a5a')
+    const c = cols[Math.abs(Math.floor(wx / 12)) % cols.length]
+    for (let k = 0; k < 4; k++) R(g, x + 2 + k + sway * (k > 1 ? 1 : 0), y + sag + 1 + k, 8 - k * 2, 1, c)
+  }
+}
+
+function drawWallDecor(g, s, wallX) {
+  const { floorY, t, AW } = s
+  const ox = -Math.round(wallX)
+  // The way in: glass doors onto a rainy street.
+  const dx = ox + 8,
+    dw = 56,
+    dh = 78,
+    dy = floorY - dh
+  if (dx + dw > 0) {
+    R(g, dx - 2, dy - 2, dw + 4, dh + 2, '#3a3448')
+    R(g, dx, dy, dw, dh, '#0e1830')
+    for (let y = dy; y < dy + dh; y++) if (y > dy + dh - 22) R(g, dx, y, dw, 1, '#132040')
+    R(g, dx + 6, dy + 30, 3, dh - 30, '#2a3550')
+    for (let y = dy + 24; y < dy + 34; y++)
+      for (let x = dx; x < dx + 20; x++) if (dither(x, y) < 0.25 - Math.abs(x - dx - 7) * 0.02) P(g, x, y, 'rgba(255,214,150,0.4)')
+    R(g, dx + 5, dy + 28, 5, 2, '#ffd98a')
+    for (let k = 0; k < 18; k++) {
+      const rx = dx + Math.floor(h3(k, 21) * dw),
+        ry = dy + ((h3(k, 22) * dh + t * 90) % dh)
+      R(g, rx, ry, 1, 3, 'rgba(160,190,255,0.45)')
+    }
+    R(g, dx + dw / 2 - 1, dy, 2, dh, '#3a3448')
+    R(g, dx + dw / 2 - 5, dy + 40, 2, 8, '#c9c1b0')
+    R(g, dx + dw / 2 + 3, dy + 40, 2, 8, '#c9c1b0')
+    R(g, dx, dy, dw, 1, '#5a5468')
+    const lit = Math.floor(t * 0.8) % 5 !== 4
+    drawText(g, 'OPEN', dx + 14, dy + 10, lit ? '#ff6fae' : '#4a2240', { center: true })
+    if (lit) R(g, dx + 6, dy + 8, 16, 9, 'rgba(255,111,174,0.12)')
+    // Welcome mat.
+    R(g, dx + 6, floorY, dw - 12, 3, '#3a2a20')
+  }
+  // The big sign, with a neon pencil that keeps sketching.
+  const sign = signPlace(floorY)
+  const signX = ox + sign.x,
+    signY = sign.y,
+    k = sign.k
+  if (signX < AW && signX + 160 > 0) {
+    const flick = s.flicker || 0
+    const off = (ch, x) => {
+      const n = Math.floor(t * 8)
+      if (flick > 0 && h3(x, n) < 0.5) return false
+      return !(x - signX > 20 * k && x - signX < 27 * k && h3(Math.floor(t * 3), 9) < 0.05)
+    }
+    const [n1, n2] = NEON[s.look?.neon] || NEON.classic
+    neonText(g, 'SKETCH', signX, signY, n1, k, off)
+    neonText(g, 'ARCADE', signX + 6 * k, signY + 9 * k, n2, k, (ch, x) => !(flick > 0 && h3(x, Math.floor(t * 9) + 3) < 0.4))
+    // The pencil draws a squiggle, then it fades and starts again.
+    const px0 = signX + 43 * k,
+      py0 = signY + 2 * k - (k === 1 ? 8 : 0)
+    const u = (t % 4) / 3
+    const pts = []
+    for (let k = 0; k <= 40; k++) pts.push([px0 + k * 0.8, py0 + 20 + Math.round(Math.sin(k * 0.45) * 4)])
+    const n = Math.floor(clamp(u, 0, 1) * pts.length)
+    g.globalAlpha = u > 1 ? Math.max(0, 1 - (u - 1) * 3) : 1
+    for (let k = 0; k < n; k++) P(g, pts[k][0], pts[k][1], '#ffd36b')
+    g.globalAlpha = 1
+    const [tx, ty] = pts[Math.min(n, pts.length - 1)]
+    R(g, tx, ty - 9, 2, 7, '#ffd36b')
+    R(g, tx + 2, ty - 11, 2, 7, '#ffd36b')
+    P(g, tx, ty - 1, '#ff4fa3')
+    P(g, tx + 1, ty - 2, '#ff4fa3')
+  }
+  // Prize shelf above the change machine.
+  const shelfX = ox + 84,
+    shelfY = floorY - 132
+  if (shelfX < AW && shelfX + 50 > 0 && s.prizes && shelfY > signY + 20 * k) {
+    R(g, shelfX, shelfY, 48, 2, '#8a5a33')
+    R(g, shelfX, shelfY + 2, 48, 1, '#4e2f19')
+    R(g, shelfX + 4, shelfY + 3, 1, 3, '#4e2f19')
+    R(g, shelfX + 43, shelfY + 3, 1, 3, '#4e2f19')
+    if (!s.prizes.length) drawText(g, 'PRIZES', shelfX + 24, shelfY - 7, '#4a3a5a', { center: true })
+    s.prizes.slice(-6).forEach((kind, k) => drawPlush(g, kind, shelfX + 1 + k * 8, shelfY - 7))
+  }
+  // The LED ticker over the machines.
+  const tickY = floorY - 148,
+    tickX = ox + 196,
+    tickW = Math.max(120, s.worldWidth * WALL_DEPTH - 230)
+  if (tickX < AW && tickX + tickW > 0 && tickY > 40) drawTicker(g, tickX, tickY, tickW, s.ticker || '', t)
+  // A staff door at the far end.
+  const endX = ox + Math.round(s.worldWidth * WALL_DEPTH + (AW * (1 - WALL_DEPTH)) - 50)
+  if (endX < AW && endX + 30 > 0) {
+    R(g, endX - 2, floorY - 64, 30, 64, '#3a3448')
+    R(g, endX, floorY - 62, 26, 62, '#2a2140')
+    R(g, endX + 20, floorY - 34, 3, 2, '#c9c1b0')
+    R(g, endX + 3, floorY - 56, 20, 9, '#f6f3ea')
+    drawText(g, 'STAFF', endX + 13, floorY - 54, '#c22a3a', { center: true })
+    R(g, endX + 6, floorY - 76, 14, 7, '#0d2a1d')
+    drawText(g, 'EXIT', endX + 13, floorY - 75, '#62f5a8', { center: true })
+  }
+}
+
+const tickerCanvas = new Map()
+function drawTicker(g, x, y, w, text, t) {
+  const W = Math.round(w),
+    H = 14
+  R(g, x - 2, y - 2, W + 4, H + 4, '#3a3448')
+  R(g, x - 1, y - 1, W + 2, H + 2, INK)
+  R(g, x, y, W, H, '#140a0a')
+  const img = textImage(text, '#ffb347')
+  const span = img.width * 2 + 40
+  const shift = Math.floor((t * 24) % span)
+  g.save()
+  g.beginPath()
+  g.rect(x, y, W, H)
+  g.clip()
+  for (let k = 0; k < 2 + Math.ceil(W / span); k++) g.drawImage(img, x + W - shift + k * span - span, y + 2, img.width * 2, img.height * 2)
+  g.restore()
+  // LED grid.
+  const grid = cached('leds:' + W, W, H, (lg) => {
+    for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (xx % 2 === 1 || yy % 2 === 1) P(lg, xx, yy, 'rgba(10,4,4,0.55)')
+  })
+  g.drawImage(grid, x, y)
+}
+
+function vignette(g, AW, AH) {
+  for (let y = 0; y < AH; y++) {
+    const k = Math.max(0, (Math.abs(y - AH / 2) / (AH / 2) - 0.75) * 0.9)
+    if (k > 0) R(g, 0, y, AW, 1, `rgba(5,3,10,${k.toFixed(3)})`)
+  }
+  for (let x = 0; x < 6; x++) {
+    const a = ((6 - x) / 6) * 0.35
+    R(g, x, 0, 1, AH, `rgba(5,3,10,${a})`)
+    R(g, AW - 1 - x, 0, 1, AH, `rgba(5,3,10,${a})`)
+  }
+}
+
+export { textWidth }

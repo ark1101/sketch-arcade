@@ -1,40 +1,38 @@
 # Backlog
 
-## Next up: the arcade (after Frame Job is finished)
+## The arcade, shipped
 
-Turn the site into a mini web arcade:
+- **Home page:** an arcade floor you browse by dragging, scrolling or the keys, with
+  a cabinet per game, each running an attract demo of its game.
+- **Into the machine:** insert a coin and the view falls into the cabinet's screen;
+  the game powers on like a CRT. Its arcade button zooms back out.
+- **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
+- **Coming-soon cabinets** spit your coin back out (all eight are playable now, but
+  the code's still there for the next one).
+- **Firebreak** is the second playable cabinet.
+- **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth,
+  **Ant Trail** the sixth, **Tide Moat** the seventh and **Minnow** the eighth.
+- **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
+  with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
+  and an LED ticker with your stats.
+- **Prize counter:** tickets for every daily puzzle and claw prize, spent on cat
+  coats, neon colours, carpets and a bonus jukebox song, tried on while you browse.
+- **High-score attract loop:** each playable cabinet's screen wipes from its demo to
+  a HI SCORE page with your best and today's score (or NEW TODAY / PLAY ME!), at
+  staggered times along the floor.
 
-- **Home page:** pick a game from a row of arcade cabinets, one cabinet per game.
-- **Into the machine:** choosing a cabinet plays an animation that moves into its
-  screen, and the game starts there.
-- **One folder per game** (for example `games/frame-job/`), so new games drop in
-  without touching the others. Existing Frame Job share links keep working.
-- **Coming-soon cabinets** for the games below.
+## The arcade, later
+
+- **More prizes:** cabinet colour schemes, a second cat that visits on weekends,
+  and a disco ball for the ceiling.
+- **Ticket streaks:** bonus tickets for finishing every game on the same day.
 
 ## Other games to explore
 
-Each keeps the same core loop as Frame Job: draw on the board, watch a predictable
-simulation play it out, pause and redraw, and share a daily score.
-
-| Game | What you draw | What the simulation does | Pause moment | Build difficulty |
-| --- | --- | --- | --- | --- |
-| **Firebreak** | Barrier lines, with a limited amount of "shovel" | Wildfire spreads across a grid; wind and terrain come from the day's seed | The wind shifts; you get more shovel to draw new breaks | Easy |
-| **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
-| **Snowplow** | The plow's route through a small town | Snow keeps falling; whatever the plow touches is cleared; fuel runs down | Fuel stops; the school bus's departure time arrives | Easy |
-| **Herd** | Only the sheepdog's path, never the sheep's | The flock moves as a group and runs from the dog | The flock reaches each gate | Medium |
-| **Downhill Line** | A ski line down a mountain | Speed builds going straight downhill; sharp carves cost speed; ice and trees | Each gate section | Medium |
-| **Ant Trail** | One scent trail from the nest to food | 40 ants follow it with wobble; tight spots jam up; a beetle and rain interfere | The first ant reaches food; then you draw the trip home | Medium |
-| **Tide Moat** | Channels dug in the sand | The tide rises and water flows downhill toward your sandcastle | Between waves | Harder |
-
-Notes:
-
-- **Firebreak** flips the idea: you draw walls instead of a route. The simulation is
-  just a grid and a few rules, so it's the quickest to build.
-- **Herd** is indirect control: you move the dog, and the sheep react to it.
-- **Downhill Line** can put the whole route in the share link, so a friend races your
-  ghost run, not just your score.
-- **Ant Trail** has one path used by 40 runners at once, so a narrow spot becomes a
-  traffic jam.
+Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
+Line, Ant Trail, Tide Moat and Minnow (see the README). New ideas should keep the
+same core loop as Frame Job: draw on the board, watch a predictable simulation play
+it out, pause and redraw, and share a daily score.
 
 ## Frame Job, shipped since launch
 
@@ -57,3 +55,60 @@ Notes:
 
 - **Hall of mirrors:** flashlight beams that bounce off mirrored walls. It needs
   reflected sight cones in the simulation and the renderer, so it's left for later.
+
+## Firebreak, later
+
+- **Hints in practice:** the solver already finds decent breaks; it could suggest one
+  after a bad run, like Frame Job's hints.
+- **Share picture:** a PNG of the burnt valley with your breaks, like Frame Job's card.
+- **More weather:** gusts that change the wind's strength mid-burn, or a second
+  lightning strike.
+
+## Snowplow, later
+
+- **A call on the radio.** Halfway through the night, a tree comes down or a
+  hospital calls for a street, and the rest of the route has to be redrawn, like
+  Firebreak's wind shift.
+- **Salt.** A limited load of salt that keeps a street clear of new snow.
+- **Share picture.** A small image of the cleared town for the share card.
+
+## Herd, later
+
+- **A stubborn sheep.** The black sheep wanders off on its own unless the dog
+  keeps an eye on it.
+- **Weather.** Rain makes the flock bunch up; a gusty day spooks them.
+- **More fields.** Three gates, a stream with a bridge, or a lane between hedges.
+
+## Downhill Line, later
+
+- **Moguls.** A bumpy band that throws you in the air if you hit it fast, and you
+  can't turn while you're flying.
+- **Weather.** Flat light that hides the ice until you're on it, or fresh snow that
+  slows the whole run.
+- **Course types.** A giant slalom with wider gates and faster turns, or a super-G
+  with only four gates and a big jump.
+
+## Ant Trail, later
+
+- **Two foods.** A second, smaller treat on the far side of the garden, worth a
+  detour once the first runs low.
+- **Ants that learn.** Trails that fade unless ants walk them, so a long detour
+  weakens over the day.
+- **Share picture.** The garden at sunset with both trails, for the share card.
+
+## Tide Moat, later
+
+- **Driftwood.** A plank washed up on the beach that you can drag into place as a
+  dam, once per day.
+- **A storm day.** Waves that come in at an angle, so one side of the castle takes
+  the worst of it.
+- **Share picture.** The beach at high tide with your trenches, for the share card.
+
+## Minnow, later
+
+- **Night reef.** A dark day where only the glowing plankton near the minnow lights
+  the way, and the barracuda's eyes shine.
+- **A turtle.** A big slow turtle on a path of its own that the school can hide
+  beside, like a moving rock.
+- **Share picture.** The reef with the minnow's path and a fish for each one home,
+  for the share card.

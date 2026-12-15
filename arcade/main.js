@@ -1,0 +1,1166 @@
+// The arcade floor: walk along the machines, pick one, drop a coin in and
+// fall into its screen. Also a prize claw, a prize counter, a jukebox, free
+// tokens and a cat.
+import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
+import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
+import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
+import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH } from './prizes.js'
+import { SW, SH } from './screens.js'
+import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+
+// Old Frame Job links pointed at the site root.
+function followLegacy() {
+  const legacy = legacyTarget(location.hash)
+  if (legacy) location.replace(legacy)
+}
+followLegacy()
+addEventListener('hashchange', followLegacy)
+
+const $ = (s) => document.querySelector(s)
+const canvas = $('#room')
+const g = ctx2d(canvas)
+const card = $('#card')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const store = {
+  get(key, fallback) {
+    try {
+      const v = JSON.parse(localStorage.getItem('arcade:' + key))
+      return v ?? fallback
+    } catch {
+      return fallback
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem('arcade:' + key, JSON.stringify(value))
+    } catch {
+      /* private mode: play on without saving */
+    }
+  },
+}
+const session = {
+  get: (k) => {
+    try {
+      return sessionStorage.getItem('arcade:' + k)
+    } catch {
+      return null
+    }
+  },
+  set: (k, v) => {
+    try {
+      sessionStorage.setItem('arcade:' + k, v)
+    } catch {
+      /* ignore */
+    }
+  },
+}
+
+// ---------- state ----------
+
+const { items, width: worldWidth } = layout(ATTRACTIONS)
+const indexOf = (id) => items.findIndex((it) => it.id === id)
+const today = dayOf()
+
+let AW = 320,
+  AH = 200,
+  floorY = 160,
+  scale = 3
+let t = 0,
+  last = performance.now()
+let sel = Math.max(0, indexOf(session.get('at') || 'frame-job'))
+let hover = -1
+let camC = items[sel].cx
+let spot = items[sel].cx
+let drag = null,
+  wheelTimer = 0
+let power = {}
+let flicker = reduced ? 0 : 0.9
+let intro = null,
+  zoom = null,
+  insert = null,
+  shake = null
+let particles = []
+let floorTokens = [],
+  nextToken = 14
+let tokens = store.get('tokens', null)
+if (tokens == null) {
+  tokens = 3
+  store.set('tokens', tokens)
+}
+let prizes = store.get('prizes', [])
+let dailyDay = store.get('daily', null)
+let music = { playing: false, song: 0 }
+// The prize counter: what's been bought and what's in use.
+let shop = cleanState(store.get('shop', null))
+let browse = 0,
+  bellAt = -9,
+  print = null
+let seenEarned = store.get('earned', null)
+
+// The cat sleeps on top of one of the cabinets.
+const cabinets = items.map((it, i) => (it.kind === 'cabinet' ? i : -1)).filter((i) => i >= 0)
+let cat = null
+
+// Today's pile in the claw machine.
+function makePile() {
+  const saved = store.get('pile', null)
+  const gone = saved?.day === today ? saved.gone : []
+  const pile = []
+  for (let k = 0; k < 9; k++) {
+    const row = k < 5 ? 0 : 1
+    pile.push({
+      k,
+      kind: PLUSH_KINDS[Math.floor(h3(k, today.length + parseInt(today.slice(-2), 10)) * PLUSH_KINDS.length)],
+      x: row ? 9 + (k - 5) * 8 : 6 + k * 7,
+      y: row ? 61 : 68,
+      gone: gone.includes(k),
+    })
+  }
+  return pile
+}
+const claw = { phase: 'idle', x: 10, drop: 0, open: 2, pile: makePile(), held: null, won: null, at: 0, slip: false }
+
+// ---------- sizing ----------
+
+function resize() {
+  const W = window.innerWidth,
+    H = window.innerHeight
+  const cardH = card.getBoundingClientRect().height + 16
+  scale = 2
+  for (let s = 6; s >= 2; s--) {
+    if ((H - cardH) / s >= 186 && W / s >= 150) {
+      scale = s
+      break
+    }
+  }
+  if (W < 300) scale = 1
+  AW = Math.ceil(W / scale)
+  AH = Math.ceil(H / scale)
+  floorY = clamp(AH - Math.ceil(cardH / scale), Math.min(150, AH - 14), AH - 14)
+  if (canvas.width !== AW || canvas.height !== AH) {
+    canvas.width = AW
+    canvas.height = AH
+    g.imageSmoothingEnabled = false
+  }
+  canvas.style.width = AW * scale + 'px'
+  canvas.style.height = AH * scale + 'px'
+  placeCat()
+}
+
+function placeCat() {
+  if (!cat) {
+    const it = items[cabinets[3] ?? cabinets[0]]
+    cat = { mode: 'sleep', on: cabinets[3] ?? cabinets[0], x: it.x + it.w - 9 }
+  }
+  if (cat.mode !== 'jump') cat.y = floorY - items[cat.on].h - 1
+}
+
+// ---------- the card under the room ----------
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+// What each game saved for each day: { day: points }.
+function savedDays(prefix, points) {
+  const out = {}
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key?.startsWith(prefix)) continue
+      const save = JSON.parse(localStorage.getItem(key))
+      if (save?.done) out[key.slice(prefix.length)] = points(save)
+    }
+  } catch {
+    /* no storage */
+  }
+  return out
+}
+// Downhill Line is a race: its score is a time in hundredths, and lower wins.
+const TIMED = new Set(['downhill'])
+const SCORED = new Set(['firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow'])
+const secs = (h) => {
+  const m = Math.floor(h / 6000),
+    rest = h % 6000
+  const s = Math.floor(rest / 100) + '.' + String(rest % 100).padStart(2, '0')
+  return m ? m + ':' + s.padStart(5, '0') : s
+}
+function gameStats(id) {
+  const days =
+    id === 'frame-job'
+      ? savedDays('frame-job:1:', (s) => s.total ?? 0)
+      : SCORED.has(id)
+        ? savedDays(id + ':1:', (s) => s.score ?? 0)
+        : {}
+  const scores = Object.values(days).filter((v) => !TIMED.has(id) || v > 0)
+  const best = TIMED.has(id) ? (scores.length ? Math.min(...scores) : 0) : scores.reduce((a, b) => Math.max(a, b), 0)
+  return { played: scores.length, best, today: days[today] ?? null, timed: TIMED.has(id) }
+}
+const scoreText = (s, v, w) => (s.timed ? secs(v) + ' s' : w.suffix ? v + w.suffix : v + ' ' + (w.points || 'pts'))
+
+const STATS_WORDS = {
+  'frame-job': {
+    none: 'No heists yet. Tonight’s museum is waiting.',
+    today: 'Tonight',
+    notYet: 'Tonight’s museum is still unrobbed',
+    best: 'Best night',
+    unit: ['night', 'nights'],
+  },
+  firebreak: {
+    none: 'No fires fought yet. Today’s valley is waiting.',
+    today: 'Today',
+    notYet: 'Today’s valley is still burning',
+    best: 'Best fire',
+    unit: ['fire', 'fires'],
+  },
+  snowplow: {
+    none: 'No roads plowed yet. Today’s town is snowed in.',
+    today: 'Today',
+    notYet: 'Today’s town is still snowed in',
+    best: 'Best night',
+    unit: ['night', 'nights'],
+  },
+  herd: {
+    none: 'No sheep penned yet. Today’s flock is grazing.',
+    today: 'Today',
+    notYet: 'Today’s flock is still out in the field',
+    best: 'Best day',
+    unit: ['day', 'days'],
+  },
+  'ant-trail': {
+    none: 'No trails laid yet. Today’s picnic is waiting.',
+    today: 'Today',
+    notYet: 'Today’s ants are still in the nest',
+    best: 'Best haul',
+    points: 'crumbs',
+    unit: ['day', 'days'],
+  },
+  'tide-moat': {
+    none: 'No castles saved yet. The tide’s on its way in.',
+    today: 'Today',
+    notYet: 'Today’s castle is waiting for the tide',
+    best: 'Best castle',
+    suffix: '% standing',
+    unit: ['tide', 'tides'],
+  },
+  minnow: {
+    none: 'No fish home yet. Today’s reef is waiting.',
+    today: 'Today',
+    notYet: 'Today’s school is still lost on the reef',
+    best: 'Best swim',
+    unit: ['swim', 'swims'],
+  },
+  downhill: {
+    none: 'No runs yet. Today’s course is freshly groomed.',
+    today: 'Today',
+    notYet: 'Today’s course is still waiting at the top',
+    best: 'Fastest',
+    unit: ['run', 'runs'],
+  },
+}
+
+function statsLine(it) {
+  const w = STATS_WORDS[it.id]
+  if (!w) return ''
+  const s = gameStats(it.id)
+  if (!s.played) return w.none
+  const parts = [s.today != null ? w.today + ': ' + scoreText(s, s.today, w) : w.notYet]
+  parts.push(w.best + ': ' + (s.timed || w.suffix ? scoreText(s, s.best, w) : s.best))
+  parts.push(s.played + ' ' + w.unit[s.played === 1 ? 0 : 1] + ' played')
+  return parts.join(' · ')
+}
+
+function tickerText() {
+  const fj = gameStats('frame-job'),
+    fb = gameStats('firebreak'),
+    sp = gameStats('snowplow'),
+    hd = gameStats('herd'),
+    dh = gameStats('downhill'),
+    at = gameStats('ant-trail'),
+    tm = gameStats('tide-moat'),
+    mn = gameStats('minnow')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
+  if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
+  if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
+  if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
+  if (hd.best) bits.push('YOUR BEST FLOCK: ' + hd.best + ' PTS')
+  if (dh.best) bits.push('YOUR FASTEST RUN: ' + secs(dh.best) + ' S')
+  if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
+  if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
+  if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
+  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
+  const done = live.filter((it) => gameStats(it.id).today != null).length
+  if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
+  bits.push('ALL EIGHT MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
+  return bits.join('  *  ') + '  *  '
+}
+let ticker = tickerText()
+
+// What each cabinet's screen shows on its high-score page: short enough for a
+// 38-pixel screen.
+function screenScores() {
+  const out = {}
+  for (const it of items) {
+    const w = STATS_WORDS[it.id]
+    if (it.status !== 'play' || !w) continue
+    const s = gameStats(it.id)
+    const fmt = (v) => (s.timed ? secs(v) : w.suffix?.startsWith('%') ? v + '%' : String(v))
+    out[it.id] = { best: s.played ? fmt(s.best) : null, today: s.today != null ? fmt(s.today) : null }
+  }
+  return out
+}
+let scores = screenScores()
+
+// ---------- tickets ----------
+
+function puzzlesDone() {
+  return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0)
+}
+const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH
+let ticketCount = 0
+
+// Tickets earned since the last visit print out of the counter's dispenser.
+function checkTickets({ delay = 0, quiet = false } = {}) {
+  const earned = earnedNow()
+  const gained = earned - (seenEarned ?? 0)
+  seenEarned = earned
+  store.set('earned', earned)
+  const before = ticketCount
+  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, spent: shop.spent })
+  if (gained <= 0) return setTicketHud(false)
+  print = { at: t + delay, from: Math.max(0, ticketCount - gained) }
+  setTimeout(() => {
+    sfx('print', Math.ceil(gained / 5))
+    setTicketHud(true)
+    if (!quiet) toast('+' + gained + ' tickets! They’re waiting at the prize counter.')
+  }, delay * 1000)
+  if (before === ticketCount) setTicketHud(false)
+}
+function setTicketHud(bump) {
+  const el = $('#tickets')
+  if (!el) return
+  el.querySelector('b').textContent = ticketCount
+  if (!bump) return
+  el.classList.remove('bump')
+  void el.offsetWidth
+  el.classList.add('bump')
+}
+
+const songsInside = () => SONGS.map((_, i) => i).filter((i) => !SONGS[i].prize || shop.owned.includes(SONGS[i].prize))
+
+const btn = (act, label, cls = '', extra = '') => `<button class="btn ${cls}" data-act="${act}" ${extra}>${label}</button>`
+
+function renderCard() {
+  const it = items[sel]
+  let kicker = '',
+    body = '',
+    actions = '',
+    facts = ''
+  if (it.kind === 'cabinet') {
+    if (playable(it)) {
+      kicker = `<span class="kicker mint">Free play · Daily puzzle</span>`
+      actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
+      const line = statsLine(it)
+      if (line) facts = `<p class="facts">${esc(line)}</p>`
+    } else {
+      kicker = `<span class="kicker pink">Coming soon</span>`
+      actions = btn('play', '<i class="coin"></i>Try the coin slot', '')
+      facts = `<p class="facts"><b>You draw</b> ${esc(it.draw)}. <b>Twist</b> ${esc(it.twist)}.</p>`
+    }
+    body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
+  } else if (it.kind === 'claw') {
+    kicker = `<span class="kicker gold">Prize claw · 1 token</span>`
+    body = `<p class="blurb">${esc(it.blurb)}</p>`
+    if (claw.phase === 'idle') actions = btn('claw', tokens ? 'Play the claw' : 'No tokens left', 'primary', tokens ? '' : 'disabled')
+    else if (claw.phase === 'aim') actions = btn('claw', 'Drop!', 'primary hot')
+    else actions = btn('claw', 'Hold on…', 'primary', 'disabled')
+    const left = claw.pile.filter((p) => !p.gone).length
+    facts = `<p class="facts">${prizes.length ? 'Your prizes: ' + prizes.length : 'No prizes yet'} · ${left} left in the machine today</p>`
+  } else if (it.kind === 'jukebox') {
+    kicker = `<span class="kicker gold">Jukebox</span>`
+    body = `<p class="blurb">${esc(it.blurb)}</p>`
+    actions =
+      btn('music', music.playing ? 'Stop the music' : 'Play a tune', 'primary') + btn('song', 'Next song', '', music.playing ? '' : 'disabled')
+    const n = songsInside().length
+    facts = `<p class="facts">${music.playing ? '♪ Now playing: ' + esc(SONGS[music.song].name) : 'Silent. ' + (n === 4 ? 'Four' : 'Three') + ' songs inside.'}</p>`
+  } else if (it.kind === 'counter') {
+    const p = SHOP[browse]
+    const own = shop.owned.includes(p.id)
+    const on = own && shop.look[p.group] === p.id
+    kicker = `<span class="kicker gold">Prize counter · ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}</span>`
+    body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
+    const state = own ? (on ? 'In use' : 'Yours') : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
+    facts = `<p class="facts"><b>${esc(p.name)}</b> · ${state}. ${esc(p.note)}</p>`
+    let main
+    if (!own)
+      main =
+        ticketCount >= p.price
+          ? btn('shopMain', 'Buy for ' + p.price + ' tickets', 'primary')
+          : btn('shopMain', 'Need ' + (p.price - ticketCount) + ' more tickets', 'primary', 'disabled')
+    else if (p.group === 'song') main = btn('shopMain', music.playing && music.song === songIndex(p.id) ? 'Playing now' : 'Play it', 'primary')
+    else main = btn('shopMain', on ? 'Put it away' : 'Use it', 'primary')
+    actions = btn('shopPrev', '◀', 'step', 'aria-label="Previous prize"') + main + btn('shopNext', '▶', 'step', 'aria-label="Next prize"')
+  } else {
+    kicker = `<span class="kicker gold">Change machine</span>`
+    body = `<p class="blurb">${esc(it.blurb)}</p>`
+    const ready = dailyDay !== today
+    actions = btn('daily', ready ? 'Collect 3 free tokens' : 'Back tomorrow for more', 'primary', ready ? '' : 'disabled')
+  }
+  const map = items
+    .map(
+      (m, i) =>
+        `<button class="dot ${m.kind}${i === sel ? ' on' : ''}${m.status === 'soon' ? ' soon' : ''}" data-go="${i}" style="--c:${m.color || '#9aa6bf'}" aria-label="${esc(m.title)}${m.status === 'soon' ? ' (coming soon)' : ''}" ${i === sel ? 'aria-current="true"' : ''}></button>`,
+    )
+    .join('')
+  card.innerHTML = `
+    <div class="map" role="group" aria-label="Machines">${map}</div>
+    <div class="row-top">
+      <button class="arrow" data-act="prev" aria-label="Previous machine">◀</button>
+      <div class="info" aria-live="polite">${kicker}<h2>${esc(it.title)}</h2>${body}${facts}</div>
+      <button class="arrow" data-act="next" aria-label="Next machine">▶</button>
+    </div>
+    <div class="actions">${actions}</div>
+    <p class="keys">Drag or ← → to browse · Enter to play</p>`
+  $('#tokens b').textContent = tokens
+  setTicketHud(false)
+  requestAnimationFrame(resize)
+}
+
+function toast(text) {
+  const el = $('#toast')
+  el.textContent = text
+  el.hidden = false
+  el.classList.remove('show')
+  void el.offsetWidth
+  el.classList.add('show')
+  clearTimeout(toast.timer)
+  toast.timer = setTimeout(() => (el.hidden = true), 2600)
+}
+
+// ---------- choosing ----------
+
+function select(i, { quiet = false } = {}) {
+  i = clamp(i, 0, items.length - 1)
+  if (i === sel) return
+  if (claw.phase === 'aim') {
+    // Walking away mid-game: the claw gives the token back.
+    claw.phase = 'return'
+    setTokens(tokens + 1)
+  }
+  sel = i
+  session.set('at', items[i].id)
+  if (!quiet) sfx('select', i)
+  renderCard()
+}
+
+function activate() {
+  if (zoom || insert) return
+  const it = items[sel]
+  unlock()
+  if (it.kind === 'cabinet') return coinIn(it)
+  if (it.kind === 'claw') return clawAction()
+  if (it.kind === 'jukebox') return toggleMusic()
+  if (it.kind === 'counter') return shopMain()
+  return collectDaily()
+}
+
+// A coin arcs up into the slot. Playable machines start; the others spit it back.
+function coinIn(it) {
+  const slot = { x: it.x + 21.5, y: floorY - it.h + 92 }
+  insert = { id: it.id, at: t, from: { x: camC + (it.cx - camC) * 0.3, y: AH + 8 }, slot, coin: { ...slot, spin: 0 }, ok: playable(it) }
+}
+
+function updateInsert(dt) {
+  if (!insert) return
+  const it = items[indexOf(insert.id)]
+  const u = (t - insert.at) / 0.55
+  if (u < 1) {
+    const e = easeOut(u)
+    insert.coin = {
+      x: lerp(insert.from.x, insert.slot.x, e),
+      y: lerp(insert.from.y, insert.slot.y, e) - Math.sin(u * Math.PI) * 40,
+      spin: t * 14,
+    }
+    return
+  }
+  if (insert.coin) {
+    insert.coin = null
+    sfx('coin')
+    burst(insert.slot.x, insert.slot.y, '#ffd36b', 6)
+  }
+  if (!insert.ok) {
+    if (!insert.spat && t - insert.at > 0.85) {
+      insert.spat = true
+      sfx('reject')
+      shake = { i: indexOf(insert.id), at: t }
+      // The coin rolls back out of the return (it's only for show).
+      floorTokens.push({ x: it.x + 26, roll: 1, born: t, refund: true })
+      toast(it.title + ' is coming soon. Your coin rolled back out.')
+    }
+    if (t - insert.at > 1.4) insert = null
+    return
+  }
+  if (!insert.started && t - insert.at > 0.85) {
+    insert.started = true
+    sfx('start')
+  }
+  if (!zoom && t - insert.at > (reduced ? 0.9 : 1.15)) startZoom(it)
+}
+
+function startZoom(it) {
+  const r = screenRect(it, floorY)
+  zoom = { id: it.id, at: t, dir: 1, rect: r, href: it.href }
+  session.set('at', it.id)
+  if (reduced) return go(zoom)
+  sfx('zoom')
+  stopSong()
+}
+
+let left = null
+function go(z) {
+  session.set('enter', z.id)
+  left = z.id
+  location.href = z.href
+}
+
+function zoomTransform() {
+  if (!zoom) {
+    canvas.style.transform = ''
+    $('#flash').style.opacity = 0
+    return
+  }
+  const r = zoom.rect
+  const ox = (r.x - camX() + r.w / 2) * scale,
+    oy = (r.y + r.h / 2) * scale
+  const full = Math.max(window.innerWidth / (r.w * scale), window.innerHeight / (r.h * scale)) * 1.08
+  let u = clamp((t - zoom.at) / 0.95, 0, 1)
+  if (zoom.dir < 0) u = 1 - u
+  const e = zoom.dir > 0 ? easeIn(u) : easeInOut(u)
+  const z = lerp(1, full, e)
+  const dx = (window.innerWidth / 2 - ox) * easeInOut(u),
+    dy = (window.innerHeight / 2 - oy) * easeInOut(u)
+  canvas.style.transformOrigin = `${ox}px ${oy}px`
+  canvas.style.transform = `translate(${dx}px, ${dy}px) scale(${z})`
+  $('#flash').style.opacity = zoom.dir > 0 ? clamp((u - 0.82) / 0.18, 0, 1) : clamp(u * 1.4 - 0.2, 0, 1)
+  if (zoom.dir > 0 && t - zoom.at >= 1.02 && !zoom.gone) {
+    zoom.gone = true
+    go(zoom)
+  }
+  if (zoom.dir < 0 && t - zoom.at >= 0.95) {
+    zoom = null
+    canvas.style.transform = ''
+  }
+}
+
+// Back from a game: start inside its screen and pull back out.
+function arriveFrom(id) {
+  const i = indexOf(id)
+  if (i < 0 || reduced) return
+  sel = i
+  camC = cameraFor(items[i].cx, AW, worldWidth)
+  spot = items[i].cx
+  zoom = { id, at: t, dir: -1, rect: screenRect(items[i], floorY) }
+}
+
+// ---------- the prize claw ----------
+
+function clawAction() {
+  if (claw.phase === 'idle') {
+    if (tokens < 1) {
+      toast('Out of tokens. Try the change machine by the door, or look on the carpet.')
+      return
+    }
+    setTokens(tokens - 1)
+    sfx('coin')
+    claw.phase = 'aim'
+    claw.slipped = false
+    claw.at = t
+  } else if (claw.phase === 'aim') {
+    claw.phase = 'drop'
+    claw.at = t
+    sfx('motor')
+  }
+  renderCard()
+}
+
+function updateClaw(dt) {
+  const it = items[indexOf('claw')]
+  const top = (p) => p.y - 26
+  switch (claw.phase) {
+    case 'idle':
+      claw.x += (10 - claw.x) * Math.min(1, dt * 3)
+      claw.drop = Math.max(0, claw.drop - dt * 30)
+      claw.open = 2
+      break
+    case 'aim': {
+      const u = (t - claw.at) * 0.55
+      claw.x = 8 + (1 - Math.abs((u % 2) - 1)) * 32
+      if (Math.floor(t * 8) !== Math.floor((t - dt) * 8)) sfx('motor')
+      break
+    }
+    case 'drop': {
+      const under = claw.pile.filter((p) => !p.gone && Math.abs(p.x + 3 - claw.x) < 5)
+      const floor = under.length ? Math.min(...under.map(top)) : 46
+      claw.drop = Math.min(floor, claw.drop + dt * 34)
+      if (claw.drop >= floor) {
+        claw.phase = 'grab'
+        claw.at = t
+        sfx('grab')
+      }
+      break
+    }
+    case 'grab': {
+      claw.open = Math.max(0, 2 - (t - claw.at) * 8)
+      if (t - claw.at > 0.35) {
+        const best = claw.pile
+          .filter((p) => !p.gone)
+          .map((p) => ({ p, d: Math.abs(p.x + 3 - claw.x) }))
+          .sort((a, b) => a.d - b.d)[0]
+        const chance = !best ? 0 : best.d <= 1.5 ? 0.85 : best.d <= 3.5 ? 0.45 : 0
+        if (best && Math.random() < chance) {
+          claw.held = best.p
+          claw.slip = Math.random() < 0.28
+        }
+        claw.phase = 'lift'
+        claw.at = t
+      }
+      break
+    }
+    case 'lift':
+      claw.drop = Math.max(0, claw.drop - dt * 24)
+      if (claw.held && claw.slip && claw.drop < 18) {
+        sfx('slip')
+        particles.push({ x: it.x + claw.x, y: floorY - it.h + 22 + claw.drop + 6, vx: 0, vy: 10, life: 0.5, max: 0.5, color: '#f6f3ea', size: 2 })
+        claw.held = null
+        claw.slip = false
+        claw.slipped = true
+        toast('So close! It slipped.')
+      }
+      if (claw.drop <= 0) {
+        claw.phase = claw.held ? 'carry' : 'return'
+        claw.at = t
+        if (!claw.held && !claw.slipped) toast('The claw came up empty. One more go?')
+      }
+      break
+    case 'carry':
+      claw.x = Math.min(it.w - 11, claw.x + dt * 26)
+      if (claw.x >= it.w - 11) {
+        claw.phase = 'release'
+        claw.at = t
+      }
+      break
+    case 'release':
+      claw.open = Math.min(2, (t - claw.at) * 8)
+      if (t - claw.at > 0.3) {
+        const won = claw.held
+        claw.held = null
+        won.gone = true
+        claw.won = won
+        claw.wonAt = t
+        prizes.push(won.kind)
+        store.set('prizes', prizes)
+        store.set('pile', { day: today, gone: claw.pile.filter((p) => p.gone).map((p) => p.k) })
+        sfx('win')
+        confetti(it.x + it.w - 10, floorY - it.h + 60)
+        toast('You won a plush ' + won.kind + '! It’s on your shelf, and 5 tickets are at the counter.')
+        checkTickets({ delay: 0.6, quiet: true })
+        claw.phase = 'return'
+        claw.at = t
+      }
+      break
+    case 'return':
+      claw.x += (10 - claw.x) * Math.min(1, dt * 2.5)
+      claw.open = 2
+      if (Math.abs(claw.x - 10) < 0.5) {
+        claw.phase = 'idle'
+        renderCard()
+      }
+      break
+  }
+  if (claw.won && t - claw.wonAt > 2.5) claw.won = null
+}
+
+// ---------- the prize counter ----------
+
+const songIndex = (id) => SONGS.findIndex((s) => s.prize === id)
+
+function browseTo(i) {
+  browse = (i + SHOP.length) % SHOP.length
+  sfx('select', browse)
+  renderCard()
+}
+
+function shopMain() {
+  const p = SHOP[browse]
+  const it = items[indexOf('counter')]
+  if (!shop.owned.includes(p.id)) {
+    const res = buy(shop, p.id, ticketCount)
+    if (res.error) {
+      sfx('reject')
+      return toast(res.error)
+    }
+    shop = res
+    store.set('shop', shop)
+    ticketCount -= p.price
+    setTicketHud(true)
+    bellAt = t
+    sfx('ding')
+    confetti(it.cx, floorY - it.h + 34)
+    particles.push({ x: it.x + it.w - 12, y: floorY - it.h + 40, vy: -14, life: 1.3, max: 1.3, text: '-' + p.price, color: '#ff8fb8' })
+    if (p.group === 'song') {
+      music.song = songIndex(p.id)
+      music.playing = true
+      playSong(music.song)
+      toast(p.name + ' is in the jukebox now. Here it is!')
+    } else toast(p.name + ' is yours!')
+  } else if (p.group === 'song') {
+    music.song = songIndex(p.id)
+    music.playing = true
+    playSong(music.song)
+  } else {
+    shop = { ...shop, look: toggle(shop.look, p.id) }
+    store.set('shop', shop)
+    sfx('select', 7)
+  }
+  renderCard()
+}
+
+// What the floor wears right now: at the counter, a prize you don't own yet is
+// tried on so you can see it.
+function lookNow() {
+  const it = items[sel]
+  const p = SHOP[browse]
+  if (it.kind === 'counter' && !shop.owned.includes(p.id)) return preview(shop.look, p.id)
+  return shop.look
+}
+let wearing = null
+function noticeLook(look) {
+  if (wearing && look.cat !== wearing.cat && cat) {
+    sfx('poof')
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2
+      particles.push({ x: cat.x + Math.cos(a) * 3, y: cat.y - 5 + Math.sin(a) * 3, vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, life: 0.45, max: 0.45, color: '#f6f3ea' })
+    }
+  }
+  if (wearing && look.neon !== wearing.neon) flicker = Math.max(flicker, 0.6)
+  wearing = look
+}
+
+// ---------- jukebox, tokens ----------
+
+function toggleMusic() {
+  music.playing = !music.playing
+  if (music.playing) playSong(music.song)
+  else stopSong()
+  renderCard()
+}
+function nextSong() {
+  const list = songsInside()
+  music.song = list[(list.indexOf(music.song) + 1) % list.length]
+  if (music.playing) playSong(music.song)
+  renderCard()
+}
+
+function setTokens(n) {
+  tokens = n
+  store.set('tokens', n)
+  const el = $('#tokens')
+  el.querySelector('b').textContent = n
+  el.classList.remove('bump')
+  void el.offsetWidth
+  el.classList.add('bump')
+}
+
+function collectDaily() {
+  if (dailyDay === today) return toast('Already collected today. The machine refills at midnight.')
+  dailyDay = today
+  store.set('daily', today)
+  const it = items[indexOf('tokens')]
+  sfx('daily')
+  for (let k = 0; k < 3; k++) setTimeout(() => flyCoin(it.x + 12 + k * 6 - camX(), floorY - it.h + 82, () => setTokens(tokens + 1)), k * 160)
+  renderCard()
+}
+
+// A coin leaves the room and lands in the token counter.
+function flyCoin(ax, ay, done) {
+  const el = document.createElement('i')
+  el.className = 'flycoin'
+  el.style.left = ax * scale + 'px'
+  el.style.top = ay * scale + 'px'
+  document.body.append(el)
+  const to = $('#tokens').getBoundingClientRect()
+  requestAnimationFrame(() => {
+    el.style.transform = `translate(${to.left + 12 - ax * scale}px, ${to.top + 10 - ay * scale}px) scale(0.6)`
+    el.style.opacity = '0.2'
+  })
+  setTimeout(() => {
+    el.remove()
+    done?.()
+  }, reduced ? 10 : 620)
+}
+
+// ---------- particles ----------
+
+function burst(x, y, color, n) {
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * Math.PI * 2
+    particles.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 20, life: 0.4, max: 0.4, color, g: 80 })
+  }
+}
+function confetti(x, y) {
+  const cols = ['#ff4fa3', '#ffd36b', '#3fe0ff', '#7cf5c4']
+  for (let k = 0; k < 24; k++) {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2
+    particles.push({ x, y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 70, life: 1.2, max: 1.2, color: cols[k % 4], g: 90 })
+  }
+}
+
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.life -= dt
+    p.x += (p.vx || 0) * dt
+    p.y += (p.vy || 0) * dt
+    if (p.g) p.vy += p.g * dt
+  }
+  particles = particles.filter((p) => p.life > 0)
+  // Notes rise from the jukebox while it plays.
+  if (music.playing && Math.floor(t * 2.5) !== Math.floor((t - dt) * 2.5)) {
+    const it = items[indexOf('jukebox')]
+    const cols = ['#ff4fa3', '#ffd36b', '#3fe0ff', '#7cf5c4']
+    particles.push({ x: it.x + 8 + Math.random() * (it.w - 16), y: floorY - it.h - 2, vx: (Math.random() - 0.5) * 8, vy: -14, life: 1.6, max: 1.6, color: cols[Math.floor(t * 3) % 4], note: true })
+  }
+  // Dust drifting in the spotlight.
+  if (!reduced && Math.random() < dt * 3) {
+    const y = 20 + Math.random() * (floorY - 30)
+    particles.push({ x: spot + (Math.random() - 0.5) * (6 + (y - 14) * 0.5), y, vx: (Math.random() - 0.5) * 3, vy: 1.5, life: 2.5, max: 2.5, color: 'rgba(255,240,210,0.7)' })
+  }
+}
+
+// ---------- floor tokens and the cat ----------
+
+function updateFloor(dt) {
+  if (t > nextToken && !floorTokens.some((f) => !f.refund) && !document.hidden) {
+    const x = camX() + 24 + Math.random() * Math.max(10, AW - 48)
+    floorTokens.push({ x, born: t })
+    nextToken = t + 28 + Math.random() * 24
+  }
+  for (const f of floorTokens) if (f.roll) f.x += f.roll * dt * 22 * Math.max(0, 1 - (t - f.born) / 0.8)
+  floorTokens = floorTokens.filter((f) => !f.refund || t - f.born < 1.6)
+}
+
+function pokeCat() {
+  if (cat.mode !== 'sleep') return
+  sfx('meow')
+  cat.mode = 'awake'
+  cat.at = t
+}
+function updateCat() {
+  if (cat.mode === 'awake' && t - cat.at > 1.1) {
+    const k = cabinets.indexOf(cat.on)
+    const options = [k - 2, k - 1, k + 1, k + 2].filter((j) => j >= 0 && j < cabinets.length)
+    const to = cabinets[options[Math.floor(Math.random() * options.length)]]
+    const it = items[to]
+    cat.mode = 'jump'
+    cat.from = { x: cat.x, y: cat.y }
+    cat.to = { x: it.x + 8 + Math.random() * (it.w - 16), y: floorY - it.h - 1 }
+    cat.on = to
+    cat.at = t
+  }
+  if (cat.mode === 'jump') {
+    const u = clamp((t - cat.at) / 0.7, 0, 1)
+    cat.x = lerp(cat.from.x, cat.to.x, u)
+    cat.y = lerp(cat.from.y, cat.to.y, u) - Math.sin(u * Math.PI) * 28
+    if (u >= 1) {
+      cat.mode = 'sleep'
+      cat.x = cat.to.x
+      cat.y = cat.to.y
+    }
+  }
+}
+
+// ---------- the loop ----------
+
+const camX = () => Math.round(camC - AW / 2)
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000)
+  last = now
+  t += dt
+  if (!drag) {
+    const target = cameraFor(items[sel].cx, AW, worldWidth)
+    camC += (target - camC) * (1 - Math.exp(-dt * (reduced ? 30 : 6)))
+  }
+  spot += (items[sel].cx - spot) * (1 - Math.exp(-dt * 8))
+  flicker = Math.max(0, flicker - dt)
+  for (const it of items) if (power[it.id] != null && power[it.id] < 1) power[it.id] = Math.min(1, power[it.id] + dt * 2.2)
+  updateInsert(dt)
+  updateClaw(dt)
+  updateParticles(dt)
+  updateFloor(dt)
+  updateCat()
+
+  const x = camX()
+  const look = lookNow()
+  noticeLook(look)
+  const view = {
+    AW,
+    AH,
+    floorY,
+    camX: x,
+    t,
+    items,
+    sel,
+    hover,
+    spot,
+    power: Object.fromEntries(items.map((it) => [it.id, power[it.id] ?? 1])),
+    flicker,
+    floorTokens,
+    cat,
+    claw,
+    music,
+    particles,
+    prizes,
+    ticker,
+    scores,
+    look,
+    saved: shop.look,
+    shop: { items: SHOP, owned: shop.owned, browse, tickets: ticketCount, bellAt, print },
+    insert,
+    daily: dailyDay !== today,
+    worldWidth,
+  }
+  g.save()
+  if (shake && t - shake.at < 0.35) {
+    // A rejected coin rattles the whole machine.
+    const k = Math.round(Math.sin((t - shake.at) * 60) * 1.5)
+    g.translate(k, 0)
+  }
+  drawRoom(g, view)
+  g.restore()
+  if (intro) {
+    const u = clamp((t - intro.at) / 0.7, 0, 1)
+    if (u < 1) R(g, 0, 0, AW, AH, `rgba(5,3,10,${(1 - easeOut(u)) * 0.92})`)
+    else intro = null
+  }
+  zoomTransform()
+  requestAnimationFrame(frame)
+}
+
+// ---------- input ----------
+
+function toArt(e) {
+  const r = canvas.getBoundingClientRect()
+  return { x: ((e.clientX - r.left) / r.width) * AW, y: ((e.clientY - r.top) / r.height) * AH }
+}
+
+function hitAt(p) {
+  const wx = p.x + camX()
+  if (cat && Math.abs(wx - cat.x) < 8 && p.y > cat.y - 12 && p.y < cat.y + 2) return { kind: 'cat' }
+  const tok = floorTokens.findIndex((f) => !f.refund && Math.abs(wx - f.x) < 6 && p.y > floorY - 2 && p.y < floorY + 12)
+  if (tok >= 0) return { kind: 'token', i: tok }
+  const wallX = p.x + camX() * WALL_DEPTH
+  const sign = signPlace(floorY)
+  if (wallX > sign.x && wallX < sign.x + sign.w && p.y > sign.y - 2 && p.y < sign.y + sign.h) return { kind: 'sign' }
+  for (let i = 0; i < items.length; i++) {
+    const b = hitBox(items[i], floorY)
+    if (wx >= b.x && wx < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) return { kind: 'item', i }
+  }
+  return null
+}
+
+function pickToken(i) {
+  const f = floorTokens[i]
+  floorTokens.splice(i, 1)
+  sfx('token')
+  flyCoin(f.x - camX(), floorY + 4, () => setTokens(tokens + 1))
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (zoom || e.button !== 0) return
+  unlock()
+  drag = { id: e.pointerId, x0: e.clientX, cam0: camC, lastX: e.clientX, lastT: performance.now(), v: 0, moved: false }
+  canvas.setPointerCapture(e.pointerId)
+})
+canvas.addEventListener('pointermove', (e) => {
+  if (drag && e.pointerId === drag.id) {
+    const dx = e.clientX - drag.x0
+    if (Math.abs(dx) > 5) drag.moved = true
+    if (drag.moved) {
+      const lo = Math.min(AW / 2, worldWidth / 2) - 30,
+        hi = Math.max(worldWidth - AW / 2, worldWidth / 2) + 30
+      camC = clamp(drag.cam0 - dx / scale, lo, hi)
+      const now = performance.now()
+      drag.v = (e.clientX - drag.lastX) / Math.max(1, now - drag.lastT)
+      drag.lastX = e.clientX
+      drag.lastT = now
+    }
+    return
+  }
+  const h = hitAt(toArt(e))
+  const next = h?.kind === 'item' ? h.i : -1
+  canvas.style.cursor = h ? 'pointer' : 'grab'
+  hover = next
+})
+canvas.addEventListener('pointerleave', () => (hover = -1))
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return
+  const d = drag
+  drag = null
+  if (!d.moved) {
+    const h = hitAt(toArt(e))
+    if (!h) return
+    if (h.kind === 'cat') return pokeCat()
+    if (h.kind === 'token') return pickToken(h.i)
+    if (h.kind === 'sign') {
+      flicker = 0.8
+      return sfx('buzz')
+    }
+    const hit = items[h.i]
+    if (hit.kind === 'counter') {
+      // A prize on the pegboard: look at that one.
+      const px = toArt(e).x + camX() - hit.x,
+        py = toArt(e).y - (floorY - hit.h)
+      const col = Math.floor((px - PEG.x) / PEG.w),
+        row = Math.floor((py - PEG.y) / PEG.h)
+      const slot = row * PEG.cols + col
+      if (col >= 0 && col < PEG.cols && row >= 0 && slot < SHOP.length) {
+        if (h.i !== sel) select(h.i)
+        if (slot !== browse) return browseTo(slot)
+        return
+      }
+    }
+    if (h.i === sel) return activate()
+    return select(h.i)
+  }
+  // Fling: coast a little, then settle on the nearest machine.
+  const coast = (d.v * 260) / scale
+  const aim = camC - coast
+  let best = sel,
+    bd = Infinity
+  items.forEach((it, i) => {
+    const dd = Math.abs(cameraFor(it.cx, AW, worldWidth) - aim) + Math.abs(it.cx - aim) * 0.01
+    if (dd < bd) {
+      bd = dd
+      best = i
+    }
+  })
+  select(best)
+}
+canvas.addEventListener('pointerup', endDrag)
+canvas.addEventListener('pointercancel', endDrag)
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (zoom) return
+    e.preventDefault()
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    camC = clamp(camC + d / scale / 2, AW / 2 - 30, worldWidth - AW / 2 + 30)
+    drag = drag || { wheel: true }
+    clearTimeout(wheelTimer)
+    wheelTimer = setTimeout(() => {
+      drag = null
+      let best = sel,
+        bd = Infinity
+      items.forEach((it, i) => {
+        const dd = Math.abs(it.cx - camC)
+        if (dd < bd) {
+          bd = dd
+          best = i
+        }
+      })
+      select(best)
+    }, 160)
+  },
+  { passive: false },
+)
+
+document.addEventListener('keydown', (e) => {
+  if (zoom || e.altKey || e.ctrlKey || e.metaKey) return
+  const k = e.key
+  if (k === 'ArrowLeft' || k === 'a' || k === 'A') select(sel - 1)
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D') select(sel + 1)
+  else if ((k === 'ArrowUp' || k === 'ArrowDown') && items[sel].kind === 'counter') browseTo(browse + (k === 'ArrowUp' ? -1 : 1))
+  else if (k === 'Home') select(0)
+  else if (k === 'End') select(items.length - 1)
+  else if ((k === 'Enter' || k === ' ') && !(e.target instanceof HTMLButtonElement)) activate()
+  else return
+  unlock()
+  e.preventDefault()
+})
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act],[data-go]')
+  if (!b || b.disabled || zoom) return
+  unlock()
+  if (b.dataset.go) return select(Number(b.dataset.go))
+  const act = b.dataset.act
+  if (act === 'prev') select(sel - 1)
+  else if (act === 'next') select(sel + 1)
+  else if (act === 'play') activate()
+  else if (act === 'claw') clawAction()
+  else if (act === 'music') toggleMusic()
+  else if (act === 'song') nextSong()
+  else if (act === 'daily') collectDaily()
+  else if (act === 'shopPrev') browseTo(browse - 1)
+  else if (act === 'shopNext') browseTo(browse + 1)
+  else if (act === 'shopMain') shopMain()
+  else if (act === 'tickets') select(indexOf('counter'))
+  else if (act === 'sound') {
+    setEnabled(!isEnabled())
+    store.set('sound', isEnabled())
+    soundButton()
+    if (isEnabled()) sfx('select', 4)
+  }
+})
+
+function soundButton() {
+  const b = $('[data-act=sound]')
+  b.setAttribute('aria-pressed', String(isEnabled()))
+  b.title = isEnabled() ? 'Sound on' : 'Sound off'
+  b.classList.toggle('off', !isEnabled())
+}
+
+// ---------- start ----------
+
+setEnabled(store.get('sound', true))
+soundButton()
+checkTickets({ delay: 1.6 })
+renderCard()
+resize()
+window.addEventListener('resize', resize)
+
+const from = (() => {
+  const m = /\/games\/([a-z0-9-]+)\//.exec(document.referrer || '')
+  return m && document.referrer.startsWith(location.origin) ? m[1] : null
+})()
+if (from && indexOf(from) >= 0) arriveFrom(from)
+else if (!reduced) {
+  // Lights up, machines warm up one by one, and the camera strolls in.
+  intro = { at: 0 }
+  items.forEach((it, i) => (power[it.id] = -0.25 - i * 0.12))
+  if (!session.get('seen')) camC = AW / 2
+  session.set('seen', '1')
+}
+
+// Coming back with the browser's back button restores the page as it was left.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return
+  ticker = tickerText()
+  scores = screenScores()
+  checkTickets({ delay: 0.8 })
+  insert = null
+  zoom = null
+  canvas.style.transform = ''
+  $('#flash').style.opacity = 0
+  if (left) arriveFrom(left)
+  left = null
+  renderCard()
+})
+window.addEventListener('pagehide', () => stopSong())
+
+requestAnimationFrame((now) => {
+  last = now
+  frame(now)
+})
+
+// For the browser checks.
+window.__arcade = { items: () => items, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
