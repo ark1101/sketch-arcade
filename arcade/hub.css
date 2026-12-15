@@ -72,13 +72,13 @@
 * {
   box-sizing: border-box;
 }
-html,
 /* The pixel font's fi ligature draws as a broken glyph. */
 *,
 *::before,
 *::after {
   font-variant-ligatures: none !important;
 }
+html,
 body {
   margin: 0;
   height: 100%;
