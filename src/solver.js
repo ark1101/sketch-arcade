@@ -62,7 +62,9 @@ export function legRoute(wing, from, k, r, art = null) {
     knots.push(...leg)
     at = g
   }
-  knots.push({ x, y: k < 3 ? WALL_ROWS[k] - 1.5 : 0.3 })
+  // Step into the next gallery: two rows in, or one where a case stands there.
+  const inside = k < 3 && free(wing, Math.floor(x), WALL_ROWS[k] - 2) ? 1.5 : 0.5
+  knots.push({ x, y: k < 3 ? WALL_ROWS[k] - inside : 0.3 })
   const out = simplify([from, ...knots], 0.3).slice(1)
   if (r() < 0.5) out.unshift({ x: from.x, y: from.y, wait: int(r, 1, 3) })
   for (const p of out.slice(1)) if (r() < 0.15) p.wait = int(r, 1, 2)

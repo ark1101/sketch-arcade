@@ -265,6 +265,9 @@ function fire(e) {
   } else if (e.type === 'grab') {
     pops.push({ x: e.x, y: e.y, text: '+' + wing().paintings[e.i].value, born: clock })
     sound('grab')
+  } else if (e.type === 'key') {
+    pops.push({ x: e.x, y: e.y, text: 'KEY', born: clock })
+    sound('key')
   } else if (e.type === 'heard') sound('hmm')
   else if (e.type === 'spot') sound('spot')
 }
@@ -417,11 +420,11 @@ function overlay() {
   let value
   if (knots.length) {
     const pv = preview(w, st, knots)
-    value = { path, blocked, samples: pv.samples, grabs: pv.grabs, knots, origin: editor.origin, hold: editor.hold, escaped: pv.escaped, t0: pv.t0 }
+    value = { path, blocked, samples: pv.samples, grabs: pv.grabs, knots, origin: editor.origin, hold: editor.hold, escaped: pv.escaped, t0: pv.t0, key: pv.key, lockedAt: pv.lockedAt }
   } else if (st) {
     // Nothing redrawn yet: show the plan the thief will keep, dashed.
     const pv = preview(w, st, null)
-    value = { path: [], blocked: -1, samples: pv.samples, grabs: pv.grabs, knots: [], origin: editor.origin, hold: 0, escaped: true, dashed: true, t0: pv.t0 }
+    value = { path: [], blocked: -1, samples: pv.samples, grabs: pv.grabs, knots: [], origin: editor.origin, hold: 0, escaped: true, dashed: true, t0: pv.t0, key: pv.key, lockedAt: pv.lockedAt }
   } else value = { path, blocked: -1, samples: [], grabs: [], knots, origin: editor.origin, hold: 0, escaped: true, t0: 0 }
   overlayCache = { key, value }
   return value
@@ -573,6 +576,14 @@ function hintRow() {
     : `<div class="row">${btn('hint', 'Stuck? Show a way through', 'hint', 'help')}</div>`
 }
 
+// While a locked door is still ahead and its key not yet picked up.
+function lockTip() {
+  const w = wing(),
+    st = pauseState()
+  if (!w.lock || st?.thief.key || (st && st.room >= w.lock.room)) return ''
+  return `<p class="tip"><b>Locked door.</b> A gold key lies in the ${esc(w.rooms[w.lock.room - 1].name)}. Walk over it and the shortcut door into the next gallery opens.</p>`
+}
+
 function renderPanel() {
   const w = wing()
   let call = '',
@@ -592,13 +603,13 @@ function renderPanel() {
           : first
           ? 'Drag from the thief to draw a route to the green exit. The run pauses at each doorway so you can redraw.'
           : 'New wing, new guards. Drag from the thief, and hover your route to see where everyone will be.'
-    }</p>`
+    }</p>${lockTip()}`
     controls = btn('go', 'Go', 'primary', 'play') + btn('full', 'Run without stopping', '', 'ff') + tools() + hintRow()
     note = hintOn() ? hintNote : legend
   } else if (phase === 'pause') {
     const room = w.rooms[run.room]
     const drawn = editor.knots.length > 0
-    call = `<p class="kicker">Gallery ${run.room + 1} of 3 · Paused</p><h2>${esc(room.name)}</h2><p class="lede">Draw a new route from here, or keep your plan. The guards are frozen until you move.</p>`
+    call = `<p class="kicker">Gallery ${run.room + 1} of 3 · Paused</p><h2>${esc(room.name)}</h2><p class="lede">Draw a new route from here, or keep your plan. The guards are frozen until you move.</p>${lockTip()}`
     controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
     note = hintOn() ? hintNote : 'Hover or drag along a route to see where the guards will be when you get there.'
   } else if (phase === 'run' || phase === 'replay') {
@@ -715,6 +726,7 @@ function help() {
 <p><b>Wait.</b> Tap a point to wait there 1, 2 or 3 seconds. Tap the thief to wait before setting off. While you're still in the entrance doorway, nobody can see you.</p>
 <p><b>Mind the beams.</b> Guards see only inside their flashlight beam, and walls, plinths and display walls block it. A guard who glimpses you shows <b>?</b>. Stay in the light and they turn to stare (<b>!</b>). Get out of the beam fast or you're caught.</p>
 <p><b>Cameras.</b> From the second wing on, a camera may watch a gallery from the back wall. It sweeps on a timer and its view is dotted in blue. It can't hear you, but it never blinks.</p>
+<p><b>Locked doors.</b> Some walls have a second door, padlocked, nearer the way on. Its gold key lies on the floor of the gallery below: walk over it and the door opens for you. Guards can't see through that door, open or shut.</p>
 <p><b>Stay quiet.</b> Long straight lines build speed, and speed is loud (orange on your route). Nearby guards turn toward footsteps. Bends slow you down.</p>
 <p><b>Read ahead.</b> Hover or drag along your route to see where every guard will be when you get there. <b>Watch</b> plays their rounds.</p>
 <p><b>Pauses.</b> The run pauses as you step into each new gallery. Redraw from there or keep going.</p>

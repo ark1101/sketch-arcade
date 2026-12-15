@@ -6,6 +6,7 @@ const cues = {
   go: { notes: [330, 440], wave: 'triangle', len: 0.09, vol: 0.04 },
   step: { notes: [140], wave: 'sine', len: 0.05, vol: 0.05, drop: true },
   grab: { notes: [988, 1319], wave: 'triangle', len: 0.1, vol: 0.04 },
+  key: { notes: [1568, 2093, 1568], wave: 'triangle', len: 0.05, vol: 0.035 },
   hmm: { notes: [392, 466], wave: 'square', len: 0.08, vol: 0.025 },
   spot: { notes: [740, 740, 740], wave: 'square', len: 0.06, vol: 0.035 },
   caught: { notes: [220, 165, 110], wave: 'sawtooth', len: 0.16, vol: 0.04 },

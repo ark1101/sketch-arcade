@@ -52,7 +52,7 @@ export function blockedAt(grid, path) {
     const n = Math.max(1, Math.ceil(dist(a, b) / 0.08))
     for (let k = 1; k <= n; k++) {
       const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }
-      if (!clearOf(grid, p, RADIUS)) return i
+      if (!clearOf(grid, p, RADIUS, true)) return i
     }
   }
   return -1
@@ -71,23 +71,31 @@ export function makeThief(origin, knots = []) {
     liftLeft: 0,
     stepIn: 0,
     done: false,
+    key: false,
+    locked: false,
   }
   setRoute(th, knots)
   return th
 }
 export const cloneThief = (th) => ({ ...th, path: th.path })
+
+// True while the thief is in (or pressing into) the locked doorway.
+export const atLock = (lock, x, y) => x > lock.x && x < lock.x + 2 && y > lock.row - RADIUS && y < lock.row + 1 + RADIUS
 export function setRoute(th, knots) {
   th.path = buildPath({ x: th.x, y: th.y }, knots)
   th.idx = 1
   th.done = th.path.length < 2
+  th.locked = false
 }
 export const isLoud = (th) => th.moving && th.speed > LOUD
 
 // One fixed tick. The thief never reacts to guards, so their motion depends
 // only on the route. Returns the painting grabbed (-1 if none) and whether a
 // loud footstep landed this tick.
-export function stepThief(th, paintings, taken, dt) {
-  const out = { grab: -1, noise: false }
+export function stepThief(th, paintings, taken, dt, lock = null) {
+  const out = { grab: -1, noise: false, key: false }
+  const fromX = th.x,
+    fromY = th.y
   if (th.liftLeft > 0) {
     th.liftLeft -= dt
     th.moving = false
@@ -127,6 +135,24 @@ export function stepThief(th, paintings, taken, dt) {
       th.x += (dx / d) * budget
       th.y += (dy / d) * budget
       budget = 0
+    }
+  }
+  if (lock) {
+    if (!th.key && Math.hypot(th.x - lock.key.x, th.y - lock.key.y) < GRAB_RADIUS) {
+      th.key = true
+      out.key = true
+    }
+    // Without the key, the shortcut door stops the thief where it stands.
+    if (!th.key && atLock(lock, th.x, th.y)) {
+      th.x = fromX
+      th.y = fromY
+      th.idx = th.path.length
+      th.waitLeft = 0
+      th.locked = true
+      th.done = true
+      th.moving = false
+      th.speed = CREEP
+      return out
     }
   }
   const turned = Math.abs(angleDiff(heading, th.heading))

@@ -48,8 +48,12 @@ Notes:
   up to a cap, every wing is solver-checked, and the best run is saved.
 - **Security cameras:** wall cameras that sweep on a timer, can't hear and never
   react. They start with the night of 2026-12-16, so earlier nights replay unchanged.
+- **Vault and staircase layouts:** a strongroom with one way in and its painting
+  inside, and display cases stepped across the room so you go round one end.
+- **Locked doors and keys:** from the second wing on, a padlocked shortcut door that
+  opens once you've walked over its gold key in the gallery below.
 
 ## Frame Job, later
 
-- **Locked doors and keys:** an optional key that opens a shortcut.
-- **More layouts:** a staircase gallery, a hall of mirrors (beams reflect), a vault.
+- **Hall of mirrors:** flashlight beams that bounce off mirrored walls. It needs
+  reflected sight cones in the simulation and the renderer, so it's left for later.

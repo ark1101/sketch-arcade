@@ -1,6 +1,6 @@
 // Draws a frame of the museum as pixel art. The scene is composed on a small
 // 240x304 canvas (16 art pixels per tile), then scaled up without smoothing.
-import { COLS, FLOOR, PLINTH, solidAt, tileAt } from './grid.js'
+import { COLS, FLOOR, PLINTH, LOCK, solidAt, tileAt } from './grid.js'
 import { T, AW, AH, INK, makeCanvas, ctx2d, R, ellipsePoints, drawText, textWidth } from './pixel.js'
 import { paintBuilding } from './building.js'
 import { guardSprite, thiefSprite, halo } from './sprites.js'
@@ -373,12 +373,89 @@ function glint(g, box, u) {
     if (arm > 1) R(g, cx, cy, 1, 1, '#ffffff')
   }
 }
-let glintState = { wing: null, mask: 0, drawn: false }
+let glintState = { wing: null, mask: 0, key: false, drawn: false }
 // True while a glint is showing, or one just ended and needs clearing.
 export function animating(now) {
-  const { wing, mask, drawn } = glintState
+  const { wing, mask, key, drawn } = glintState
   if (drawn) return true
+  if (key && sparkleAt(now) >= 0) return true
   return !!wing && wing.paintings.some((_, k) => !(mask & (1 << k)) && glintAt(k, now) >= 0)
+}
+
+// ---------- the locked door and its key ----------
+
+const sparkleAt = (now) => {
+  const u = (now + 0.4) % 1.7
+  return u < 0.6 ? u / 0.6 : -1
+}
+
+// Studded double doors in the wall, padlocked shut, or folded back once the
+// thief has the key.
+function lockDoor(g, lock, open) {
+  const x0 = lock.x * T,
+    y0 = lock.row * T
+  R(g, x0, y0, 2 * T, 3, '#2b3150')
+  R(g, x0, y0, 2 * T, 1, '#4a5378')
+  R(g, x0, y0 + 3, 2 * T, 1, INK)
+  const leaf = (x, w) => {
+    R(g, x, y0 + 3, w, 13, INK)
+    for (let y = 4; y < 15; y++)
+      for (let dx = 1; dx < w - 1; dx++) R(g, x + dx, y0 + y, 1, 1, (x + dx) % 4 === 0 ? '#4e2f19' : y === 4 ? '#8a5a33' : '#6b4426')
+    for (const by of [6, 12]) {
+      R(g, x + 1, y0 + by, w - 2, 1, '#34343e')
+      for (let dx = 2; dx < w - 2; dx += 4) R(g, x + dx, y0 + by, 1, 1, '#9a9aa8')
+    }
+  }
+  if (!open) {
+    leaf(x0, 16)
+    leaf(x0 + 16, 16)
+    R(g, x0 + 15, y0 + 4, 2, 11, INK)
+  } else {
+    leaf(x0, 5)
+    leaf(x0 + 27, 5)
+  }
+}
+// The padlock goes on above the dark, so the door can be found.
+function padlock(g, lock, open) {
+  const x0 = lock.x * T,
+    y0 = lock.row * T
+  if (!open) {
+    R(g, x0 + 13, y0 + 6, 6, 4, INK)
+    R(g, x0 + 14, y0 + 7, 1, 3, '#c9c1b0')
+    R(g, x0 + 17, y0 + 7, 1, 3, '#c9c1b0')
+    R(g, x0 + 14, y0 + 6, 4, 1, '#e6e1d6')
+    R(g, x0 + 12, y0 + 9, 8, 6, INK)
+    R(g, x0 + 13, y0 + 10, 6, 4, C.gold)
+    R(g, x0 + 13, y0 + 10, 6, 1, '#ffe08a')
+    R(g, x0 + 13, y0 + 13, 6, 1, '#b8913f')
+    R(g, x0 + 15, y0 + 11, 2, 1, INK)
+    R(g, x0 + 15, y0 + 12, 1, 1, INK)
+  } else {
+    // Open, hung on the left leaf.
+    R(g, x0 + 1, y0 + 9, 4, 4, INK)
+    R(g, x0 + 2, y0 + 10, 2, 2, C.gold)
+    R(g, x0 + 3, y0 + 7, 1, 2, '#c9c1b0')
+  }
+}
+
+function keySprite(g, x, y) {
+  R(g, x - 5, y + 3, 11, 1, 'rgba(0,0,0,0.35)')
+  R(g, x - 6, y - 2, 6, 5, INK)
+  R(g, x - 5, y - 1, 4, 3, C.gold)
+  R(g, x - 4, y, 2, 1, INK)
+  R(g, x - 5, y - 1, 1, 1, '#fff2b0')
+  R(g, x - 1, y - 1, 8, 3, INK)
+  R(g, x - 1, y, 7, 1, C.gold)
+  R(g, x + 3, y + 1, 4, 2, INK)
+  R(g, x + 3, y + 1, 1, 1, '#d9a93a')
+  R(g, x + 5, y + 1, 1, 1, '#d9a93a')
+}
+
+function keySparkle(g, x, y, u) {
+  const arm = Math.round(Math.sin(u * Math.PI) * 3)
+  R(g, x - arm, y, arm * 2 + 1, 1, '#fff6cf')
+  R(g, x, y - arm, 1, arm * 2 + 1, '#fff6cf')
+  R(g, x, y, 1, 1, '#ffffff')
 }
 
 // ---------- cameras ----------
@@ -431,7 +508,7 @@ function people(wing, w, list) {
   for (const j of rows)
     for (let i = 0; i < COLS; i++) {
       const t = tileAt(wing.grid, i, j)
-      if (t !== FLOOR && t !== PLINTH) items.push({ tile: { i, j }, base: j + 1 })
+      if (t !== FLOOR && t !== PLINTH && t !== LOCK) items.push({ tile: { i, j }, base: j + 1 })
     }
   items.sort((a, b) => a.base - b.base || (a.img ? -1 : 1))
   for (const it of items) {
@@ -486,8 +563,15 @@ export function drawScene(ctx, s) {
     halo: s.caught ? C.bad : C.route,
   })
   for (const c of cast) shadowAt(g, P(c.x), P(c.y))
+  const lock = wing.lock
+  if (lock) lockDoor(g, lock, !!f.key)
 
   lighting(wing, w, f.guards)
+  // The padlock and key catch the light, so they can be found in the dark.
+  if (lock) padlock(g, lock, !!f.key)
+  if (lock && !f.key) keySprite(g, P(lock.key.x), P(lock.key.y))
+  const sparkle = lock && !f.key && s.now != null ? sparkleAt(s.now) : -1
+  if (sparkle >= 0) keySparkle(g, P(lock.key.x) - 4, P(lock.key.y) - 3, sparkle)
 
   // A camera's field of view, dotted above the dark, and its light blinking.
   f.guards.forEach((gd, i) => {
@@ -576,7 +660,7 @@ export function drawScene(ctx, s) {
       glint(g, paintingBox(p), u)
       glinting = true
     })
-  glintState = { wing, mask: f.mask, drawn: glinting }
+  glintState = { wing, mask: f.mask, key: !!lock && !f.key, drawn: glinting || sparkle >= 0 }
 
   const tx = P(th.x),
     ty = P(th.y)
@@ -610,7 +694,7 @@ export function drawScene(ctx, s) {
 }
 
 function drawPlan(g, plan) {
-  const { path, blocked, samples, grabs, knots, origin, hold, escaped } = plan
+  const { path, blocked, samples, grabs, knots, origin, hold, escaped, key, lockedAt } = plan
   if (blocked >= 0) {
     line(g, path.slice(0, blocked + 1), C.route)
     const rest = path.slice(Math.max(0, blocked - 1))
@@ -630,8 +714,12 @@ function drawPlan(g, plan) {
       }
     }
     for (const gr of grabs) diamond(g, P(gr.x), P(gr.y), 3, C.gold)
+    if (key) tag(g, P(key.x) + 5, P(key.y) - 12, 'KEY', C.gold)
     const end = samples.at(-1)
-    if (!escaped && knots.length) thickRing(g, P(end.x), P(end.y), 4, 4, C.bad)
+    if (lockedAt) {
+      cross(g, P(lockedAt.x), P(lockedAt.y), C.bad)
+      tag(g, P(lockedAt.x) + 5, P(lockedAt.y) - 12, 'LOCKED', C.bad)
+    } else if (!escaped && knots.length) thickRing(g, P(end.x), P(end.y), 4, 4, C.bad)
   }
   knots.forEach((k, i) => {
     if (k.x === origin.x && k.y === origin.y) return

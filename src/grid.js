@@ -8,7 +8,8 @@ export const HEIGHT = ROWS * TILE
 export const FLOOR = 0,
   WALL = 1,
   PLINTH = 2,
-  DISPLAY = 3
+  DISPLAY = 3,
+  LOCK = 4 // a locked shortcut door: walkable with the key, never see-through
 // Wall rows from the bottom: entrance, door into gallery 2, door into gallery 3, exit.
 export const WALL_ROWS = [18, 12, 6, 0]
 export const ROOM_TOPS = [13, 7, 1]
@@ -37,10 +38,12 @@ export function lineOfSight(grid, a, b) {
 }
 
 // True when a circle of radius r at p touches no wall, plinth or display wall.
-export function clearOf(grid, p, r) {
+// With doors, a locked door counts as open (routes may plan through it).
+export function clearOf(grid, p, r, doors = false) {
   for (let i = Math.floor(p.x - r); i <= Math.floor(p.x + r); i++)
     for (let j = Math.floor(p.y - r); j <= Math.floor(p.y + r); j++) {
-      if (tileAt(grid, i, j) === FLOOR) continue
+      const t = tileAt(grid, i, j)
+      if (t === FLOOR || (doors && t === LOCK)) continue
       const cx = Math.max(i, Math.min(p.x, i + 1)),
         cy = Math.max(j, Math.min(p.y, j + 1))
       if (Math.hypot(p.x - cx, p.y - cy) < r) return false

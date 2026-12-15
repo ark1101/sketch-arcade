@@ -39,6 +39,9 @@ night. Practice mode builds a random one, and Endless keeps going until you're c
   and they turn to stare (`!`), and then you're caught.
 - **Cameras.** From the second wing on, a wall camera may watch a gallery. It sweeps
   on a timer (its view is dotted in blue), can't hear you, and never turns to stare.
+- **Locked doors.** Some walls have a second, padlocked door nearer the way on. Walk
+  over the gold key in the gallery below and it opens for you. Without the key your
+  route stops at the door. Guards can't see through it, open or shut.
 - **Stay quiet.** Long straight lines build speed, and speed is loud (orange on your
   route). Nearby guards turn toward footsteps. Bends slow you down.
 - **Read ahead.** Hover or drag along your route to see where every guard will be
@@ -66,7 +69,7 @@ and can film any wing as a GIF to share.
 | --- | --- |
 | `src/rng.js` | Seeded random numbers, dates and share links. The date is the seed. |
 | `src/grid.js` | The 15 × 19 tile museum: walls, line of sight, collision. |
-| `src/level.js` | Builds a night: three wings, each with three galleries chosen from layout templates, doors, guards and paintings. |
+| `src/level.js` | Builds a night: three wings, each with three galleries chosen from layout templates (hall, divider, colonnade, sentry, alcoves, crossing, vault, staircase), doors, guards, cameras, locked doors and paintings. Content added after launch starts with the night of 2026-12-16, so earlier nights and their links replay unchanged. |
 | `src/guards.js` | Patrols are timed loops, so a guard's position is a pure function of time. Guards also hear footsteps and turn to stare. |
 | `src/thief.js` | Turns route knots into a path with rounded corners and walks it. Speed builds on straights and drops on turns. |
 | `src/sim.js` | A fixed 60 Hz simulation of a whole attempt, recorded frame by frame and played back. It pauses at each gallery; resuming replays the committed choices from the start. |

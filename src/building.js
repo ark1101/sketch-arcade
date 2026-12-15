@@ -2,7 +2,7 @@
 // three-quarter angle (cap on top, papered face below), rugs, plinths with
 // sculptures, doorways and signs. Paintings change during a run, so they are
 // drawn each frame by render.js; their art is prepared here.
-import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, WALL_ROWS, ROOM_TOPS, tileAt, roomAt } from './grid.js'
+import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, LOCK, WALL_ROWS, ROOM_TOPS, tileAt, roomAt } from './grid.js'
 import { T, AW, AH, INK, makeCanvas, ctx2d, R, h3, hashStr, shade, textWidth, drawText } from './pixel.js'
 
 const WOOD = ['#6e4629', '#764d2d', '#683f25', '#7d5331', '#72482a']
@@ -28,12 +28,13 @@ const RUG_SPOTS = {
   hall: [4, 1, 5, 3],
   divider: [3, 1, 7, 3],
   colonnade: [1, 2, 11, 1],
+  vault: [5, 2, 3, 1],
   sentry: [5, 1, 3, 3],
   alcoves: [4, 1, 5, 3],
   crossing: [2, 1, 9, 3],
 }
 
-const floorish = (t) => t === FLOOR
+const floorish = (t) => t === FLOOR || t === LOCK
 const hasFace = (grid, i, j) => j < ROWS - 1 && tileAt(grid, i, j + 1) === FLOOR
 
 // ---------- floor ----------
@@ -457,6 +458,12 @@ export function paintBuilding(wing) {
   for (let j = 0; j < ROWS; j++)
     for (let i = 0; i < COLS; i++) {
       const t = tileAt(grid, i, j)
+      if (t === LOCK) {
+        // The locked door's threshold. The door itself is drawn each frame.
+        stoneTile(g, i, j)
+        R(g, i * T, j * T, T, 2, 'rgba(0,0,0,0.3)')
+        continue
+      }
       if (t !== FLOOR && t !== PLINTH) continue
       if (isDoor(i, j)) {
         if (j === 0) {
@@ -523,6 +530,10 @@ export function paintBuilding(wing) {
     pilaster(g, d * T - 3, row * T, -1)
     pilaster(g, (d + 2) * T, row * T, 1)
   }
+  if (wing.lock) {
+    pilaster(g, wing.lock.x * T - 3, wing.lock.row * T, -1)
+    pilaster(g, (wing.lock.x + 2) * T, wing.lock.row * T, 1)
+  }
 
   // Gallery name plaques, on a clear stretch of each gallery's back wall.
   const plaques = []
@@ -532,6 +543,8 @@ export function paintBuilding(wing) {
     // Keep the plaque clear of a camera on the same wall.
     for (const c of wing.guards)
       if (c.kind === 'camera' && c.room === k) for (let d = -1; d <= 1; d++) busy.add(Math.floor(c.patrol.points[0].x) + d)
+    // And of the locked door's frame.
+    if (wing.lock?.row === row) for (let d = -1; d <= 2; d++) busy.add(wing.lock.x + d)
     const d = doorCols.get(row)
     let best = null,
       run = []

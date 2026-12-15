@@ -1,5 +1,5 @@
 import { rng, pick, int, shuffle } from './rng.js'
-import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, ROOM_TOPS, WALL_ROWS, ROOM_H, tileAt } from './grid.js'
+import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, LOCK, ROOM_TOPS, WALL_ROWS, ROOM_H, tileAt, clearOf } from './grid.js'
 import { compilePatrol, PATROL_TURN, CAMERA_TURN } from './guards.js'
 
 const PI = Math.PI,
@@ -98,6 +98,52 @@ export const TEMPLATES = [
       { route: [{ x: 11.5, y: 3.5, dwell: 1 }, { x: 5.5, y: 3.5, dwell: 1 }] },
     ],
   },
+  // Added with the night of 2026-12-16 (modern: older nights never draw them).
+  {
+    key: 'vault',
+    modern: true,
+    minLevel: 1,
+    // A strongroom with one way in. Its painting hangs inside.
+    solids: [
+      [4, 1, 5, 1, DISPLAY],
+      [4, 2, 1, 1, DISPLAY],
+      [8, 2, 1, 1, DISPLAY],
+      [4, 3, 2, 1, DISPLAY],
+      [7, 3, 2, 1, DISPLAY],
+    ],
+    prize: [6, 1],
+    guards: [
+      {
+        route: [
+          { x: 2.5, y: 0.5, dwell: 0.6 },
+          { x: 10.5, y: 0.5, dwell: 0.6 },
+          { x: 10.5, y: 4.5, dwell: 0.6 },
+          { x: 2.5, y: 4.5, dwell: 0.6 },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'staircase',
+    modern: true,
+    minLevel: 1,
+    // Display cases stepping across the room: go round one end or the other.
+    solids: [
+      [1, 1, 3, 1, DISPLAY],
+      [4, 2, 3, 1, DISPLAY],
+      [7, 3, 3, 1, DISPLAY],
+    ],
+    guards: [
+      {
+        route: [
+          { x: 4.5, y: 0.5, dwell: 0.6 },
+          { x: 11.5, y: 0.5, dwell: 0.6 },
+          { x: 11.5, y: 2.5, dwell: 0.6 },
+          { x: 7.5, y: 1.5, dwell: 0.6 },
+        ],
+      },
+    ],
+  },
 ]
 
 const WINGS = ['East Wing', 'West Wing', 'North Wing', 'Upper Gallery', 'Garden Wing', 'Old Annex', 'Glass Pavilion', 'Lower Hall']
@@ -148,21 +194,22 @@ export function makeEndlessWing(id, n, check = () => true, tries = 6) {
   return wing
 }
 
-// Security cameras arrived on this night. Earlier nights stay as they were,
-// so old saves and links still replay the same.
-export const CAMERAS_FROM = '2026-12-16'
+// Cameras, the vault and staircase layouts, and locked doors arrived on this
+// night. Earlier nights stay exactly as they were, so old saves and links
+// still replay the same.
+export const MODERN_FROM = '2026-12-16'
 
 export function makeNight(seed) {
   const r = rng(seed + ':night')
   const names = shuffle(r, WINGS)
-  const cameras = !/^\d{4}-\d{2}-\d{2}$/.test(seed) || seed >= CAMERAS_FROM
-  return Array.from({ length: WINGS_PER_NIGHT }, (_, i) => makeWing(seed, i, names[i], { cameras }))
+  const modern = !/^\d{4}-\d{2}-\d{2}$/.test(seed) || seed >= MODERN_FROM
+  return Array.from({ length: WINGS_PER_NIGHT }, (_, i) => makeWing(seed, i, names[i], { modern }))
 }
 
 // Endless mode keeps going past the third wing; guards stop getting quicker here.
 export const LEVEL_CAP = 5
 
-export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = true } = {}) {
+export function makeWing(seed, index, name = 'Wing ' + (index + 1), { modern = true } = {}) {
   const r = rng(seed + ':wing:' + index)
   const level = index
   const hard = Math.min(level, LEVEL_CAP)
@@ -189,7 +236,7 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = 
   })
 
   // Three different layouts per wing. Some only fit a particular gallery.
-  const pool = shuffle(r, TEMPLATES.filter((t) => t.minLevel <= level))
+  const pool = shuffle(r, TEMPLATES.filter((t) => t.minLevel <= level && (modern || !t.modern)))
   const templates = [0, 1, 2].map((k) => {
     const i = pool.findIndex((t) => !t.only || t.only.includes(k))
     return pool.splice(i, 1)[0]
@@ -228,11 +275,16 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = 
           half: 0.45,
         })
       }
-    return { name: roomNames[k], top, key: tpl.key, flip }
+    const prize = tpl.prize && { i: 1 + (flip ? 12 - tpl.prize[0] : tpl.prize[0]), j: top + tpl.prize[1] }
+    return { name: roomNames[k], top, key: tpl.key, flip, prize }
   })
+
+  // A locked shortcut door, and its key somewhere below it.
+  const lock = modern ? addLock(rng(seed + ':lock:' + index), level, grid, doors) : null
 
   const start = { x: doors[0] + 1, y: 18.6 }
   const doorCenters = doors.map((x, k) => ({ x: x + 1, y: WALL_ROWS[k] + 0.5 }))
+  if (lock) doorCenters.push({ x: lock.x + 1, y: lock.row + 0.5 })
   const spots = (k) => {
     const top = ROOM_TOPS[k],
       out = []
@@ -255,14 +307,17 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = 
   const values = shuffle(r, [100, 200, 300])
   const titles = new Set()
   const paintings = paintingRooms.map((k, n) => {
-    const s = pick(r, spots(k))
+    const options = spots(k)
+    // A vault keeps its painting inside.
+    const prize = rooms[k].prize && options.find((p) => p.i === rooms[k].prize.i && p.j === rooms[k].prize.j && p.face === 'down')
+    const s = prize || pick(r, options)
     let name = title(r)
     while (titles.has(name)) name = title(r)
     titles.add(name)
     return { ...s, room: k, value: values[n], title: name, art: art(r) }
   })
 
-  if (cameras) addCameras(rng(seed + ':cameras:' + index), level, grid, doors, paintings, guards)
+  if (modern) addCameras(rng(seed + ':cameras:' + index), level, grid, doors, paintings, guards, lock)
 
   return {
     seed,
@@ -276,12 +331,51 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = 
     rooms,
     guards,
     paintings,
+    ...(lock ? { lock } : {}),
   }
+}
+
+// From the second wing on, sometimes: a second doorway in one of the inner
+// walls, nearer the way on than the open one, locked. The key lies in the
+// gallery below, off the obvious path.
+function addLock(r, level, grid, doors) {
+  if (level < 1 || r() < 0.4) return null
+  for (const m of shuffle(r, [1, 2])) {
+    const row = WALL_ROWS[m],
+      here = doors[m],
+      next = doors[m + 1]
+    const options = []
+    for (let x = 1; x <= 12; x++) {
+      if (Math.abs(x - here) < 4) continue
+      if (Math.abs(x - next) >= Math.abs(here - next) - 1) continue
+      let open = true
+      // Clear floor two deep on both sides, so it never opens onto a case.
+      for (const dx of [0, 1]) for (const dy of [-2, -1, 1, 2]) if (tileAt(grid, x + dx, row + dy) !== FLOOR) open = false
+      if (open) options.push(x)
+    }
+    if (!options.length) continue
+    const x = pick(r, options)
+    const room = m - 1,
+      top = ROOM_TOPS[room]
+    const spots = []
+    for (let j = top; j < top + ROOM_H; j++)
+      for (let i = 1; i < COLS - 1; i++) {
+        const p = { x: i + 0.5, y: j + 0.5 }
+        if (!clearOf(grid, p, 0.35) || Math.abs(p.x - (x + 1)) < 4) continue
+        if (Math.abs(p.x - (doors[room] + 1)) < 2.5) continue
+        spots.push(p)
+      }
+    if (!spots.length) continue
+    grid[row * COLS + x] = LOCK
+    grid[row * COLS + x + 1] = LOCK
+    return { row, x, room: m, key: pick(r, spots) }
+  }
+  return null
 }
 
 // Wall cameras from the second wing on: fixed to the back wall of a gallery,
 // sweeping on a timer. They can't hear, and they never turn to stare.
-function addCameras(r, level, grid, doors, paintings, guards) {
+function addCameras(r, level, grid, doors, paintings, guards, lock) {
   const count = level >= 4 ? 2 : level >= 1 ? 1 : 0
   // Quieter galleries first, so a camera doesn't pile onto two guards.
   const crowd = [0, 1, 2].map((k) => guards.filter((g) => g.room === k).length)
@@ -296,7 +390,10 @@ function addCameras(r, level, grid, doors, paintings, guards) {
     for (let i = 1; i < COLS - 1; i++) {
       const x = i + 0.5
       if (tileAt(grid, i, top - 1) !== WALL || tileAt(grid, i, top) !== FLOOR) continue
+      // Not staring straight into a display case.
+      if (tileAt(grid, i, top + 1) !== FLOOR) continue
       if (Math.abs(x - exit) < 3 || Math.abs(x - entry) < 2) continue
+      if (lock?.row === top - 1 && Math.abs(x - (lock.x + 1)) < 3) continue
       if (paintings.some((p) => p.face === 'down' && p.j === top - 1 && Math.abs(p.i - i) < 2)) continue
       spots.push(x)
     }

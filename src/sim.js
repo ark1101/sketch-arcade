@@ -23,6 +23,7 @@ function snapshot(t, th, guards, mask) {
     },
     guards: guards.map((g) => ({ x: g.x, y: g.y, a: g.a, sus: g.sus, mode: g.mode })),
     mask,
+    key: th.key,
   }
 }
 
@@ -48,7 +49,8 @@ export function simulate(wing, knots, { interactive = false, adjustments = [], f
   if (film) frames.push(snapshot(0, th, guards, mask))
   for (let step = 1; step <= LIMIT; step++) {
     const t = step * DT
-    const moved = stepThief(th, wing.paintings, taken, DT)
+    const moved = stepThief(th, wing.paintings, taken, DT, wing.lock)
+    if (moved.key) events.push({ type: 'key', t, x: th.x, y: th.y })
     if (moved.grab >= 0) {
       mask |= 1 << moved.grab
       lastGrab = moved.grab
@@ -147,6 +149,7 @@ export function simulate(wing, knots, { interactive = false, adjustments = [], f
     taken: taken.slice(),
     mask,
     stopped: th.done,
+    locked: th.locked,
     end: { x: th.x, y: th.y },
     room,
     state: paused
@@ -167,11 +170,13 @@ export function preview(wing, state, knots) {
   const samples = [{ x: th.x, y: th.y, t: t0, loud: false }]
   const grabs = []
   let t = t0,
-    escaped = false
+    escaped = false,
+    key = null
   while (t < ROUND_LIMIT - 1e-9) {
     t += DT
-    const moved = stepThief(th, wing.paintings, taken, DT)
+    const moved = stepThief(th, wing.paintings, taken, DT, wing.lock)
     if (moved.grab >= 0) grabs.push({ i: moved.grab, x: th.x, y: th.y, t })
+    if (moved.key) key = { x: th.x, y: th.y, t }
     samples.push({ x: th.x, y: th.y, t, loud: isLoud(th) })
     if (th.y < EXIT_Y) {
       escaped = true
@@ -179,7 +184,7 @@ export function preview(wing, state, knots) {
     }
     if (th.done && th.waitLeft <= 0 && th.liftLeft <= 0) break
   }
-  return { samples, grabs, t0, end: t, escaped }
+  return { samples, grabs, t0, end: t, escaped, key, lockedAt: th.locked ? { x: th.x, y: th.y } : null }
 }
 
 // Guards as they will stand `t` seconds into the night, if nothing alarms them.
@@ -246,7 +251,9 @@ export function explain(wing, run) {
   }
   return {
     title: 'Out of time',
-    detail: run.stopped
+    detail: run.locked
+      ? 'The shortcut door was locked. Pick up the gold key first, or go round by the open doorway.'
+      : run.stopped
       ? 'Your route ended in the ' + (wing.rooms[roomAt(run.end.y)]?.name || 'gallery') + '. Draw all the way to the green exit.'
       : 'The night shift swept the building after ' + ROUND_LIMIT + ' seconds.',
   }

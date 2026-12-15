@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeNight, makeEndlessWing, makeWing, TEMPLATES, LEVEL_CAP } from '../src/level.js'
-import { COLS, ROWS, FLOOR, WALL_ROWS, tileAt, clearOf, solidAt } from '../src/grid.js'
+import { makeNight, makeEndlessWing, makeWing, TEMPLATES, LEVEL_CAP, MODERN_FROM } from '../src/level.js'
+import { COLS, ROWS, FLOOR, LOCK, WALL_ROWS, tileAt, clearOf, solidAt } from '../src/grid.js'
 import { patrolAt, hear, sight } from '../src/guards.js'
 import { buildPath, blockedAt, RADIUS } from '../src/thief.js'
 import { simulate, preview, scoreRun, explain, DT } from '../src/sim.js'
 import { parseHash, dayShift } from '../src/rng.js'
 import { encodeRuns, decodeRuns, snap } from '../src/codec.js'
 import { solveByRoom, hint } from './bot.js'
+import { tilePath } from '../src/solver.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
 const strip = (w) => JSON.stringify({ ...w, grid: Array.from(w.grid) })
@@ -242,4 +243,68 @@ test('cameras watch but never hear, and only on nights from their first', () => 
   }
   const caught = { reason: 'caught', taken: w.paintings.map(() => false), caught: { guard: i, touch: false, room: def.room, lifting: -1 }, time: 9 }
   assert.match(explain(w, caught).detail, /camera/)
+})
+
+test('nights before the update are exactly as they were', async () => {
+  const { createHash } = await import('node:crypto')
+  const h = createHash('sha256')
+  for (const day of days(15)) for (const w of makeNight(day)) h.update(strip(w))
+  assert.equal(h.digest('hex'), '07b0d98f18bd36fcb90000f1081cfded22f86fe9454c7c15861523ae63f9f003')
+  assert.equal(MODERN_FROM, '2026-12-16')
+})
+
+test('vaults keep their painting inside, and locked doors need the key', () => {
+  let vaults = 0,
+    locks = 0
+  for (const day of days(40, '2026-12-16'))
+    for (const w of makeNight(day)) {
+      w.rooms.forEach((room, k) => {
+        if (room.key !== 'vault') return
+        vaults++
+        const art = w.paintings.find((p) => p.room === k)
+        if (art) assert.equal(art.y, room.top + 2.5, day + ' vault painting hangs inside')
+      })
+      if (!w.lock) continue
+      locks++
+      const { lock } = w
+      assert.equal(tileAt(w.grid, lock.x, lock.row), LOCK)
+      assert.ok(clearOf(w.grid, lock.key, 0.3), day + ' key lies on open floor')
+    }
+  assert.ok(vaults > 5, 'vaults appear: ' + vaults)
+  assert.ok(locks > 10, 'locked doors appear: ' + locks)
+})
+
+test('a locked door stops the thief until the key is picked up', () => {
+  const w = makeNight('2026-12-16')
+    .concat(makeNight('2026-12-17'), makeNight('2026-12-18'), makeNight('2026-12-19'))
+    .find((x) => x.lock)
+  assert.ok(w, 'a wing with a lock')
+  const quiet = { ...w, guards: [] }
+  const { lock } = w
+  const below = { x: lock.x + 1, y: lock.row + 1.5 },
+    above = { x: lock.x + 1, y: lock.row - 1.5 }
+  // Walk the open floor up to the door: the solver's paths never use it.
+  const walk = (...goals) => {
+    let at = w.start
+    const out = []
+    for (const g of goals) {
+      out.push(...tilePath(w, at, g).slice(1))
+      at = g
+    }
+    return out
+  }
+  const opts = { film: false }
+  const plain = [...walk(below), above]
+  const shut = simulate(quiet, plain, opts)
+  assert.equal(shut.reason, 'time')
+  assert.ok(shut.locked, 'the door held')
+  assert.ok(shut.end.y > lock.row + 0.5, 'the thief stayed on the near side')
+  assert.match(explain(w, shut).detail, /key/)
+  // The same route by way of the key goes through.
+  const keyed = [...walk(lock.key, below), above]
+  const open = simulate(quiet, keyed, opts)
+  assert.ok(!open.locked)
+  assert.ok(open.end.y < lock.row, 'through the door')
+  assert.ok(open.events.some((e) => e.type === 'key'))
+  assert.ok(blockedAt(w.grid, buildPath(below, [above])) < 0, 'routes may be planned through the door')
 })
