@@ -136,15 +136,31 @@ function art(r) {
 export const ROUND_LIMIT = 45 // seconds before the night shift sweeps the building
 export const WINGS_PER_NIGHT = 3
 
+// Wing n of an endless run. A wing the solver can't beat is rebuilt from the
+// next seed, so pass a check (wing => boolean) to keep only beatable ones.
+export function makeEndlessWing(id, n, check = () => true, tries = 6) {
+  let wing = null
+  for (let k = 0; k < tries; k++) {
+    const seed = 'endless:' + id + (k ? '~' + k : '')
+    wing = makeWing(seed, n, pick(rng(seed + ':name:' + n), WINGS))
+    if (check(wing)) return wing
+  }
+  return wing
+}
+
 export function makeNight(seed) {
   const r = rng(seed + ':night')
   const names = shuffle(r, WINGS)
   return Array.from({ length: WINGS_PER_NIGHT }, (_, i) => makeWing(seed, i, names[i]))
 }
 
+// Endless mode keeps going past the third wing; guards stop getting quicker here.
+export const LEVEL_CAP = 5
+
 export function makeWing(seed, index, name = 'Wing ' + (index + 1)) {
   const r = rng(seed + ':wing:' + index)
   const level = index
+  const hard = Math.min(level, LEVEL_CAP)
   const grid = new Uint8Array(COLS * ROWS).fill(FLOOR)
   for (let j = 0; j < ROWS; j++)
     for (let i = 0; i < COLS; i++)
@@ -175,8 +191,8 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1)) {
   })
   const roomNames = shuffle(r, ROOMS)
   const guardNames = shuffle(r, GUARDS)
-  const speed = 1 + 0.15 * level,
-    range = 3.6 + 0.3 * level
+  const speed = 1 + 0.15 * hard,
+    range = 3.6 + 0.3 * hard
   const guards = []
   const rooms = templates.map((tpl, k) => {
     const top = ROOM_TOPS[k]

@@ -1,4 +1,4 @@
-import { makeNight, ROUND_LIMIT } from './level.js'
+import { makeNight, makeEndlessWing, ROUND_LIMIT } from './level.js'
 import { COLS, ROWS, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
@@ -12,13 +12,14 @@ import { shareText, share } from './share.js'
 import { encodeRuns, decodeRuns } from './codec.js'
 import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
-import { hint } from './solver.js'
+import { hint, solveByRoom } from './solver.js'
 import { sound, setSound, unlock } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map'),
   ctx = canvas.getContext('2d'),
   sheet = $('#sheet')
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 
 // Pixel icons on a 9x9 grid, drawn in the button's text colour.
@@ -53,7 +54,7 @@ let mode = 'daily',
   day = today,
   seed = today,
   target = null,
-  practiceId = null
+  seedId = null
 let night = [],
   results = [],
   index = 0
@@ -122,17 +123,31 @@ function verify(code) {
   return { results: out, total: out.reduce((n, r) => n + r.score.points, 0) }
 }
 
+// Endless mode: wing after wing until caught. Every wing is checked by the
+// solver before it's shown, and rebuilt if the solver can't beat it.
+const endless = () => mode === 'endless'
+const BEST = 'frame-job:endless-best'
+const endlessWing = (n) => makeEndlessWing(seedId, n, (w) => !!solveByRoom(w, 120, 3000).plan)
+// The run is over: every wing played, or (endless) the last wing lost.
+const over = () => (endless() ? results.length > 0 && !results.at(-1).score.escaped : results.length === night.length)
+function saveBest() {
+  const best = read(BEST)
+  const total = totalScore()
+  if (!best || total > best.score) write(BEST, { score: total, wings: results.filter((r) => r.score.escaped).length, day: today })
+}
+const wingLabel = () => (endless() ? 'Endless · Wing ' + (index + 1) : 'Wing ' + (index + 1) + ' of 3')
+
 function load() {
   today = dayOf()
   const info = parseHash(location.hash, today)
   mode = info.mode
   day = info.day
-  practiceId = mode === 'practice' ? info.practice || newId() : null
-  // Keep the practice museum in the address, so a reload or a link brings it back.
-  if (mode === 'practice' && !info.practice) window.history.replaceState(null, '', '#practice/' + practiceId)
-  seed = mode === 'daily' ? day : 'practice:' + practiceId
-  night = makeNight(seed)
-  their = info.runs ? verify(info.runs) : null
+  seedId = mode === 'daily' ? null : info.id || newId()
+  // Keep the seed in the address, so a reload or a link brings the same building back.
+  if (mode !== 'daily' && !info.id) window.history.replaceState(null, '', '#' + mode + '/' + seedId)
+  seed = mode === 'daily' ? day : mode + ':' + seedId
+  night = endless() ? [endlessWing(0)] : makeNight(seed)
+  their = info.runs && !endless() ? verify(info.runs) : null
   target = their ? their.total : info.target
   viewer = null
   results = []
@@ -191,6 +206,7 @@ function record(r) {
   results[index] = { knots: pending.knots, adjustments: pending.adjustments, run: r, score: scoreRun(wing(), r) }
   pending = null
   persist()
+  if (endless()) saveBest()
 }
 
 // ---------- flow ----------
@@ -283,13 +299,18 @@ function endAnim() {
     editor = new RouteEditor(run.state.thief)
     sound('pause')
     canvas.focus({ preventScroll: true })
-  } else phase = replaying && results.length === night.length && !retry && index === night.length - 1 ? 'end' : 'result'
+  } else phase = replaying && over() && !retry && index === night.length - 1 ? 'end' : 'result'
   refresh()
 }
 
 function next() {
   retry = false
-  if (results.length >= night.length) {
+  if (endless() && !over()) {
+    night.push(endlessWing(night.length))
+    index = night.length - 1
+    return enterPlan()
+  }
+  if (over()) {
     index = night.length - 1
     phase = 'end'
     run = filmed(index)
@@ -307,7 +328,7 @@ function tryAgain() {
 function backToRun() {
   retry = false
   run = filmed(index)
-  phase = results.length === night.length && index === night.length - 1 ? 'end' : 'result'
+  phase = over() && index === night.length - 1 ? 'end' : 'result'
   refresh()
 }
 function replay() {
@@ -376,8 +397,7 @@ function askTheirs() {
 }
 
 function switchMode(next) {
-  if (next === 'practice') location.hash = 'practice'
-  else location.hash = 'night/' + today
+  location.hash = next === 'daily' ? 'night/' + today : next
 }
 
 // ---------- the plan overlay ----------
@@ -516,24 +536,27 @@ const btn = (act, label, cls = '', ico = '', attrs = '') =>
   `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs}>${ico ? icon(ico) : ''}${label}</button>`
 
 function renderBar() {
-  $('#day').innerHTML = icon('moon', 15) + (mode === 'daily' ? 'Night of ' + prettyDay(day) : 'Practice museum')
+  $('#day').innerHTML = icon('moon', 15) + (mode === 'daily' ? 'Night of ' + prettyDay(day) : endless() ? 'Endless run' : 'Practice museum')
   const total = totalScore()
-  $('#challenge').textContent =
-    target != null ? (results.length === night.length && total > target ? 'Beat ' + target + ' · done' : 'Beat ' + target) : ''
-  $('#modes').innerHTML =
-    (their && !viewer ? btn('ghost', 'Their run', 'small', 'eye', anim ? 'disabled' : '') : '') +
-    (mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Tonight’s museum', 'small'))
+  $('#challenge').textContent = target != null ? 'Beat ' + target + (total > target ? ' · done' : '') : ''
+  const modes = { daily: btn('daily', 'Tonight', 'small'), practice: btn('practice', 'Practice', 'small'), endless: btn('endless', 'Endless', 'small') }
+  delete modes[mode]
+  $('#modes').innerHTML = (their && !viewer ? btn('ghost', 'Their run', 'small', 'eye', anim ? 'disabled' : '') : '') + Object.values(modes).join('')
 }
 
 function renderBoard() {
   const rs = viewer ? their.results : results
-  const rows = night.map((w, i) => {
-    const r = rs[i]
+  // Endless shows the latest three wings.
+  const from = endless() ? Math.max(0, night.length - 3) : 0
+  const rows = night.slice(from).map((w, n) => {
+    const i = from + n,
+      r = rs[i]
     const cls = (r ? r.score.mark : i === index && phase !== 'end' ? 'now' : 'todo') + (viewer && i === index ? ' watching' : '')
-    return `<li class="${cls}"><span class="sq" aria-hidden="true"></span><span class="name">${esc(w.name)}</span><span class="art" title="Paintings lifted">${r ? r.score.loot.length : 0}/${w.paintings.length} art</span><span class="pts">${r ? r.score.points : '–'}</span></li>`
+    const name = endless() ? i + 1 + '. ' + w.name : w.name
+    return `<li class="${cls}"><span class="sq" aria-hidden="true"></span><span class="name">${esc(name)}</span><span class="art" title="Paintings lifted">${r ? r.score.loot.length : 0}/${w.paintings.length} art</span><span class="pts">${r ? r.score.points : '–'}</span></li>`
   })
   $('#board').innerHTML =
-    `<div class="board-head"><span>${viewer ? 'Their run' : mode === 'daily' ? 'Tonight · 3 wings' : 'Practice · 3 wings'}</span><strong>${viewer ? their.total : totalScore()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
+    `<div class="board-head"><span>${viewer ? 'Their run' : mode === 'daily' ? 'Tonight · 3 wings' : endless() ? 'Endless · best ' + (read(BEST)?.score ?? 0) : 'Practice · 3 wings'}</span><strong>${viewer ? their.total : totalScore()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
 }
 
 const legend =
@@ -556,10 +579,14 @@ function renderPanel() {
     `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('clear', 'Clear', '', 'trash')}${btn('watch', 'Watch', '', 'eye', `aria-pressed="${watch}" title="Play the guards' rounds"`)}${extra}</div>`
   if (phase === 'plan') {
     const first = index === 0 && !retry
-    call = `<p class="kicker">${retry ? 'Practice try · ' : ''}Wing ${index + 1} of 3 · ${esc(w.name)}</p><h2>Plan the job</h2><p class="lede">${
+    call = `<p class="kicker">${retry ? 'Practice try · ' : ''}${wingLabel()} · ${esc(w.name)}</p><h2>Plan the job</h2><p class="lede">${
       retry
         ? 'Practise this wing as often as you like. It won’t change your score.'
-        : first
+        : endless()
+          ? index === 0
+            ? 'One try per wing. Escape and the next wing opens with quicker guards. Get caught and the run is over.'
+            : 'Wing ' + (index + 1) + '. The guards are a little quicker now.'
+          : first
           ? 'Drag from the thief to draw a route to the green exit. The run pauses at each doorway so you can redraw.'
           : 'New wing, new guards. Drag from the thief, and hover your route to see where everyone will be.'
     }</p>`
@@ -572,7 +599,7 @@ function renderPanel() {
     controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
     note = hintOn() ? hintNote : 'Hover or drag along a route to see where the guards will be when you get there.'
   } else if (phase === 'run' || phase === 'replay') {
-    call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : 'Wing ' + (index + 1) + ' of 3'}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p>`
+    call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : wingLabel()}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
     note = legend
   } else if (phase === 'theirs') {
@@ -589,7 +616,19 @@ function renderPanel() {
     const ledger = s.escaped
       ? `<div class="ledger"><div><span>Escape</span><span>+150</span></div>${s.loot.map((p) => `<div><span>“${esc(p.title)}”</span><span>+${p.value}</span></div>`).join('')}<div><span>Time bonus</span><span>+${s.bonus}</span></div><div class="sum"><span>Wing total</span><span>${s.points}</span></div></div>`
       : `<div class="ledger"><div class="sum"><span>Wing total</span><span>0</span></div></div>`
-    if (phase === 'end' && !retry) {
+    if (phase === 'end' && !retry && endless()) {
+      const total = totalScore()
+      const cleared = results.filter((r) => r.score.escaped).length
+      const stolen = results.reduce((n, r) => n + r.score.loot.length, 0)
+      const best = read(BEST)
+      const beat = target != null ? (total > target ? ' You beat ' + target + '.' : ' ' + target + ' still stands.') : ''
+      call = `<p class="kicker gold">Endless run · over</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${cleared} wing${cleared === 1 ? '' : 's'} cleared, ${stolen} painting${stolen === 1 ? '' : 's'} lifted.${best && best.score > total ? ' Your best is ' + best.score + '.' : ' A new best.'}${beat}</p>`
+      controls =
+        btn('share', 'Share your run', 'primary gold', 'share') +
+        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('replay', 'Replay last wing', '', 'replay')}</div>` +
+        btn('newendless', 'New run', '', 'retry')
+      note = 'Every endless run is a new string of wings. Share the link and friends get the same ones, with your score to beat.'
+    } else if (phase === 'end' && !retry) {
       const total = totalScore()
       const stolen = results.reduce((n, r) => n + r.score.loot.length, 0)
       const hung = night.reduce((n, x) => n + x.paintings.length, 0)
@@ -605,13 +644,27 @@ function renderPanel() {
           ? 'A new museum opens at midnight. Share a link and friends get the same building, your score to beat and your run to watch.'
           : 'Practice museums are never saved, but a shared link brings this one back for a friend, with your run.'
     } else {
-      call = `<p class="kicker ${run.reason === 'escaped' ? 'gold' : 'bad'}">${retry ? 'Practice try · not scored' : 'Wing ' + (index + 1) + ' of 3 · ' + esc(w.name)}</p><h2>${why.title}</h2><p class="lede">${esc(why.detail)}</p>${ledger}`
-      const nextLabel = retry && results[index] ? (results.length >= night.length ? 'See tonight’s haul' : 'Next wing') : last ? 'See tonight’s haul' : 'Next wing'
+      call = `<p class="kicker ${run.reason === 'escaped' ? 'gold' : 'bad'}">${retry ? 'Practice try · not scored' : wingLabel() + ' · ' + esc(w.name)}</p><h2>${why.title}</h2><p class="lede">${esc(why.detail)}</p>${ledger}`
+      const nextLabel = endless()
+        ? s.escaped
+          ? 'Next wing'
+          : 'See your run'
+        : retry && results[index]
+          ? results.length >= night.length
+            ? 'See tonight’s haul'
+            : 'Next wing'
+          : last
+            ? 'See tonight’s haul'
+            : 'Next wing'
       controls =
         btn('next', nextLabel, 'primary', 'next') +
-        `<div class="row">${btn('replay', 'Replay', '', 'replay')}${btn('retry', 'Try another route', '', 'retry')}</div>` +
+        `<div class="row">${btn('replay', 'Replay', '', 'replay')}${endless() ? '' : btn('retry', 'Try another route', '', 'retry')}</div>` +
         (retry && results[index] ? btn('back', 'Show my scored run', 'small') : '')
-      note = retry ? 'Practice tries never change your score. Only your first run of each wing counts.' : 'Try another route to practise this wing. Only your first run counts.'
+      note = endless()
+        ? 'Endless runs get one try per wing.'
+        : retry
+          ? 'Practice tries never change your score. Only your first run of each wing counts.'
+          : 'Try another route to practise this wing. Only your first run counts.'
     }
   }
   $('#call').innerHTML = call
@@ -665,6 +718,7 @@ function help() {
 <p><b>Scoring.</b> Escape +150, each painting +100 to +300, plus 4 points for every second left of ${ROUND_LIMIT}. Get caught and the wing scores 0. Only your first run of each wing counts.</p>
 <p><b>Stuck?</b> After two failed runs of a wing, its practice tries offer a hint: a safe way through the gallery you're in.</p>
 <p><b>Daily.</b> Everyone gets the same museum each night. Practice builds a random one.</p>
+<p><b>Endless.</b> Wing after wing, one try each, until you're caught. The guards get a little quicker every wing.</p>
 <p><b>Sharing.</b> Your link carries your routes. A friend who opens it gets your score to beat, checked by replaying your run, and can watch how you did it.</p>
 <p>Keys: Enter go · Space keep going · Z undo · Esc clear · W watch guards.</p>`)
 }
@@ -674,12 +728,14 @@ function stats() {
   const days = past.map((p) => p.day)
   open(`<h2 id="sheet-title" tabindex="-1" autofocus>Your record</h2>
 <div class="stats"><div><strong>${past.length}</strong><span>Nights</span></div><div><strong>${streak(days, today)}</strong><span>Streak</span></div><div><strong>${best}</strong><span>Best night</span></div></div>
+${read(BEST) ? `<p>Best endless run: <b>${read(BEST).score}</b> points, ${read(BEST).wings} wing${read(BEST).wings === 1 ? '' : 's'} cleared.</p>` : ''}
 ${past.length ? '<div class="ledger">' + past.slice(0, 7).map((p) => `<div><span>${prettyDay(p.day)}</span><span>${p.total}</span></div>`).join('') + '</div>' : '<p>Finish a night to start your record.</p>'}`)
 }
 
 // The routes, packed for the link, but only if a replay of the packed routes
 // earns the same score (an old save may hold routes from before the grid).
 function runsCode() {
+  if (endless()) return null
   try {
     const code = encodeRuns(night, results.map((r) => ({ knots: r.knots, adjustments: r.adjustments })))
     return verify(code)?.total === totalScore() ? code : null
@@ -692,10 +748,10 @@ function haulText() {
   const base = location.origin + location.pathname
   const total = totalScore()
   const code = runsCode()
-  const url = base + (mode === 'daily' ? '#night/' + day : '#practice/' + practiceId) + '/' + total + (code ? '/' + code : '')
+  const url = base + (mode === 'daily' ? '#night/' + day : '#' + mode + '/' + seedId) + '/' + total + (code ? '/' + code : '')
+  const cleared = results.filter((r) => r.score.escaped).length
   return shareText({
-    day,
-    practice: mode !== 'daily',
+    title: mode === 'daily' ? prettyDay(day) : endless() ? 'Endless · ' + cleared + ' wing' + (cleared === 1 ? '' : 's') : 'Practice',
     scores: results.map((r) => r.score),
     total,
     stolen: results.reduce((n, r) => n + r.score.loot.length, 0),
@@ -725,15 +781,16 @@ function showMedia(title, blob, name, alt, after = '') {
     after,
   )
 }
-const fileBase = () => 'frame-job-' + (mode === 'daily' ? day : 'practice-' + practiceId)
+const fileBase = () => 'frame-job-' + (mode === 'daily' ? day : mode + '-' + seedId)
 
 async function showCard() {
   if (media.busy) return
   media.busy = true
   const total = totalScore()
+  const from = endless() ? Math.max(0, night.length - 3) : 0
   const canvas = await drawCard({
-    wings: night.map((w, i) => ({ wing: w, run: results[i] ? filmed(i) : null, score: results[i]?.score })),
-    heading: mode === 'daily' ? 'Night of ' + prettyDay(day) : 'Practice museum',
+    wings: night.slice(from).map((w, n) => ({ wing: w, run: results[from + n] ? filmed(from + n) : null, score: results[from + n]?.score })),
+    heading: mode === 'daily' ? 'Night of ' + prettyDay(day) : endless() ? 'Endless run · ' + plural(results.filter((r) => r.score.escaped).length, 'wing') + ' cleared' : 'Practice museum',
     detail: results.reduce((n, r) => n + r.score.loot.length, 0) + ' of ' + night.reduce((n, w) => n + w.paintings.length, 0) + ' paintings',
     total,
   })
@@ -741,9 +798,11 @@ async function showCard() {
   const blob = await toBlob(canvas)
   media.busy = false
   if (!blob) return toast('Could not draw the picture.')
-  const clips = night.map((w, i) => (results[i] ? btn('clip' + i, 'Wing ' + (i + 1), 'small') : '')).join('')
+  const clips = night
+    .map((w, i) => (results[i] && i >= from ? btn('clip' + i, 'Wing ' + (i + 1), 'small') : ''))
+    .join('')
   showMedia(
-    'Tonight, framed',
+    mode === 'daily' ? 'Tonight, framed' : 'Your run, framed',
     blob,
     fileBase() + '.png',
     'Three museum maps with the routes walked through them, and ' + total + ' points.',
@@ -791,6 +850,7 @@ sheet.addEventListener('close', () => {
 
 function handle(act) {
   unlock()
+  if (/^clip\d+$/.test(act)) return showClip(Number(act.slice(4)))
   switch (act) {
     case 'go':
       return go(false)
@@ -821,19 +881,17 @@ function handle(act) {
       return shareHaul()
     case 'card':
       return showCard()
-    case 'clip0':
-    case 'clip1':
-    case 'clip2':
-      return showClip(Number(act.slice(4)))
     case 'sharefile':
       return shareFile()
     case 'practice':
       return switchMode('practice')
     case 'daily':
       return switchMode('daily')
+    case 'endless':
+      return switchMode('endless')
     case 'newpractice':
-      if (location.hash === '#practice') return load()
-      location.hash = 'practice'
+    case 'newendless':
+      location.hash = act.slice(3)
       return
     case 'ghost':
       return askTheirs()

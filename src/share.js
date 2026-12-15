@@ -1,5 +1,3 @@
-import { prettyDay } from './rng.js'
-
 export const MARKS = {
   clean: { square: '🟩', label: 'Every painting' },
   partial: { square: '🟨', label: 'Escaped with some' },
@@ -7,9 +5,9 @@ export const MARKS = {
   caught: { square: '🟥', label: 'Caught' },
 }
 
-export function shareText({ day, practice, scores, total, stolen, hung, url }) {
+export function shareText({ title, scores, total, stolen, hung, url }) {
   return [
-    'Frame Job · ' + (practice ? 'Practice' : prettyDay(day)),
+    'Frame Job · ' + title,
     scores.map((s) => MARKS[s.mark].square).join('') + '  ' + total,
     stolen + '/' + hung + ' paintings',
     url,

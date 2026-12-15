@@ -54,14 +54,15 @@ export function parseHash(hash, today) {
     .replace(/^#/, '')
     .split('/')
   const runs = /^[A-Za-z0-9_-]{2,1200}$/.test(code || '') ? code : null
-  if (name === 'practice') {
+  // Practice and endless runs carry their own seed: #practice/k3x9ab12/640/…
+  if (name === 'practice' || name === 'endless') {
     const shared = /^[a-z0-9]{4,12}$/.test(day || '')
     return {
-      mode: 'practice',
+      mode: name,
       day: today,
-      practice: shared ? day : null,
-      target: shared && /^\d{1,5}$/.test(target || '') ? Number(target) : null,
-      runs: shared ? runs : null,
+      id: shared ? day : null,
+      target: shared && /^\d{1,6}$/.test(target || '') ? Number(target) : null,
+      runs: shared && name === 'practice' ? runs : null,
     }
   }
   const valid =

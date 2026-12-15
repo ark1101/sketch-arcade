@@ -26,7 +26,7 @@ a branch, root folder).
 
 Draw the thief's route through tonight's museum, slip past the flashlight beams,
 lift the paintings, and get out the green exit. Everyone gets the same museum each
-night. Practice mode builds a random one.
+night. Practice mode builds a random one, and Endless keeps going until you're caught.
 
 ### How to play
 
@@ -42,6 +42,9 @@ night. Practice mode builds a random one.
 - **Read ahead.** Hover or drag along your route to see where every guard will be
   when you get there. **Watch** plays the guards' rounds.
 - **Pauses.** The run pauses as you step into each new gallery, so you can redraw.
+- **Endless.** Wing after wing, one try each, until you're caught. Guards get a
+  little quicker every wing (up to a cap), and each wing is checked by the solver
+  before you see it. Your best run is saved.
 - **Stuck?** After two failed runs of a wing, practice tries of it offer a hint: a
   safe way through the gallery you're in, found by the same solver the tests use.
 - **Scoring.** Escape +150, paintings +100 to +300 each, and +4 for every second

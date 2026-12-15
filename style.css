@@ -270,6 +270,12 @@ nav {
   text-transform: uppercase;
   text-shadow: 2px 2px 0 var(--ink);
 }
+#place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #clock {
   color: var(--mint);
   white-space: nowrap;
@@ -294,6 +300,7 @@ nav {
 }
 #side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 #board,
@@ -600,7 +607,7 @@ a.btn {
 
 @media (max-width: 820px) {
   #layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   #stage,
   #side {
@@ -625,6 +632,31 @@ a.btn {
 @media (max-width: 400px) {
   .wrap {
     padding: 0 8px;
+  }
+  h1 {
+    gap: 8px;
+    font-size: 22px;
+  }
+  h1 img {
+    width: 28px;
+    height: 28px;
+  }
+  nav {
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 44px;
+    min-height: 44px;
+  }
+  .row > * {
+    min-width: 0;
+  }
+}
+@media (max-width: 340px) {
+  .btn {
+    gap: 6px;
+    padding-inline: 2px;
+    font-size: 14px;
   }
   #board li {
     grid-template-columns: 20px 1fr auto 44px;

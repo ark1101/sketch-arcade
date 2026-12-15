@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { makeNight, TEMPLATES } from '../src/level.js'
+import { makeNight, makeEndlessWing, makeWing, TEMPLATES, LEVEL_CAP } from '../src/level.js'
 import { COLS, ROWS, FLOOR, WALL_ROWS, tileAt, clearOf, solidAt } from '../src/grid.js'
 import { patrolAt } from '../src/guards.js'
 import { buildPath, blockedAt, RADIUS } from '../src/thief.js'
@@ -126,15 +126,16 @@ test('links', () => {
   assert.deepEqual(parseHash('#night/2026-12-14/1240/BAzx-_9', '2026-12-15').runs, 'BAzx-_9')
   assert.deepEqual(parseHash('#night/2026-12-16/10', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
   assert.deepEqual(parseHash('#night/2026-02-30', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
-  assert.deepEqual(parseHash('#practice', '2026-12-15'), { mode: 'practice', day: '2026-12-15', practice: null, target: null, runs: null })
+  assert.deepEqual(parseHash('#practice', '2026-12-15'), { mode: 'practice', day: '2026-12-15', id: null, target: null, runs: null })
   assert.deepEqual(parseHash('#practice/k3x9ab12/640/BAzx', '2026-12-15'), {
     mode: 'practice',
     day: '2026-12-15',
-    practice: 'k3x9ab12',
+    id: 'k3x9ab12',
     target: 640,
     runs: 'BAzx',
   })
-  assert.equal(parseHash('#practice/NOT OK/640', '2026-12-15').practice, null)
+  assert.equal(parseHash('#practice/NOT OK/640', '2026-12-15').id, null)
+  assert.deepEqual(parseHash('#endless/k3x9ab12/2140/BAzx', '2026-12-15'), { mode: 'endless', day: '2026-12-15', id: 'k3x9ab12', target: 2140, runs: null })
   assert.deepEqual(parseHash('', '2026-12-15'), { mode: 'daily', day: '2026-12-15', target: null, runs: null })
 })
 
@@ -203,4 +204,17 @@ test('hints lead safely to the next doorway, from the start and from a pause', (
       assert.ok(['pause', 'escaped'].includes(run2.reason))
     }
   }
+})
+
+test('endless wings get harder up to a cap, and stay beatable', () => {
+  const deep = makeEndlessWing('k3x9ab12', 9, (w) => !!solveByRoom(w, 120, 3000).plan)
+  assert.ok(solveByRoom(deep, 500, 25000).plan)
+  assert.equal(deep.level, 9)
+  // Same id, same run.
+  assert.equal(strip(makeEndlessWing('k3x9ab12', 4)), strip(makeEndlessWing('k3x9ab12', 4)))
+  // The daily nights are untouched by the cap.
+  assert.ok(LEVEL_CAP >= 2)
+  const a = makeWing('cap', LEVEL_CAP),
+    b = makeWing('cap', LEVEL_CAP + 4)
+  assert.equal(a.guards[0]?.range, b.guards[0]?.range)
 })

@@ -10,8 +10,7 @@ const M = 40,
   FOOT = 76
 const MAP_W = AW * S,
   MAP_H = AH * S
-export const CARD_W = M * 2 + MAP_W * 3 + GAP * 2
-export const CARD_H = M + HEAD + MAP_H + FOOT + M
+const CARD_H = M + HEAD + MAP_H + FOOT + M
 
 const COLORS = { night: '#0b0d1a', panel: '#151b31', edge: '#26304f', text: '#eef0f6', soft: '#c9cfe0', muted: '#8f9abb', gold: '#e2b44c' }
 const MARK = { clean: '#47d98a', partial: '#ffd36b', empty: '#d9dde8', caught: '#ff5d6c', todo: '#2a3354' }
@@ -58,7 +57,11 @@ function loadImage(src) {
 }
 
 // wings: [{ wing, run, score }] for every wing of the night (run null if unplayed).
+// Room for at least two, so the heading fits; fewer sit in the middle.
 export async function drawCard({ wings, heading, detail, total }) {
+  const cols = Math.max(2, wings.length)
+  const CARD_W = M * 2 + MAP_W * cols + GAP * (cols - 1)
+  const inset = ((cols - wings.length) * (MAP_W + GAP)) / 2
   if (document.fonts) await Promise.all([`700 48px ${TITLE}`, `600 24px ${TITLE}`, `20px ${LABEL}`].map((f) => document.fonts.load(f).catch(() => null)))
   const logo = await loadImage(new URL('../assets/icon.svg', import.meta.url).href)
   const c = makeCanvas(CARD_W, CARD_H)
@@ -90,7 +93,7 @@ export async function drawCard({ wings, heading, detail, total }) {
   // The three wings.
   const top = M + HEAD
   wings.forEach(({ wing, run, score }, i) => {
-    const left = M + i * (MAP_W + GAP)
+    const left = M + inset + i * (MAP_W + GAP)
     frame(g, left, top, MAP_W, MAP_H)
     const map = makeCanvas(MAP_W, MAP_H)
     const mg = map.getContext('2d')

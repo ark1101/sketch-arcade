@@ -44,10 +44,11 @@ Notes:
   and a GIF of any wing, made in the browser.
 - **Hints:** after two failed runs of a wing, practice tries show a safe way through
   the current gallery, from the in-browser solver.
+- **Endless mode:** wing after wing, one try each, until you're caught. Guards speed
+  up to a cap, every wing is solver-checked, and the best run is saved.
 
 ## Frame Job, later
 
-- **Endless mode:** wing after wing until you're caught, with guards speeding up.
 - **Security cameras:** fixed sweeping cones that can't hear but never blink.
 - **Locked doors and keys:** an optional key that opens a shortcut.
 - **More layouts:** a staircase gallery, a hall of mirrors (beams reflect), a vault.
