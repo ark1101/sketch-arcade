@@ -314,3 +314,25 @@ function sprite(kind, dir, f, extra) {
 
 export const guardSprite = (a, f, skin) => sprite('guard', facing(a), f, skin)
 export const thiefSprite = (a, f, loot) => sprite('thief', facing(a), f, loot)
+
+// A one-pixel ring of colour hugging a sprite's outline, so the player always
+// finds the thief. The halo is two pixels larger each way: draw it at (x - 10, y - 23).
+const halos = new WeakMap()
+export function halo(src, color) {
+  let byColor = halos.get(src)
+  if (!byColor) halos.set(src, (byColor = new Map()))
+  let c = byColor.get(color)
+  if (c) return c
+  c = makeCanvas(src.width + 2, src.height + 2)
+  const g = ctx2d(c)
+  g.drawImage(src, 1, 1)
+  const img = g.getImageData(0, 0, c.width, c.height)
+  const a = (x, y) => (x >= 0 && y >= 0 && x < c.width && y < c.height ? img.data[(y * c.width + x) * 4 + 3] : 0)
+  g.clearRect(0, 0, c.width, c.height)
+  g.fillStyle = color
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++)
+      if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1)
+  byColor.set(color, c)
+  return c
+}

@@ -3,7 +3,7 @@
 import { COLS, FLOOR, PLINTH, solidAt, tileAt } from './grid.js'
 import { T, AW, AH, INK, makeCanvas, ctx2d, R, ellipsePoints, drawText, textWidth } from './pixel.js'
 import { paintBuilding } from './building.js'
-import { guardSprite, thiefSprite } from './sprites.js'
+import { guardSprite, thiefSprite, halo } from './sprites.js'
 
 export const C = {
   route: '#7cf5c4',
@@ -340,6 +340,45 @@ function drawPaintings(g, wing, w, mask) {
   })
 }
 
+// ---------- glints ----------
+
+// Every so often a glint of light sweeps across each painting still on the wall.
+const GLINT_EVERY = 3.4,
+  GLINT_FOR = 0.75
+function glintAt(k, now) {
+  const u = (now - k * 1.3 + GLINT_EVERY * 10) % GLINT_EVERY
+  return u < GLINT_FOR ? u / GLINT_FOR : -1
+}
+function paintingBox(p) {
+  return p.face === 'down' ? { x: p.i * T + 1, y: p.j * T + 3, w: 14, h: 10 } : { x: p.i * T + 1, y: (p.j - 1) * T + 1, w: 14, h: 9 }
+}
+function glint(g, box, u) {
+  // A diagonal streak crosses the frame, then a star sparkles on its corner.
+  const band = -box.h + u * (box.w + box.h + 6)
+  g.fillStyle = 'rgba(255,250,230,0.6)'
+  for (let y = 0; y < box.h; y++)
+    for (let x = 0; x < box.w; x++) {
+      const d = x + y - band
+      if (d >= 0 && d < 2) g.fillRect(box.x + x, box.y + y, 1, 1)
+    }
+  if (u > 0.55) {
+    const k = Math.sin(((u - 0.55) / 0.45) * Math.PI)
+    const arm = Math.round(k * 3)
+    const cx = box.x + box.w - 2,
+      cy = box.y + 1
+    R(g, cx - arm, cy, arm * 2 + 1, 1, '#fff6cf')
+    R(g, cx, cy - arm, 1, arm * 2 + 1, '#fff6cf')
+    if (arm > 1) R(g, cx, cy, 1, 1, '#ffffff')
+  }
+}
+let glintState = { wing: null, mask: 0, drawn: false }
+// True while a glint is showing, or one just ended and needs clearing.
+export function animating(now) {
+  const { wing, mask, drawn } = glintState
+  if (drawn) return true
+  return !!wing && wing.paintings.some((_, k) => !(mask & (1 << k)) && glintAt(k, now) >= 0)
+}
+
 // ---------- people ----------
 
 const moved = (a, b) => !!b && Math.hypot(a.x - b.x, a.y - b.y) > 0.002
@@ -367,6 +406,7 @@ function people(wing, w, list) {
     if (it.img) {
       cg.globalCompositeOperation = 'source-over'
       cg.globalAlpha = it.alpha ?? 1
+      if (it.halo) cg.drawImage(halo(it.img, it.halo), P(it.x) - 10, P(it.y) - 23)
       cg.drawImage(it.img, P(it.x) - 9, P(it.y) - 22)
       cg.globalAlpha = 1
     } else {
@@ -407,7 +447,12 @@ export function drawScene(ctx, s) {
     y: gd.y,
     img: guardSprite(gd.a, step(moved(gd, s.prev?.guards[i]), time), wing.guards[i].skin),
   }))
-  cast.push({ x: th.x, y: th.y, img: thiefSprite(th.a, step(th.moving && !th.lift && !th.wait, time), loot) })
+  cast.push({
+    x: th.x,
+    y: th.y,
+    img: thiefSprite(th.a, step(th.moving && !th.lift && !th.wait, time), loot),
+    halo: s.caught ? C.bad : C.route,
+  })
   for (const c of cast) shadowAt(g, P(c.x), P(c.y))
 
   lighting(wing, w, f.guards)
@@ -464,6 +509,16 @@ export function drawScene(ctx, s) {
     ring(g, P(e.x), P(e.y), r, Math.round(r * 0.8), C.loud)
     g.globalAlpha = 1
   }
+
+  let glinting = false
+  if (s.now != null)
+    wing.paintings.forEach((p, k) => {
+      const u = f.mask & (1 << k) ? -1 : glintAt(k, s.now)
+      if (u < 0) return
+      glint(g, paintingBox(p), u)
+      glinting = true
+    })
+  glintState = { wing, mask: f.mask, drawn: glinting }
 
   const tx = P(th.x),
     ty = P(th.y)

@@ -4,7 +4,7 @@ import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
-import { drawScene } from './render.js'
+import { drawScene, animating } from './render.js'
 import { AW, AH } from './pixel.js'
 import { dayOf, msToMidnight, prettyDay, parseHash } from './rng.js'
 import { keyFor, read, write, validSave, history, streak } from './store.js'
@@ -384,6 +384,7 @@ function draw() {
     frame,
     prev: previousFrame(),
     time: frame.t ?? (watch ? watchT : 0),
+    now: clock,
     patrols: editing(),
     plan,
     trail: upto > 0 ? trailFor(upto) : [],
@@ -725,7 +726,7 @@ function loop(now) {
       pops = pops.filter((p) => clock - p.born < 1.2)
       dirty = true
     }
-    if (dirty || anim) {
+    if (dirty || anim || animating(clock)) {
       draw()
       dirty = false
     }
