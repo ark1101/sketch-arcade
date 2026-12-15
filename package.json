@@ -2,10 +2,10 @@
   "name": "sketch-arcade",
   "version": "0.1.0",
   "private": true,
-  "description": "A mini web arcade of daily draw-and-watch puzzle games, starting with Frame Job.",
+  "description": "A mini web arcade of daily draw-and-watch puzzle games.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "node --test \"games/*/tests/*.test.js\" \"arcade/tests/*.test.js\"",
     "start": "python3 -m http.server 8000"
   }
 }

@@ -3,60 +3,54 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0d1a" />
-    <title>Frame Job · A daily art heist</title>
+    <meta name="theme-color" content="#0c0716" />
+    <title>Sketch Arcade · Daily draw-and-watch games</title>
     <meta
       name="description"
-      content="Draw the thief's route through tonight's museum. Slip past the flashlights, lift the paintings and get out."
+      content="A little pixel arcade of daily puzzle games. Draw a plan, watch it play out, and share your score."
     />
-    <meta property="og:title" content="Frame Job · A daily art heist" />
-    <meta property="og:description" content="Draw your route. Dodge the beams. Lift the art. A new museum every night." />
-    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=8" />
-    <script type="module" src="./src/main.js?v=8"></script>
+    <meta property="og:title" content="Sketch Arcade" />
+    <meta property="og:description" content="Draw your plan. Watch it play out. A new puzzle every night." />
+    <script>
+      // Frame Job's old share links pointed at the site root.
+      if (/^#(night|practice|endless)(\/|$)/.test(location.hash)) location.replace('games/frame-job/' + location.hash)
+    </script>
+    <link rel="icon" href="./assets/arcade.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./arcade/hub.css?v=1" />
+    <script type="module" src="./arcade/main.js?v=1"></script>
   </head>
   <body>
-    <header>
-      <div class="wrap top">
-        <h1><img src="./assets/icon.svg" width="40" height="40" alt="" />Frame&nbsp;<span>Job</span></h1>
-        <nav aria-label="Game options">
-          <button class="icon-btn" data-act="help" aria-label="How to play" title="How to play"></button>
-          <button class="icon-btn" data-act="stats" aria-label="My stats" title="My stats"></button>
-          <button class="icon-btn" data-act="sound" aria-label="Sound" title="Sound"></button>
-        </nav>
+    <h1 class="sr-only">Sketch Arcade</h1>
+    <canvas
+      id="room"
+      role="img"
+      aria-label="The arcade floor: a row of game cabinets, a change machine, a prize claw and a jukebox. Browse with the card below or the arrow keys."
+    ></canvas>
+    <div id="flash" aria-hidden="true"></div>
+    <header class="hud">
+      <span></span>
+      <div class="hud-right">
+        <span id="tokens" title="Tokens for the prize claw"><i class="coin" aria-hidden="true"></i><b>0</b><span class="sr-only"> tokens</span></span>
+        <button class="icon" data-act="sound" aria-label="Sound" aria-pressed="true">
+          <svg class="on" aria-hidden="true" width="20" height="20" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h1v9H3zM2 1h1v7H2zM0 2h2v5H0zM5 2h1v1H5zM6 3h1v3H6zM5 6h1v1H5zM7 1h1v1H7zM8 2h1v5H8zM7 7h1v1H7z"/></svg>
+          <svg class="no" aria-hidden="true" width="20" height="20" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h1v9H3zM2 1h1v7H2zM0 2h2v5H0zM5 2h1v1H5zM8 2h1v1H8zM6 3h2v1H6zM6 5h2v1H6zM5 6h1v1H5zM8 6h1v1H8zM7 4h-1v1h1z"/></svg>
+        </button>
       </div>
     </header>
-    <main class="wrap">
-      <div id="bar">
-        <div class="where"><span id="day"></span><span id="challenge"></span></div>
-        <div id="modes" role="group" aria-label="Game modes"></div>
-      </div>
-      <div id="layout">
-        <div id="stage">
-          <div id="ribbon"><span id="place"></span><span id="clock"></span></div>
-          <canvas
-            id="map"
-            width="240"
-            height="304"
-            tabindex="0"
-            aria-label="Museum floor plan. Draw the thief's route here."
-            aria-describedby="note"
-            >Your browser needs canvas support to play.</canvas
-          >
-        </div>
-        <aside id="side">
-          <section id="board" aria-label="Tonight's wings"></section>
-          <section id="panel" aria-label="Controls">
-            <div id="call" aria-live="polite"></div>
-            <div id="controls"></div>
-            <p id="note"></p>
-          </section>
-        </aside>
-      </div>
-      <footer><span id="reset"></span><button class="link" data-act="help">How to play</button></footer>
-      <noscript>Frame Job needs JavaScript to run.</noscript>
-    </main>
-    <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
+    <section id="card" aria-label="The machine in the spotlight"></section>
+    <nav class="sr-only" aria-label="Games">
+      <ul>
+        <li><a href="games/frame-job/">Play Frame Job, a daily art heist</a></li>
+        <li>Firebreak (coming soon)</li>
+        <li>Minnow (coming soon)</li>
+        <li>Snowplow (coming soon)</li>
+        <li>Herd (coming soon)</li>
+        <li>Downhill Line (coming soon)</li>
+        <li>Ant Trail (coming soon)</li>
+        <li>Tide Moat (coming soon)</li>
+      </ul>
+    </nav>
     <div id="toast" role="status" hidden></div>
+    <noscript><p class="noscript">Sketch Arcade needs JavaScript. <a href="games/frame-job/">Play Frame Job</a>.</p></noscript>
   </body>
 </html>

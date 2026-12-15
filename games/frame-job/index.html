@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d1a" />
+    <title>Frame Job · A daily art heist</title>
+    <meta
+      name="description"
+      content="Draw the thief's route through tonight's museum. Slip past the flashlights, lift the paintings and get out."
+    />
+    <meta property="og:title" content="Frame Job · A daily art heist" />
+    <meta property="og:description" content="Draw your route. Dodge the beams. Lift the art. A new museum every night." />
+    <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css?v=10" />
+    <script type="module" src="./src/main.js?v=10"></script>
+  </head>
+  <body>
+    <script>
+      // Arriving through an arcade cabinet: the screen powers on.
+      try {
+        if (sessionStorage.getItem('arcade:enter') === 'frame-job') {
+          sessionStorage.removeItem('arcade:enter')
+          document.documentElement.classList.add('crt-on')
+        }
+      } catch {}
+    </script>
+    <div class="crt" aria-hidden="true"></div>
+    <header>
+      <div class="wrap top">
+        <h1><img src="../../assets/icon.svg" width="40" height="40" alt="" />Frame&nbsp;<span>Job</span></h1>
+        <nav aria-label="Game options">
+          <a class="icon-btn" id="to-arcade" href="../../" aria-label="Back to the arcade" title="Back to the arcade"></a>
+          <button class="icon-btn" data-act="help" aria-label="How to play" title="How to play"></button>
+          <button class="icon-btn" data-act="stats" aria-label="My stats" title="My stats"></button>
+          <button class="icon-btn" data-act="sound" aria-label="Sound" title="Sound"></button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="bar">
+        <div class="where"><span id="day"></span><span id="challenge"></span></div>
+        <div id="modes" role="group" aria-label="Game modes"></div>
+      </div>
+      <div id="layout">
+        <div id="stage">
+          <div id="ribbon"><span id="place"></span><span id="clock"></span></div>
+          <canvas
+            id="map"
+            width="240"
+            height="304"
+            tabindex="0"
+            aria-label="Museum floor plan. Draw the thief's route here."
+            aria-describedby="note"
+            >Your browser needs canvas support to play.</canvas
+          >
+        </div>
+        <aside id="side">
+          <section id="board" aria-label="Tonight's wings"></section>
+          <section id="panel" aria-label="Controls">
+            <div id="call" aria-live="polite"></div>
+            <div id="controls"></div>
+            <p id="note"></p>
+          </section>
+        </aside>
+      </div>
+      <footer><span id="reset"></span><button class="link" data-act="help">How to play</button></footer>
+      <noscript>Frame Job needs JavaScript to run.</noscript>
+    </main>
+    <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

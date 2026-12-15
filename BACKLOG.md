@@ -1,15 +1,23 @@
 # Backlog
 
-## Next up: the arcade (after Frame Job is finished)
+## The arcade, shipped
 
-Turn the site into a mini web arcade:
+- **Home page:** an arcade floor you browse by dragging, scrolling or the keys, with
+  a cabinet per game, each running an attract demo of its game.
+- **Into the machine:** insert a coin and the view falls into the cabinet's screen;
+  the game powers on like a CRT. Its arcade button zooms back out.
+- **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
+- **Coming-soon cabinets** for the games below, which spit your coin back out.
+- **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
+  with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
+  and an LED ticker with your stats.
 
-- **Home page:** pick a game from a row of arcade cabinets, one cabinet per game.
-- **Into the machine:** choosing a cabinet plays an animation that moves into its
-  screen, and the game starts there.
-- **One folder per game** (for example `games/frame-job/`), so new games drop in
-  without touching the others. Existing Frame Job share links keep working.
-- **Coming-soon cabinets** for the games below.
+## The arcade, later
+
+- **High-score marquee:** once there are a few games, each cabinet's screen could
+  alternate its demo with your best scores, like a real attract loop.
+- **Prize spending:** a counter where tokens or plush prizes buy cosmetic unlocks
+  (cabinet colours, a different cat, extra jukebox songs).
 
 ## Other games to explore
 

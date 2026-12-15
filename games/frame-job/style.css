@@ -3,46 +3,46 @@
   font-family: 'Pixelify Sans';
   font-weight: 400;
   font-display: swap;
-  src: url(./assets/fonts/pixelify-sans-latin-400-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/pixelify-sans-latin-400-normal.woff2) format('woff2');
 }
 @font-face {
   font-family: 'Pixelify Sans';
   font-weight: 600;
   font-display: swap;
-  src: url(./assets/fonts/pixelify-sans-latin-600-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/pixelify-sans-latin-600-normal.woff2) format('woff2');
 }
 @font-face {
   font-family: 'Pixelify Sans';
   font-weight: 700;
   font-display: swap;
-  src: url(./assets/fonts/pixelify-sans-latin-700-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/pixelify-sans-latin-700-normal.woff2) format('woff2');
 }
 @font-face {
   font-family: 'Silkscreen';
   font-weight: 400;
   font-display: swap;
-  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
 }
 /* Pixelify's 2 and 5 read as 8 at small sizes, so its digits come from Silkscreen. */
 @font-face {
   font-family: 'Pixelify Sans';
   font-weight: 400;
   font-display: swap;
-  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
   unicode-range: U+0030-0039;
 }
 @font-face {
   font-family: 'Pixelify Sans';
   font-weight: 600;
   font-display: swap;
-  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
   unicode-range: U+0030-0039;
 }
 @font-face {
   font-family: 'Pixelify Sans';
   font-weight: 700;
   font-display: swap;
-  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
   unicode-range: U+0030-0039;
 }
 
@@ -78,6 +78,12 @@
   box-sizing: border-box;
 }
 html,
+/* The pixel font's fi ligature draws as a broken glyph. */
+*,
+*::before,
+*::after {
+  font-variant-ligatures: none !important;
+}
 body {
   margin: 0;
   color: var(--text);
@@ -157,6 +163,67 @@ h1 span {
 nav {
   display: flex;
   gap: 8px;
+}
+a.icon-btn {
+  text-decoration: none;
+}
+#to-arcade {
+  color: var(--gold);
+}
+
+/* ---------- arriving from the arcade: the tube warms up ---------- */
+
+.crt {
+  display: none;
+}
+.crt-on .crt {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: var(--ink);
+  animation: crt-fade 0.9s steps(9) 0.35s forwards;
+}
+.crt-on .crt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  background: #f6f3ea;
+  box-shadow: 0 0 24px 6px rgba(124, 245, 196, 0.6);
+  animation: crt-line 0.4s steps(6) forwards;
+}
+@keyframes crt-line {
+  0% {
+    transform: scaleX(0.02);
+  }
+  60% {
+    transform: scaleX(1);
+    height: 4px;
+    top: 50%;
+  }
+  100% {
+    transform: scaleX(1);
+    top: 0;
+    height: 100%;
+    margin-top: 0;
+    opacity: 0;
+  }
+}
+@keyframes crt-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .crt-on .crt {
+    display: none;
+  }
 }
 
 /* ---------- buttons ---------- */

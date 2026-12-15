@@ -1,14 +1,37 @@
 # Sketch Arcade
 
-A small web arcade of daily puzzle games. In each one you sketch a plan, then
-watch it play out.
+A small pixel-art web arcade of daily puzzle games. In each one you sketch a plan,
+then watch it play out.
 
 | Game | Status |
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
-| More games, and an arcade home page to pick them from | See [BACKLOG.md](BACKLOG.md) |
+| Firebreak, Minnow, Snowplow, Herd, Downhill, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
-For now the site opens straight into Frame Job.
+## The arcade floor
+
+The home page is a little arcade you walk along, not a menu.
+
+- **Browse** by dragging or swiping the room, scrolling, the arrow keys, or the dots
+  and arrows on the card. The room scrolls in parallax and each cabinet leans in
+  perspective as it passes.
+- **Every cabinet runs an attract demo** on its screen: a tiny looping preview of
+  how its game plays.
+- **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
+  says CREDIT 1, and the view falls into the screen. The game powers on like an old
+  CRT. Its arcade button (top left) zooms you back out of the same cabinet.
+- **Coming-soon cabinets** spit your coin back out.
+- **Tokens.** Collect 3 free tokens a day from the change machine, and pick up the
+  odd token someone dropped on the carpet.
+- **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
+  shelf by the door. The machine holds 9 prizes a day.
+- **Jukebox** with three original chiptune songs, synthesised in the browser.
+- **And** a cat who naps on the cabinets, a neon sign you can poke, an LED ticker
+  with your Frame Job stats, and rain on the door.
+
+Sound starts with your first tap or key press, as browsers require; the speaker
+button (top right) mutes it. With reduced motion turned on, the zooms, CRT effects
+and most of the animation are skipped.
 
 ## Run it
 
@@ -16,11 +39,34 @@ No build step and no dependencies. Serve the folder with any static server:
 
 ```sh
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
-npm test             # node --test: determinism, level sanity, solvability
+npm test             # node --test: determinism, level sanity, solvability, arcade layout
 ```
 
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
-a branch, root folder).
+a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
+
+### Layout
+
+| Path | What's there |
+| --- | --- |
+| `index.html`, `arcade/` | The arcade floor (home page). |
+| `games/<id>/` | One folder per game, each a standalone page. Frame Job is in `games/frame-job/`. |
+| `assets/` | Shared fonts and icons. |
+
+Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
+`games/frame-job/` with the same hash, so links shared before the move still work.
+
+### How the arcade works
+
+| File | Job |
+| --- | --- |
+| `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
+| `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen. |
+| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, jukebox, change machine, cat and plush toys. Static parts are cached sprites. |
+| `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
+| `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
+| `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens, the cat, and the info card. Saves tokens and prizes in `localStorage` under `arcade:`. |
+| `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |
 
 ## Frame Job
 
@@ -64,6 +110,8 @@ At the end of a night, **Picture** saves the three maps with your routes as a PN
 and can film any wing as a GIF to share.
 
 ### How it works
+
+Everything below lives in `games/frame-job/`.
 
 | File | Job |
 | --- | --- |
