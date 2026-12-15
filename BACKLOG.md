@@ -9,7 +9,8 @@
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
 - **Coming-soon cabinets** for the games below, which spit your coin back out.
 - **Firebreak** is the second playable cabinet.
-- **Snowplow** is the third, **Herd** the fourth, and **Downhill Line** the fifth.
+- **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth and
+  **Ant Trail** the sixth.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -23,20 +24,14 @@
 
 ## Other games to explore
 
-Firebreak, Snowplow, Herd and Downhill Line are built (see the README). The rest each keep the same core loop as Frame
-Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
+Firebreak, Snowplow, Herd, Downhill Line and Ant Trail are built (see the README).
+The rest each keep the same core loop as Frame Job: draw on the board, watch a predictable simulation play it out, pause and redraw,
 and share a daily score.
 
 | Game | What you draw | What the simulation does | Pause moment | Build difficulty |
 | --- | --- | --- | --- | --- |
 | **Minnow** | A small fish's path across a reef | Predator fish chase you; schools of other fish act as moving cover | Each reef ridge you cross | Easy–Medium |
-| **Ant Trail** | One scent trail from the nest to food | 40 ants follow it with wobble; tight spots jam up; a beetle and rain interfere | The first ant reaches food; then you draw the trip home | Medium |
 | **Tide Moat** | Channels dug in the sand | The tide rises and water flows downhill toward your sandcastle | Between waves | Harder |
-
-Notes:
-
-- **Ant Trail** has one path used by 40 runners at once, so a narrow spot becomes a
-  traffic jam.
 
 ## Frame Job, shipped since launch
 
@@ -91,3 +86,11 @@ Notes:
   slows the whole run.
 - **Course types.** A giant slalom with wider gates and faster turns, or a super-G
   with only four gates and a big jump.
+
+## Ant Trail, later
+
+- **Two foods.** A second, smaller treat on the far side of the garden, worth a
+  detour once the first runs low.
+- **Ants that learn.** Trails that fade unless ants walk them, so a long detour
+  weakens over the day.
+- **Share picture.** The garden at sunset with both trails, for the share card.

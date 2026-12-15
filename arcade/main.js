@@ -179,14 +179,14 @@ function gameStats(id) {
   const days =
     id === 'frame-job'
       ? savedDays('frame-job:1:', (s) => s.total ?? 0)
-      : id === 'firebreak' || id === 'snowplow' || id === 'herd' || id === 'downhill'
+      : id === 'firebreak' || id === 'snowplow' || id === 'herd' || id === 'downhill' || id === 'ant-trail'
         ? savedDays(id + ':1:', (s) => s.score ?? 0)
         : {}
   const scores = Object.values(days).filter((v) => !TIMED.has(id) || v > 0)
   const best = TIMED.has(id) ? (scores.length ? Math.min(...scores) : 0) : scores.reduce((a, b) => Math.max(a, b), 0)
   return { played: scores.length, best, today: days[today] ?? null, timed: TIMED.has(id) }
 }
-const scoreText = (s, v) => (s.timed ? secs(v) + ' s' : v + ' pts')
+const scoreText = (s, v, w) => (s.timed ? secs(v) + ' s' : v + ' ' + (w.points || 'pts'))
 
 const STATS_WORDS = {
   'frame-job': {
@@ -217,6 +217,14 @@ const STATS_WORDS = {
     best: 'Best day',
     unit: ['day', 'days'],
   },
+  'ant-trail': {
+    none: 'No trails laid yet. Today’s picnic is waiting.',
+    today: 'Today',
+    notYet: 'Today’s ants are still in the nest',
+    best: 'Best haul',
+    points: 'crumbs',
+    unit: ['day', 'days'],
+  },
   downhill: {
     none: 'No runs yet. Today’s course is freshly groomed.',
     today: 'Today',
@@ -231,8 +239,8 @@ function statsLine(it) {
   if (!w) return ''
   const s = gameStats(it.id)
   if (!s.played) return w.none
-  const parts = [s.today != null ? w.today + ': ' + scoreText(s, s.today) : w.notYet]
-  parts.push(w.best + ': ' + (s.timed ? scoreText(s, s.best) : s.best))
+  const parts = [s.today != null ? w.today + ': ' + scoreText(s, s.today, w) : w.notYet]
+  parts.push(w.best + ': ' + (s.timed ? scoreText(s, s.best, w) : s.best))
   parts.push(s.played + ' ' + w.unit[s.played === 1 ? 0 : 1] + ' played')
   return parts.join(' · ')
 }
@@ -242,13 +250,15 @@ function tickerText() {
     fb = gameStats('firebreak'),
     sp = gameStats('snowplow'),
     hd = gameStats('herd'),
-    dh = gameStats('downhill')
-  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST']
+    dh = gameStats('downhill'),
+    at = gameStats('ant-trail')
+  const bits = ['WELCOME TO SKETCH ARCADE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
   if (hd.best) bits.push('YOUR BEST FLOCK: ' + hd.best + ' PTS')
   if (dh.best) bits.push('YOUR FASTEST RUN: ' + secs(dh.best) + ' S')
+  if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   bits.push('MORE GAMES COMING SOON', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }

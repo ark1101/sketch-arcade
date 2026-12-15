@@ -10,7 +10,8 @@ then watch it play out.
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
 | **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
 | **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
-| Minnow, Ant Trail, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
+| **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
+| Minnow, Tide Moat | Cabinets on the floor, coming soon. See [BACKLOG.md](BACKLOG.md) |
 
 ## The arcade floor
 
@@ -54,7 +55,7 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 | Path | What's there |
 | --- | --- |
 | `index.html`, `arcade/` | The arcade floor (home page). |
-| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`. |
+| `games/<id>/` | One folder per game, each a standalone page: `games/frame-job/`, `games/firebreak/`, `games/snowplow/`, `games/herd/`, `games/downhill/`, `games/ant-trail/`. |
 | `assets/` | Shared fonts and icons. |
 
 Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect to
@@ -314,5 +315,47 @@ Everything below lives in `games/downhill/`.
 | `src/paint.js` | The mountain, painted once per day: groomed corduroy, contour lines, the forest beyond the orange nets, ice and powder, the start hut, the timing posts and the finish line. |
 | `src/render.js` | Composes each frame: tracks cut into the snow (wider where you skidded), gates with flapping flags, trees, the skier leaning into turns, the ghost, the chairlift going up and down, the crowd cheering at the finish arch, snow spray and falling snow. |
 | `src/main.js` | Game flow, drawing, the countdown, the live run and the ghost, panels, saving and sharing. |
+
+## Ant Trail
+
+An ant colony against the sunset. Draw a scent trail from the nest to the food and
+another back home, and forty ants carry crumbs along them until the sun goes down.
+The most crumbs wins. Everyone gets the same garden each day; practice gardens are
+random.
+
+### How to play
+
+- **The trail out.** Drag from the nest at the bottom of the garden to the food at
+  the top, then send them out. Ants leave one after another and follow your scent,
+  wobbling a little as they go. A trail drawn backwards is turned round for you.
+- **The trail home.** When the first ant reaches the food, the garden pauses: draw
+  the way back to the nest. Ants carry a crumb home, drop it in the mound, and head
+  out again.
+- **Traffic.** An ant slows down behind other ants, and slows right down for ants
+  coming the other way. Each row of pebbles has a narrow, a middle and a wide gap,
+  so two trails through the same narrow gap turn into a queue. Grass is slow going.
+- **The beetle** walks to and fro on its beat. Any ant it meets is bowled over and
+  drops its crumb.
+- **Rain.** A shower comes partway through. The dotted circles show where the new
+  puddles will form, and the garden pauses so you can redraw either trail.
+- **Keys.** Ctrl+Z undoes a stroke, Enter sends them out.
+
+Share links carry both trails and every redraw (`#day/2026-12-15/183/o…~h…`), so a
+friend's game replays them to check the haul and can watch your colony at work. The
+share text is a row of the day's food, one for every 20 crumbs.
+
+### How it works
+
+Everything below lives in `games/ant-trail/`.
+
+| File | Job |
+| --- | --- |
+| `src/field.js` | Builds a day's garden from its seed: the nest and the food, two tilted rows of pebbles each with a narrow, a middle and a wide gap, loose pebbles, twigs, grass, a puddle, the beetle's beat, the time of the shower and the puddles it leaves. |
+| `src/colony.js` | Forty ants at 30 ticks a second: each one joins the nearest point of its trail, follows it a little way ahead with a wobble, slows for ants ahead and more for ants coming the other way, and is pushed out of pebbles and puddles. Also the beetle, the crumbs and the pauses. Only `+ - * /` and `sqrt`, so a game replays exactly from its trails. |
+| `src/solver.js` | A plain forager that finds both trails with A* on a coarse grid, steering clear of the beetle and keeping the way home apart from the way out. The tests use it to check that every garden can be played. |
+| `src/codec.js` | Packs the trails, and which pause each was drawn at, into a share link. |
+| `src/paint.js` | The garden, painted once per day: soil, grass tufts, leaves, twigs, pebbles, the puddle, the nest mound and the food. |
+| `src/render.js` | Composes each frame: the scent trails as faint bands with drifting specks, the ants and their crumbs, the beetle, the rain and its splashes, the puddles growing in, and the evening light. |
+| `src/main.js` | Game flow, drawing both trails, the pauses, panels, saving and sharing. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

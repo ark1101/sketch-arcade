@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" fill="#8b6542"/>
+  <path d="M1 3h1v1h-1zM5 6h1v1h-1zM12 12h2v1h-2zM3 13h1v1h-1z" fill="#a07a52"/>
+  <path d="M1 14h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1z" fill="#ffb3c7"/>
+  <rect x="11" y="1" width="4" height="4" fill="#c98a4b"/>
+  <rect x="12" y="2" width="1" height="1" fill="#4a2a18"/>
+  <rect x="13" y="3" width="1" height="1" fill="#4a2a18"/>
+  <rect x="5" y="8" width="2" height="2" fill="#2a1712"/>
+  <rect x="7" y="7" width="1" height="1" fill="#4a2c22"/>
+  <rect x="8" y="6" width="1" height="1" fill="#2a1712"/>
+  <path d="M5 7h1v-1h-1zM7 10h1v1h-1zM4 9h-1v1h1zM8 8h1v1h-1z" fill="#2a1712"/>
+  <rect x="0" y="12" width="5" height="4" fill="#9a7148"/>
+  <rect x="1" y="14" width="2" height="1" fill="#2a1a10"/>
+</svg>
