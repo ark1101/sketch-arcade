@@ -37,6 +37,8 @@ night. Practice mode builds a random one, and Endless keeps going until you're c
 - **Mind the beams.** Guards see only inside their flashlight beam. Walls, plinths
   and display walls block it. A guard who glimpses you shows `?`; stay in the light
   and they turn to stare (`!`), and then you're caught.
+- **Cameras.** From the second wing on, a wall camera may watch a gallery. It sweeps
+  on a timer (its view is dotted in blue), can't hear you, and never turns to stare.
 - **Stay quiet.** Long straight lines build speed, and speed is loud (orange on your
   route). Nearby guards turn toward footsteps. Bends slow you down.
 - **Read ahead.** Hover or drag along your route to see where every guard will be

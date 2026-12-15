@@ -122,14 +122,16 @@ function lighting(wing, w, guards) {
   lg.drawImage(w.ambient, 0, 0)
   guards.forEach((g, i) => {
     const def = wing.guards[i]
-    const hot = g.mode === 'spot'
+    const cam = def.kind === 'camera'
+    const hot = g.mode === 'spot' || (cam && g.sus > 0.3)
+    const k = cam ? 0.6 : 1
     const grad = lg.createRadialGradient(g.x * T, g.y * T, 2, g.x * T, g.y * T, def.range * T)
-    grad.addColorStop(0, hot ? 'rgb(0,255,0)' : 'rgb(255,0,0)')
-    grad.addColorStop(1, hot ? 'rgb(0,120,0)' : 'rgb(120,0,0)')
+    grad.addColorStop(0, hot ? `rgb(0,${255 * k},0)` : `rgb(${255 * k},0,0)`)
+    grad.addColorStop(1, hot ? `rgb(0,${120 * k},0)` : `rgb(${120 * k},0,0)`)
     lg.fillStyle = grad
     polygon(lg, conePolygon(wing.grid, g, def))
     lg.fill()
-    glow(lg, g.x * T, g.y * T - 6, 12, (a) => `rgba(150,0,0,${a})`)
+    if (!cam) glow(lg, g.x * T, g.y * T - 6, 12, (a) => `rgba(150,0,0,${a})`)
   })
   const src = lg.getImageData(0, 0, AW, AH).data
   const out = shadeData.data
@@ -379,6 +381,36 @@ export function animating(now) {
   return !!wing && wing.paintings.some((_, k) => !(mask & (1 << k)) && glintAt(k, now) >= 0)
 }
 
+// ---------- cameras ----------
+
+const isCamera = (wing, i) => wing.guards[i]?.kind === 'camera'
+
+// A boxy camera on a bracket, on the wall face above its spot, lens turned
+// the way it looks.
+function cameraBody(g, gd) {
+  const x = P(gd.x),
+    y = P(gd.y) - 14
+  const dir = Math.cos(gd.a)
+  const down = Math.sin(gd.a) > 0.85
+  R(g, x - 1, y - 4, 3, 4, INK)
+  R(g, x, y - 4, 1, 3, '#6b7385')
+  R(g, x - 5, y - 1, 11, 7, INK)
+  R(g, x - 4, y, 9, 5, '#b9bfcc')
+  R(g, x - 4, y, 9, 1, '#e6e9f0')
+  R(g, x - 4, y + 4, 9, 1, '#7d8496')
+  // The lens.
+  const lx = down ? x - 1 : dir > 0 ? x + 3 : x - 5
+  const ly = down ? y + 4 : y + 1
+  R(g, lx, ly, 3, 3, INK)
+  R(g, lx + 1, ly + 1, 1, 1, '#5fa8ff')
+}
+function cameraLight(g, gd, on, hot) {
+  const dir = Math.cos(gd.a)
+  const x = P(gd.x) + (dir > 0 ? -3 : 3),
+    y = P(gd.y) - 13
+  R(g, x, y, 1, 1, on ? (hot ? '#ff5d6c' : '#ff8a5c') : '#5a2630')
+}
+
 // ---------- people ----------
 
 const moved = (a, b) => !!b && Math.hypot(a.x - b.x, a.y - b.y) > 0.002
@@ -442,11 +474,11 @@ export function drawScene(ctx, s) {
 
   const loot = wing.paintings.filter((_, i) => f.mask & (1 << i)).length
   const th = f.thief
-  const cast = f.guards.map((gd, i) => ({
-    x: gd.x,
-    y: gd.y,
-    img: guardSprite(gd.a, step(moved(gd, s.prev?.guards[i]), time), wing.guards[i].skin),
-  }))
+  const cast = []
+  f.guards.forEach((gd, i) => {
+    if (isCamera(wing, i)) return cameraBody(g, gd)
+    cast.push({ x: gd.x, y: gd.y, img: guardSprite(gd.a, step(moved(gd, s.prev?.guards[i]), time), wing.guards[i].skin) })
+  })
   cast.push({
     x: th.x,
     y: th.y,
@@ -456,6 +488,15 @@ export function drawScene(ctx, s) {
   for (const c of cast) shadowAt(g, P(c.x), P(c.y))
 
   lighting(wing, w, f.guards)
+
+  // A camera's field of view, dotted above the dark, and its light blinking.
+  f.guards.forEach((gd, i) => {
+    if (!isCamera(wing, i)) return
+    const pts = conePolygon(wing.grid, gd, wing.guards[i], 18)
+    const hot = gd.sus > 0.3
+    stamp(g, [...pts, pts[0]], 1, hot ? 'rgba(255,93,108,0.9)' : 'rgba(143,211,255,0.75)', [1, 2], Math.floor(time * 6))
+    cameraLight(g, gd, hot || Math.floor(time * 2) % 2 === 0, hot)
+  })
 
   // Planning marks sit above the dark so they always read.
   if (s.patrols)
@@ -509,6 +550,7 @@ export function drawScene(ctx, s) {
       const def = wing.guards[i]
       const pts = conePolygon(wing.grid, gd, def, 16)
       stamp(g, [...pts, pts[0]], 1, '#ffd98a', [1, 2])
+      if (isCamera(wing, i)) return
       g.globalAlpha = 0.5
       g.drawImage(guardSprite(gd.a, 0, def.skin), P(gd.x) - 9, P(gd.y) - 22)
       g.globalAlpha = 1
@@ -550,9 +592,10 @@ export function drawScene(ctx, s) {
     R(g, tx - 6, ty - 28, Math.max(1, Math.round(13 * pct)), 3, C.gold)
   } else if (th.wait && s.running) bubble(g, tx, ty - 24, '...', C.white)
 
-  f.guards.forEach((gd) => {
-    const gx = P(gd.x),
-      gy = P(gd.y) - 24
+  f.guards.forEach((gd, i) => {
+    const cam = isCamera(wing, i)
+    const gx = P(gd.x) + (cam ? 12 : 0),
+      gy = P(gd.y) - (cam ? 8 : 24)
     if (gd.mode === 'spot' || gd.sus > 0.55) bubble(g, gx, gy, '!', C.bad)
     else if (gd.mode === 'listen' || gd.sus > 0.02) bubble(g, gx, gy, '?', '#ffd36b')
   })

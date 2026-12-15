@@ -59,7 +59,7 @@ export function simulate(wing, knots, { interactive = false, adjustments = [], f
       const noise = { x: th.x, y: th.y }
       events.push({ type: 'step', t, ...noise })
       guards.forEach((g, i) => {
-        if (hear(g, wing.grid, noise, t)) events.push({ type: 'heard', g: i, t })
+        if (hear(g, wing.grid, noise, t, wing.guards[i])) events.push({ type: 'heard', g: i, t })
       })
     }
     if (th.y < EXIT_Y) {
@@ -85,13 +85,20 @@ export function simulate(wing, knots, { interactive = false, adjustments = [], f
           caught = { guard: i, touch: false }
           break
         }
-        if (g.sus > SPOT_AT) {
+        if (g.sus > SPOT_AT && def.kind === 'camera') {
+          // A camera keeps sweeping; it just raises the alarm once.
+          if (!g.alarm) events.push({ type: 'spot', g: i, t })
+          g.alarm = true
+        } else if (g.sus > SPOT_AT) {
           if (g.mode !== 'spot') events.push({ type: 'spot', g: i, t })
           g.mode = 'spot'
           g.look = Math.atan2(th.y - g.y, th.x - g.x)
           g.hold = 1
         }
-      } else g.sus = Math.max(0, g.sus - 0.45 * DT)
+      } else {
+        g.sus = Math.max(0, g.sus - 0.45 * DT)
+        if (g.sus < SPOT_AT / 2) g.alarm = false
+      }
     }
     if (film) frames.push(snapshot(t, th, guards, mask))
     if (caught) {
@@ -216,7 +223,11 @@ export function explain(wing, run) {
       g = wing.guards[c.guard],
       room = wing.rooms[c.room]?.name || 'gallery'
     let detail
-    if (c.touch)
+    if (g.kind === 'camera')
+      detail =
+        (c.lifting >= 0 ? 'The camera in the ' + room + ' saw you lifting “' + wing.paintings[c.lifting].title + '”.' : 'The camera in the ' + room + ' caught you.') +
+        ' Cameras can’t hear, but they never blink. Watch the sweep and cross while it looks away.'
+    else if (c.touch)
       detail = 'You walked right into ' + g.name + ' in the ' + room + '. Give guards a wider berth.'
     else if (c.lifting >= 0)
       detail =

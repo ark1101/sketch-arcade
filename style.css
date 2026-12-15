@@ -23,6 +23,28 @@
   font-display: swap;
   src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
 }
+/* Pixelify's 2 and 5 read as 8 at small sizes, so its digits come from Silkscreen. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(./assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
 
 :root {
   --ink: #07060d;

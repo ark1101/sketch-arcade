@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeNight, makeEndlessWing, makeWing, TEMPLATES, LEVEL_CAP } from '../src/level.js'
 import { COLS, ROWS, FLOOR, WALL_ROWS, tileAt, clearOf, solidAt } from '../src/grid.js'
-import { patrolAt } from '../src/guards.js'
+import { patrolAt, hear, sight } from '../src/guards.js'
 import { buildPath, blockedAt, RADIUS } from '../src/thief.js'
 import { simulate, preview, scoreRun, explain, DT } from '../src/sim.js'
 import { parseHash, dayShift } from '../src/rng.js'
@@ -217,4 +217,29 @@ test('endless wings get harder up to a cap, and stay beatable', () => {
   const a = makeWing('cap', LEVEL_CAP),
     b = makeWing('cap', LEVEL_CAP + 4)
   assert.equal(a.guards[0]?.range, b.guards[0]?.range)
+})
+
+test('cameras watch but never hear, and only on nights from their first', () => {
+  assert.equal(makeNight('2026-12-15').flatMap((w) => w.guards).filter((g) => g.kind === 'camera').length, 0)
+  const night = makeNight('2026-12-16')
+  assert.equal(night[0].guards.filter((g) => g.kind === 'camera').length, 0, 'the first wing stays gentle')
+  const w = night.find((x) => x.guards.some((g) => g.kind === 'camera'))
+  assert.ok(w)
+  const i = w.guards.findIndex((g) => g.kind === 'camera')
+  const def = w.guards[i]
+  const cam = { x: def.patrol.points[0].x, y: def.patrol.points[0].y, a: Math.PI / 2, mode: 'patrol' }
+  // Right in front of it: seen. A footstep next to it: not heard.
+  const front = { x: cam.x, y: cam.y + 2 }
+  assert.ok(sight(cam, def, w.grid, front) > 0)
+  assert.equal(hear({ ...cam }, w.grid, front, 1, def), false)
+  // A camera never touches: standing beside it is only a sighting, if that.
+  assert.notEqual(sight(cam, def, w.grid, { x: cam.x, y: cam.y + 0.3 }), 0)
+  // It sweeps in place.
+  for (let t = 0; t < def.patrol.period; t += 0.25) {
+    const p = patrolAt(def.patrol, t)
+    assert.equal(p.x, cam.x)
+    assert.equal(p.y, cam.y)
+  }
+  const caught = { reason: 'caught', taken: w.paintings.map(() => false), caught: { guard: i, touch: false, room: def.room, lifting: -1 }, time: 9 }
+  assert.match(explain(w, caught).detail, /camera/)
 })

@@ -88,6 +88,9 @@ const wing = () => night[index]
 const editing = () => phase === 'plan' || phase === 'pause'
 const pauseState = () => (phase === 'pause' && run?.state) || null
 const totalScore = () => results.reduce((n, r) => n + (r?.score.points ?? 0), 0)
+// While a scored run plays out, its result stays off the board.
+const hidden = (i) => phase === 'run' && !retry && i === index
+const shownTotal = () => results.reduce((n, r, i) => n + (hidden(i) ? 0 : (r?.score.points ?? 0)), 0)
 
 // The art is 240x304. The canvas holds a whole multiple of it at least as big as
 // the screen pixels it covers, so every art pixel is a crisp square.
@@ -537,7 +540,7 @@ const btn = (act, label, cls = '', ico = '', attrs = '') =>
 
 function renderBar() {
   $('#day').innerHTML = icon('moon', 15) + (mode === 'daily' ? 'Night of ' + prettyDay(day) : endless() ? 'Endless run' : 'Practice museum')
-  const total = totalScore()
+  const total = shownTotal()
   $('#challenge').textContent = target != null ? 'Beat ' + target + (total > target ? ' · done' : '') : ''
   const modes = { daily: btn('daily', 'Tonight', 'small'), practice: btn('practice', 'Practice', 'small'), endless: btn('endless', 'Endless', 'small') }
   delete modes[mode]
@@ -550,13 +553,13 @@ function renderBoard() {
   const from = endless() ? Math.max(0, night.length - 3) : 0
   const rows = night.slice(from).map((w, n) => {
     const i = from + n,
-      r = rs[i]
+      r = viewer || !hidden(i) ? rs[i] : null
     const cls = (r ? r.score.mark : i === index && phase !== 'end' ? 'now' : 'todo') + (viewer && i === index ? ' watching' : '')
     const name = endless() ? i + 1 + '. ' + w.name : w.name
     return `<li class="${cls}"><span class="sq" aria-hidden="true"></span><span class="name">${esc(name)}</span><span class="art" title="Paintings lifted">${r ? r.score.loot.length : 0}/${w.paintings.length} art</span><span class="pts">${r ? r.score.points : '–'}</span></li>`
   })
   $('#board').innerHTML =
-    `<div class="board-head"><span>${viewer ? 'Their run' : mode === 'daily' ? 'Tonight · 3 wings' : endless() ? 'Endless · best ' + (read(BEST)?.score ?? 0) : 'Practice · 3 wings'}</span><strong>${viewer ? their.total : totalScore()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
+    `<div class="board-head"><span>${viewer ? 'Their run' : mode === 'daily' ? 'Tonight · 3 wings' : endless() ? 'Endless · best ' + (read(BEST)?.score ?? 0) : 'Practice · 3 wings'}</span><strong>${viewer ? their.total : shownTotal()}<small>pts</small></strong></div><ol>${rows.join('')}</ol>`
 }
 
 const legend =
@@ -711,6 +714,7 @@ function help() {
 <p><b>Draw the route.</b> Drag from the thief. Tap anywhere to add a straight line. Drag a white point to move it, or drag the line to add a bend. Red means the route hits a wall.</p>
 <p><b>Wait.</b> Tap a point to wait there 1, 2 or 3 seconds. Tap the thief to wait before setting off. While you're still in the entrance doorway, nobody can see you.</p>
 <p><b>Mind the beams.</b> Guards see only inside their flashlight beam, and walls, plinths and display walls block it. A guard who glimpses you shows <b>?</b>. Stay in the light and they turn to stare (<b>!</b>). Get out of the beam fast or you're caught.</p>
+<p><b>Cameras.</b> From the second wing on, a camera may watch a gallery from the back wall. It sweeps on a timer and its view is dotted in blue. It can't hear you, but it never blinks.</p>
 <p><b>Stay quiet.</b> Long straight lines build speed, and speed is loud (orange on your route). Nearby guards turn toward footsteps. Bends slow you down.</p>
 <p><b>Read ahead.</b> Hover or drag along your route to see where every guard will be when you get there. <b>Watch</b> plays their rounds.</p>
 <p><b>Pauses.</b> The run pauses as you step into each new gallery. Redraw from there or keep going.</p>

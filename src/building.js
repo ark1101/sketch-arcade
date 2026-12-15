@@ -529,6 +529,9 @@ export function paintBuilding(wing) {
   wing.rooms.forEach((room, k) => {
     const row = ROOM_TOPS[k] - 1
     const busy = new Set(wing.paintings.filter((p) => p.j === row && p.face === 'down').map((p) => p.i))
+    // Keep the plaque clear of a camera on the same wall.
+    for (const c of wing.guards)
+      if (c.kind === 'camera' && c.room === k) for (let d = -1; d <= 1; d++) busy.add(Math.floor(c.patrol.points[0].x) + d)
     const d = doorCols.get(row)
     let best = null,
       run = []

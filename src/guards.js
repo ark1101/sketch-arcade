@@ -2,6 +2,7 @@ import { angleDiff, clamp, lerp, turnToward } from './geom.js'
 import { lineOfSight, OUTSIDE_Y } from './grid.js'
 
 export const PATROL_TURN = 3.0 // rad/s on rounds
+export const CAMERA_TURN = 0.8 // rad/s for a camera's sweep
 export const REACT_TURN = 4.5 // rad/s when a guard hears or sees something
 export const TOUCH = 0.6 // bumping into a guard is always a catch
 export const NOISE_RADIUS = 2.8
@@ -95,8 +96,8 @@ export function stepGuard(g, def, dt) {
 }
 
 // Footsteps carry through open floor, and half as far through a wall.
-export function hear(g, grid, noise, t) {
-  if (g.mode === 'spot') return false
+export function hear(g, grid, noise, t, def) {
+  if (g.mode === 'spot' || def?.kind === 'camera') return false
   const d = Math.hypot(noise.x - g.x, noise.y - g.y)
   const radius = lineOfSight(grid, g, noise) ? NOISE_RADIUS : NOISE_RADIUS / 2
   if (d > radius) return false
@@ -113,7 +114,7 @@ export function sight(g, def, grid, thief) {
   const dx = thief.x - g.x,
     dy = thief.y - g.y
   const d = Math.hypot(dx, dy)
-  if (d < TOUCH) return 0
+  if (d < TOUCH && def.kind !== 'camera') return 0
   if (d > def.range) return -1
   if (Math.abs(angleDiff(Math.atan2(dy, dx), g.a)) > def.half) return -1
   return lineOfSight(grid, g, thief) ? d : -1

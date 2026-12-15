@@ -1,6 +1,6 @@
 import { rng, pick, int, shuffle } from './rng.js'
 import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, ROOM_TOPS, WALL_ROWS, ROOM_H, tileAt } from './grid.js'
-import { compilePatrol, PATROL_TURN } from './guards.js'
+import { compilePatrol, PATROL_TURN, CAMERA_TURN } from './guards.js'
 
 const PI = Math.PI,
   H = PI / 2
@@ -148,16 +148,21 @@ export function makeEndlessWing(id, n, check = () => true, tries = 6) {
   return wing
 }
 
+// Security cameras arrived on this night. Earlier nights stay as they were,
+// so old saves and links still replay the same.
+export const CAMERAS_FROM = '2026-12-16'
+
 export function makeNight(seed) {
   const r = rng(seed + ':night')
   const names = shuffle(r, WINGS)
-  return Array.from({ length: WINGS_PER_NIGHT }, (_, i) => makeWing(seed, i, names[i]))
+  const cameras = !/^\d{4}-\d{2}-\d{2}$/.test(seed) || seed >= CAMERAS_FROM
+  return Array.from({ length: WINGS_PER_NIGHT }, (_, i) => makeWing(seed, i, names[i], { cameras }))
 }
 
 // Endless mode keeps going past the third wing; guards stop getting quicker here.
 export const LEVEL_CAP = 5
 
-export function makeWing(seed, index, name = 'Wing ' + (index + 1)) {
+export function makeWing(seed, index, name = 'Wing ' + (index + 1), { cameras = true } = {}) {
   const r = rng(seed + ':wing:' + index)
   const level = index
   const hard = Math.min(level, LEVEL_CAP)
@@ -257,6 +262,8 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1)) {
     return { ...s, room: k, value: values[n], title: name, art: art(r) }
   })
 
+  if (cameras) addCameras(rng(seed + ':cameras:' + index), level, grid, doors, paintings, guards)
+
   return {
     seed,
     index,
@@ -269,5 +276,58 @@ export function makeWing(seed, index, name = 'Wing ' + (index + 1)) {
     rooms,
     guards,
     paintings,
+  }
+}
+
+// Wall cameras from the second wing on: fixed to the back wall of a gallery,
+// sweeping on a timer. They can't hear, and they never turn to stare.
+function addCameras(r, level, grid, doors, paintings, guards) {
+  const count = level >= 4 ? 2 : level >= 1 ? 1 : 0
+  // Quieter galleries first, so a camera doesn't pile onto two guards.
+  const crowd = [0, 1, 2].map((k) => guards.filter((g) => g.room === k).length)
+  const order = shuffle(r, [0, 1, 2]).sort((a, b) => crowd[a] - crowd[b])
+  let placed = 0
+  for (const k of order) {
+    if (placed >= count) break
+    const top = ROOM_TOPS[k]
+    const exit = doors[k + 1] + 1,
+      entry = doors[k] + 1
+    const spots = []
+    for (let i = 1; i < COLS - 1; i++) {
+      const x = i + 0.5
+      if (tileAt(grid, i, top - 1) !== WALL || tileAt(grid, i, top) !== FLOOR) continue
+      if (Math.abs(x - exit) < 3 || Math.abs(x - entry) < 2) continue
+      if (paintings.some((p) => p.face === 'down' && p.j === top - 1 && Math.abs(p.i - i) < 2)) continue
+      spots.push(x)
+    }
+    if (!spots.length) continue
+    const x = pick(r, spots),
+      y = top + 0.25
+    // Aim at the middle of the gallery and sweep either side of it.
+    const mid = Math.atan2(ROOM_H / 2, 7.5 - x)
+    const span = 0.7 + r() * 0.25
+    const a0 = Math.max(0.15, mid - span),
+      a1 = Math.min(PI - 0.15, mid + span)
+    const dwell = 0.8 + r() * 0.6
+    const patrol = compilePatrol(
+      [
+        { x, y, look: a0, dwell },
+        { x, y, look: a1, dwell },
+      ],
+      1,
+      CAMERA_TURN,
+    )
+    guards.push({
+      id: guards.length,
+      name: 'the camera',
+      kind: 'camera',
+      skin: null,
+      room: k,
+      patrol,
+      phase: r() * patrol.period,
+      range: 4.6,
+      half: 0.3,
+    })
+    placed++
   }
 }

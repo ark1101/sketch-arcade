@@ -46,9 +46,10 @@ Notes:
   the current gallery, from the in-browser solver.
 - **Endless mode:** wing after wing, one try each, until you're caught. Guards speed
   up to a cap, every wing is solver-checked, and the best run is saved.
+- **Security cameras:** wall cameras that sweep on a timer, can't hear and never
+  react. They start with the night of 2026-12-16, so earlier nights replay unchanged.
 
 ## Frame Job, later
 
-- **Security cameras:** fixed sweeping cones that can't hear but never blink.
 - **Locked doors and keys:** an optional key that opens a shortcut.
 - **More layouts:** a staircase gallery, a hall of mirrors (beams reflect), a vault.
