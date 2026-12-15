@@ -287,6 +287,9 @@ function tickerText() {
   if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
   if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
+  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
+  const done = live.filter((it) => gameStats(it.id).today != null).length
+  if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
   bits.push('ALL EIGHT MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
   return bits.join('  *  ') + '  *  '
 }

@@ -557,6 +557,27 @@ function drawCabinet(g, item, v) {
   bulbs(g, sx - 2, sx + item.w + 1, y0, t, selected, item.color)
   bulbs(g, sx - 2, sx + item.w + 1, y0 + 20, t + 0.2, selected, item.color)
   if (hovered && !selected) R(g, sx - 2, y0 + 1, item.w + 4, 19, 'rgba(255,255,255,0.12)')
+  // A gold star on top once today's puzzle is done.
+  if (v.scores?.[item.id]?.today != null) {
+    const x = sx + 3,
+      y = y0 - 6
+    R(g, x + 2, y, 1, 7, INK)
+    R(g, x, y + 2, 5, 3, INK)
+    R(g, x - 1, y + 2, 7, 1, INK)
+    R(g, x + 1, y + 1, 3, 5, INK)
+    R(g, x + 2, y + 1, 1, 5, '#ffd36b')
+    R(g, x + 1, y + 3, 3, 1, '#ffd36b')
+    R(g, x, y + 2, 5, 1, '#ffd36b')
+    P(g, x + 1, y + 5, '#ffd36b')
+    P(g, x + 3, y + 5, '#ffd36b')
+    P(g, x + 2, y + 2, '#fff6cf')
+    const k = (t * 0.9 + v.i * 0.37) % 3
+    if (k < 0.3) {
+      const arm = Math.round(Math.sin((k / 0.3) * Math.PI) * 2)
+      R(g, x + 5 - arm, y, arm * 2 + 1, 1, '#fff6cf')
+      R(g, x + 5, y - arm, 1, arm * 2 + 1, '#fff6cf')
+    }
+  }
   // The screen: attract mode, scanlines, and a curved glass edge.
   const sc = screenCanvas(item.id)
   const on = v.power?.[item.id] ?? 1

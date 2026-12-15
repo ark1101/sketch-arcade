@@ -22,7 +22,8 @@ The home page is a little arcade you walk along, not a menu.
   and arrows on the card. The room scrolls in parallax and each cabinet leans in
   perspective as it passes.
 - **Every cabinet runs an attract demo** on its screen: a tiny looping preview of
-  how its game plays, then a HI SCORE page with your best and today's score.
+  how its game plays, then a HI SCORE page with your best and today's score. A gold
+  star lights up on top of each cabinet once you've done its puzzle today.
 - **Insert coin** on a playable cabinet: the coin flies into the slot, the screen
   says CREDIT 1, and the view falls into the screen. The game powers on like an old
   CRT. Its arcade button (top left) zooms you back out of the same cabinet.
