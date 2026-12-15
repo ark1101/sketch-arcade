@@ -58,7 +58,10 @@ Share links look like `#night/2026-12-15/838`: the same museum, with your score 
 | `src/thief.js` | Turns route knots into a path with rounded corners and walks it. Speed builds on straights and drops on turns. |
 | `src/sim.js` | A fixed 60 Hz simulation of a whole attempt, recorded frame by frame and played back. It pauses at each gallery; resuming replays the committed choices from the start. |
 | `src/editor.js` | Freehand strokes simplified (Ramer–Douglas–Peucker) into knots you can drag, insert, wait on and undo. |
-| `src/render.js` | Everything is drawn in code on one canvas: parquet floors, darkness with flashlight beams cut out of it, guards, thief and route. |
+| `src/pixel.js` | Pixel-art basics: a 240 × 304 art grid (16 pixels per tile), colour helpers, stable noise and a tiny 3 × 5 bitmap font. |
+| `src/building.js` | Paints each wing once: parquet, walls seen at a three-quarter angle with wallpaper and wainscot, rugs, plinths with sculptures, doorways and signs. |
+| `src/sprites.js` | Guards and thief drawn in code, four facings with a four-frame walk, outlined and cached. |
+| `src/render.js` | Composes each frame: dithered darkness with flashlight beams and lamps, people sorted by depth behind plinths and door frames, and the route, ghosts and markers on top. The small canvas is scaled up with square pixels. |
 | `src/main.js` | Game flow, panels, input, saving and sharing. |
 
 Saves keep only the routes you drew, never the results. On load the simulation
@@ -67,3 +70,5 @@ replays them, so a save can't disagree with the game.
 `tests/bot.js` is a blunt solver that plans gallery by gallery the way a player
 does. The test suite uses it to check that every wing of the next 30 nights can be
 escaped.
+
+Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

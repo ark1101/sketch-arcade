@@ -1,527 +1,530 @@
-import { TILE as S, COLS, ROWS, WIDTH, HEIGHT, FLOOR, WALL, PLINTH, DISPLAY, tileAt, solidAt, ROOM_TOPS } from './grid.js'
+// Draws a frame of the museum as pixel art. The scene is composed on a small
+// 240x304 canvas (16 art pixels per tile), then scaled up without smoothing.
+import { COLS, FLOOR, PLINTH, solidAt, tileAt } from './grid.js'
+import { T, AW, AH, INK, makeCanvas, ctx2d, R, ellipsePoints, drawText, textWidth } from './pixel.js'
+import { paintBuilding } from './building.js'
+import { guardSprite, thiefSprite } from './sprites.js'
 
 export const C = {
-  floorA: '#5a463a',
-  floorB: '#523f33',
-  seam: '#3a2c23',
-  wall: '#1c2440',
-  wallCap: '#222b47',
-  wallLine: '#0c1020',
-  display: '#202a4a',
-  trim: '#c9a347',
-  gold: '#e2b44c',
-  marble: '#ddd7ca',
-  marbleShade: '#aaa395',
-  exit: '#58f0a0',
   route: '#7cf5c4',
   loud: '#ff9a3c',
   bad: '#ff5d6c',
-  ink: '#0b0f1a',
-  guard: '#3a5fd0',
-  cap: '#18204a',
-  thief: '#151515',
-  scarf: '#a98bff',
-  sack: '#8c6a43',
+  gold: '#f2c14e',
   white: '#f6f3ea',
+  ink: INK,
 }
 
-const px = (v) => v * S
-function roundRect(g, x, y, w, h, r) {
-  g.beginPath()
-  g.roundRect(x, y, w, h, r)
-}
-function circle(g, x, y, r) {
-  g.beginPath()
-  g.arc(x, y, r, 0, Math.PI * 2)
+const P = (v) => Math.round(v * T)
+
+let art = null,
+  ag = null,
+  chars = null,
+  cg = null,
+  light = null,
+  lg = null,
+  shadeCanvas = null,
+  sg = null,
+  shadeData = null
+function surfaces() {
+  if (art) return
+  art = makeCanvas(AW, AH)
+  ag = ctx2d(art)
+  chars = makeCanvas(AW, AH)
+  cg = ctx2d(chars)
+  light = makeCanvas(AW, AH)
+  lg = ctx2d(light, { willReadFrequently: true })
+  shadeCanvas = makeCanvas(AW, AH)
+  sg = ctx2d(shadeCanvas)
+  shadeData = sg.createImageData(AW, AH)
 }
 
-// ---------- the building (drawn once per wing) ----------
+// ---------- per-wing cache ----------
 
-function paintFloor(g, i, j) {
-  const x = i * S,
-    y = j * S
-  g.fillStyle = (i + j) % 2 ? C.floorA : C.floorB
-  g.fillRect(x, y, S, S)
-  g.strokeStyle = C.seam
-  g.lineWidth = 1
-  g.beginPath()
-  // Alternate plank directions for a parquet look.
-  for (let k = 1; k < 4; k++) {
-    if ((i + j) % 2) {
-      g.moveTo(x, y + (k * S) / 4 + 0.5)
-      g.lineTo(x + S, y + (k * S) / 4 + 0.5)
-    } else {
-      g.moveTo(x + (k * S) / 4 + 0.5, y)
-      g.lineTo(x + (k * S) / 4 + 0.5, y + S)
-    }
-  }
-  g.stroke()
-  g.strokeStyle = 'rgba(0,0,0,0.25)'
-  g.strokeRect(x + 0.5, y + 0.5, S - 1, S - 1)
-}
-function paintWall(g, grid, i, j, type) {
-  const x = i * S,
-    y = j * S
-  g.fillStyle = type === DISPLAY ? C.display : C.wall
-  g.fillRect(x, y, S, S)
-  // Edges that meet the floor get a thin trim so rooms read clearly.
-  g.fillStyle = type === DISPLAY ? C.trim : '#39456b'
-  if (tileAt(grid, i, j - 1) === FLOOR) g.fillRect(x, y, S, 2)
-  if (tileAt(grid, i, j + 1) === FLOOR) g.fillRect(x, y + S - 2, S, 2)
-  if (tileAt(grid, i - 1, j) === FLOOR) g.fillRect(x, y, 2, S)
-  if (tileAt(grid, i + 1, j) === FLOOR) g.fillRect(x + S - 2, y, 2, S)
-}
-function paintPlinth(g, i, j, n) {
-  const x = i * S,
-    y = j * S
-  g.fillStyle = 'rgba(0,0,0,0.35)'
-  g.fillRect(x + 6, y + 8, S - 8, S - 8)
-  g.fillStyle = C.marbleShade
-  g.fillRect(x + 4, y + 4, S - 8, S - 8)
-  g.fillStyle = C.marble
-  g.fillRect(x + 4, y + 4, S - 10, S - 10)
-  // A different little sculpture on each plinth.
-  g.fillStyle = ['#8f9bb3', '#c58f5a', '#6f8f73', '#b9b3a6'][n % 4]
-  const cx = x + S / 2 - 1,
-    cy = y + S / 2 - 1
-  if (n % 3 === 0) {
-    circle(g, cx, cy, 6)
-    g.fill()
-  } else if (n % 3 === 1) {
-    g.beginPath()
-    g.moveTo(cx, cy - 8)
-    g.lineTo(cx + 7, cy + 6)
-    g.lineTo(cx - 7, cy + 6)
-    g.fill()
-  } else {
-    g.fillRect(cx - 5, cy - 6, 10, 12)
-    circle(g, cx, cy - 7, 4)
-    g.fill()
-  }
-}
-export function paintingRect(p) {
-  // Frames hang on the wall face that looks into the gallery.
-  return p.face === 'down'
-    ? { x: p.i * S + 1, y: p.j * S + S - 18, w: S - 2, h: 20 }
-    : { x: p.i * S + 1, y: p.j * S - 2, w: S - 2, h: 20 }
-}
-function paintArt(g, p) {
-  const r = paintingRect(p)
-  g.fillStyle = 'rgba(0,0,0,0.4)'
-  g.fillRect(r.x + 2, r.y + 2, r.w, r.h)
-  g.fillStyle = C.gold
-  g.fillRect(r.x, r.y, r.w, r.h)
-  g.fillStyle = '#8a6a26'
-  g.fillRect(r.x + 1, r.y + r.h - 2, r.w - 1, 1)
-  const ix = r.x + 3,
-    iy = r.y + 3,
-    iw = r.w - 6,
-    ih = r.h - 6
-  g.save()
-  g.beginPath()
-  g.rect(ix, iy, iw, ih)
-  g.clip()
-  g.fillStyle = p.art.bg
-  g.fillRect(ix, iy, iw, ih)
-  for (const s of p.art.shapes) {
-    g.fillStyle = s.color
-    const sx = ix + s.x * iw,
-      sy = iy + s.y * ih
-    if (s.kind === 'circle') {
-      circle(g, sx, sy, (s.w * ih) / 1.6)
-      g.fill()
-    } else if (s.kind === 'band') g.fillRect(ix, sy, iw, Math.max(1.5, s.h * ih * 0.5))
-    else g.fillRect(sx - (s.w * iw) / 2, sy - (s.h * ih) / 2, s.w * iw, s.h * ih)
-  }
-  g.restore()
-  // Value pips under the frame: one per hundred.
-  g.fillStyle = C.gold
-  for (let k = 0; k < p.value / 100; k++) g.fillRect(r.x + r.w / 2 - 6 + k * 5, p.face === 'down' ? r.y + r.h + 2 : r.y - 4, 3, 2)
+const wings = new Map()
+function prepared(wing) {
+  const key = wing.seed + ':' + wing.index
+  let w = wings.get(key)
+  if (w) return w
+  w = paintBuilding(wing)
+  w.ambient = ambientLight(wing, w)
+  if (wings.size > 6) wings.clear()
+  wings.set(key, w)
+  return w
 }
 
-export function paintBuilding(wing, scale) {
-  const c = document.createElement('canvas')
-  c.width = WIDTH * scale
-  c.height = HEIGHT * scale
-  const g = c.getContext('2d')
-  g.scale(scale, scale)
-  g.fillStyle = C.ink
-  g.fillRect(0, 0, WIDTH, HEIGHT)
-  let n = 0
-  for (let j = 0; j < ROWS; j++)
-    for (let i = 0; i < COLS; i++) {
-      const t = tileAt(wing.grid, i, j)
-      if (t === FLOOR || t === PLINTH) paintFloor(g, i, j)
-      if (t === WALL || t === DISPLAY) paintWall(g, wing.grid, i, j, t)
-      if (t === PLINTH) paintPlinth(g, i, j, n++ + wing.index)
-    }
-  // Doorways: the entrance mat, inner thresholds and the green exit.
-  const [entry, , , exit] = wing.doors
-  g.fillStyle = '#2a2f3a'
-  g.fillRect(entry * S + 3, 18 * S + 4, 2 * S - 6, S - 8)
-  g.fillStyle = '#9aa3b8'
-  g.font = '700 9px system-ui, sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText('IN', (entry + 1) * S, 18.5 * S)
-  for (const k of [1, 2]) {
-    g.fillStyle = 'rgba(0,0,0,0.35)'
-    g.fillRect(wing.doors[k] * S, [0, 12, 6][k] * S + 6, 2 * S, S - 12)
+function glow(g, x, y, r, color) {
+  const grad = g.createRadialGradient(x, y, 0, x, y, r)
+  grad.addColorStop(0, color(1))
+  grad.addColorStop(0.55, color(0.6))
+  grad.addColorStop(1, color(0))
+  g.fillStyle = grad
+  g.fillRect(x - r, y - r, r * 2, r * 2)
+}
+
+// Lights that never move: picture lights, the lanterns at the door and the
+// green glow of the exit. Red is warm light, blue is the exit's green.
+function ambientLight(wing, w) {
+  const c = makeCanvas(AW, AH)
+  const g = ctx2d(c)
+  g.globalCompositeOperation = 'lighter'
+  const warm = (k) => (a) => `rgba(255,0,0,${a * k})`
+  for (const p of wing.paintings) {
+    if (p.face === 'down') glow(g, p.i * T + 8, p.j * T + 9, 14, warm(1))
+    else glow(g, p.i * T + 8, (p.j - 1) * T + 7, 13, warm(1))
   }
-  const glow = g.createRadialGradient((exit + 1) * S, 0.6 * S, 2, (exit + 1) * S, 0.6 * S, 2.4 * S)
-  glow.addColorStop(0, 'rgba(88,240,160,0.55)')
-  glow.addColorStop(1, 'rgba(88,240,160,0)')
-  g.fillStyle = glow
-  g.fillRect((exit - 2) * S, 0, 6 * S, 3 * S)
-  g.fillStyle = '#0d3b27'
-  g.fillRect(exit * S + 6, 4, 2 * S - 12, 14)
-  g.fillStyle = C.exit
-  g.font = '800 10px system-ui, sans-serif'
-  g.fillText('EXIT', (exit + 1) * S, 11.5)
-  // Gallery names, quietly, in the corner of each room.
-  g.textAlign = 'left'
-  g.font = '600 9px system-ui, sans-serif'
-  g.fillStyle = 'rgba(226,180,76,0.55)'
-  wing.rooms.forEach((room, k) => g.fillText(room.name.toUpperCase(), S + 4, ROOM_TOPS[k] * S + 9))
+  for (const l of w.lanterns) glow(g, l.x, l.y, 16, warm(0.85))
+  glow(g, w.exit.x, w.exit.y, 46, (a) => `rgba(0,0,255,${a})`)
   return c
 }
 
 // ---------- light and dark ----------
 
-let lightCanvas = null
 export function conePolygon(grid, g, def, rays = 30) {
-  const pts = [{ x: px(g.x), y: px(g.y) }]
+  const pts = [{ x: g.x, y: g.y }]
   for (let k = 0; k <= rays; k++) {
     const a = g.a - def.half + (2 * def.half * k) / rays
     const dx = Math.cos(a),
       dy = Math.sin(a)
     let d = 0.3
     while (d < def.range && !solidAt(grid, g.x + dx * d, g.y + dy * d)) d += 0.06
-    pts.push({ x: px(g.x + dx * Math.min(d, def.range)), y: px(g.y + dy * Math.min(d, def.range)) })
+    d = Math.min(d, def.range)
+    pts.push({ x: g.x + dx * d, y: g.y + dy * d })
   }
   return pts
 }
 function polygon(g, pts) {
   g.beginPath()
-  pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)))
+  pts.forEach((p, i) => (i ? g.lineTo(p.x * T, p.y * T) : g.moveTo(p.x * T, p.y * T)))
   g.closePath()
 }
-function lighting(ctx, scale, wing, guards, dark) {
-  if (!lightCanvas) lightCanvas = document.createElement('canvas')
-  if (lightCanvas.width !== WIDTH * scale) {
-    lightCanvas.width = WIDTH * scale
-    lightCanvas.height = HEIGHT * scale
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
+const DARK = 0.5
+let vignette = null
+function vignetteMap() {
+  if (vignette) return vignette
+  vignette = new Float32Array(AW * AH)
+  for (let y = 0; y < AH; y++)
+    for (let x = 0; x < AW; x++) {
+      const dx = (x - AW / 2) / (AW / 2),
+        dy = (y - AH / 2) / (AH / 2)
+      const d = Math.sqrt(dx * dx * 0.8 + dy * dy * 0.6)
+      vignette[y * AW + x] = Math.max(0, d - 0.6) * 0.25
+    }
+  return vignette
+}
+
+function lighting(wing, w, guards) {
+  lg.globalCompositeOperation = 'source-over'
+  lg.fillStyle = '#000'
+  lg.fillRect(0, 0, AW, AH)
+  lg.globalCompositeOperation = 'lighter'
+  lg.drawImage(w.ambient, 0, 0)
+  guards.forEach((g, i) => {
+    const def = wing.guards[i]
+    const hot = g.mode === 'spot'
+    const grad = lg.createRadialGradient(g.x * T, g.y * T, 2, g.x * T, g.y * T, def.range * T)
+    grad.addColorStop(0, hot ? 'rgb(0,255,0)' : 'rgb(255,0,0)')
+    grad.addColorStop(1, hot ? 'rgb(0,120,0)' : 'rgb(120,0,0)')
+    lg.fillStyle = grad
+    polygon(lg, conePolygon(wing.grid, g, def))
+    lg.fill()
+    glow(lg, g.x * T, g.y * T - 6, 12, (a) => `rgba(150,0,0,${a})`)
+  })
+  const src = lg.getImageData(0, 0, AW, AH).data
+  const out = shadeData.data
+  const vig = vignetteMap()
+  for (let y = 0, p = 0; y < AH; y++) {
+    const row = (y & 3) * 4
+    for (let x = 0; x < AW; x++, p++) {
+      const o = p * 4
+      const r = src[o],
+        gr = src[o + 1],
+        b = src[o + 2]
+      const sum = r + gr + b
+      let lit = sum / 255
+      if (lit > 1) lit = 1
+      let lvl = Math.floor(lit * 3 + BAYER[row + (x & 3)]) / 3
+      if (lvl > 1) lvl = 1
+      if (lvl <= 0) {
+        out[o] = 6
+        out[o + 1] = 8
+        out[o + 2] = 22
+        out[o + 3] = Math.min(255, (DARK + vig[p]) * 255)
+        continue
+      }
+      // Tint by where the light comes from: warm lamps, red alarm, green exit.
+      const tr = (r * 255 + gr * 255 + b * 80) / sum,
+        tg = (r * 214 + gr * 86 + b * 240) / sum,
+        tb = (r * 140 + gr * 72 + b * 150) / sum
+      const keep = 1 - lvl
+      out[o] = 6 * keep + tr * lvl
+      out[o + 1] = 8 * keep + tg * lvl
+      out[o + 2] = 22 * keep + tb * lvl
+      out[o + 3] = (DARK * keep + 0.17 * lvl) * 255
+    }
   }
-  const L = lightCanvas.getContext('2d')
-  L.setTransform(scale, 0, 0, scale, 0, 0)
-  L.globalCompositeOperation = 'source-over'
-  L.clearRect(0, 0, WIDTH, HEIGHT)
-  L.fillStyle = `rgba(3,5,16,${dark})`
-  L.fillRect(0, 0, WIDTH, HEIGHT)
-  L.globalCompositeOperation = 'destination-out'
-  const cones = guards.map((g, i) => conePolygon(wing.grid, g, wing.guards[i]))
-  cones.forEach((pts, i) => {
-    const g = guards[i],
-      r = px(wing.guards[i].range)
-    const grad = L.createRadialGradient(px(g.x), px(g.y), 4, px(g.x), px(g.y), r)
-    grad.addColorStop(0, 'rgba(0,0,0,1)')
-    grad.addColorStop(1, 'rgba(0,0,0,0.55)')
-    L.fillStyle = grad
-    polygon(L, pts)
-    L.fill()
+  sg.putImageData(shadeData, 0, 0)
+  ag.drawImage(shadeCanvas, 0, 0)
+}
+
+// ---------- pixel strokes ----------
+
+// Stamp squares along a polyline (in tiles). dash = [on, off] in art pixels.
+function stamp(g, pts, size, color, dash = null, phase = 0) {
+  if (pts.length < 2) return
+  g.fillStyle = color
+  const off = Math.floor(size / 2)
+  let s = phase,
+    lx = null,
+    ly = null
+  for (let i = 1; i < pts.length; i++) {
+    const ax = pts[i - 1].x * T,
+      ay = pts[i - 1].y * T,
+      bx = pts[i].x * T,
+      by = pts[i].y * T
+    const len = Math.hypot(bx - ax, by - ay)
+    const n = Math.max(1, Math.ceil(len * 2))
+    for (let k = 0; k <= n; k++) {
+      const x = Math.floor(ax + ((bx - ax) * k) / n),
+        y = Math.floor(ay + ((by - ay) * k) / n)
+      const d = s + (len * k) / n
+      if (x === lx && y === ly) continue
+      if (dash && d % (dash[0] + dash[1]) >= dash[0]) continue
+      lx = x
+      ly = y
+      g.fillRect(x - off, y - off, size, size)
+    }
+    s += len
+  }
+  return s
+}
+
+function line(g, pts, color, dash) {
+  stamp(g, pts, 4, INK, dash)
+  stamp(g, pts, 2, color, dash)
+}
+
+function ring(g, x, y, rx, ry, color, every = 1) {
+  g.fillStyle = color
+  ellipsePoints(rx, ry).forEach(([dx, dy], k) => {
+    if (k % every === 0) g.fillRect(x + dx, y + dy, 1, 1)
   })
-  const exit = (wing.doors[3] + 1) * S
-  const glow = L.createRadialGradient(exit, 10, 2, exit, 10, 2.2 * S)
-  glow.addColorStop(0, 'rgba(0,0,0,0.9)')
-  glow.addColorStop(1, 'rgba(0,0,0,0)')
-  L.fillStyle = glow
-  L.fillRect(exit - 3 * S, 0, 6 * S, 3 * S)
-  ctx.drawImage(lightCanvas, 0, 0, WIDTH, HEIGHT)
-  // Warm beams on top.
-  ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-  cones.forEach((pts, i) => {
-    const g = guards[i],
-      r = px(wing.guards[i].range)
-    const grad = ctx.createRadialGradient(px(g.x), px(g.y), 4, px(g.x), px(g.y), r)
-    const hot = g.mode === 'spot' ? '255,110,90' : '255,214,130'
-    grad.addColorStop(0, `rgba(${hot},0.30)`)
-    grad.addColorStop(1, `rgba(${hot},0.03)`)
-    ctx.fillStyle = grad
-    polygon(ctx, pts)
-    ctx.fill()
+}
+function thickRing(g, x, y, rx, ry, color) {
+  for (const [dx, dy] of ellipsePoints(rx, ry)) R(g, x + dx - 1, y + dy - 1, 3, 3, INK)
+  ring(g, x, y, rx, ry, color)
+}
+
+function knot(g, x, y, big) {
+  const s = big ? 7 : 5,
+    h = Math.floor(s / 2)
+  R(g, x - h - 1, y - h, s + 2, s, INK)
+  R(g, x - h, y - h - 1, s, s + 2, INK)
+  R(g, x - h, y - h, s, s, C.white)
+  R(g, x - h, y + h, s, 1, '#c9c3b4')
+  R(g, x + h, y - h, 1, s, '#c9c3b4')
+}
+
+function tag(g, x, y, text, fill = C.white, color = INK) {
+  const w = textWidth(text) + 4
+  R(g, x - 1, y - 1, w + 2, 9, INK)
+  R(g, x, y, w, 7, fill)
+  drawText(g, text, x + 2, y + 1, color)
+}
+
+function diamond(g, x, y, r, color) {
+  for (let dy = -r - 1; dy <= r + 1; dy++) {
+    const half = r + 1 - Math.abs(dy)
+    R(g, x - half, y + dy, half * 2 + 1, 1, INK)
+  }
+  for (let dy = -r; dy <= r; dy++) {
+    const half = r - Math.abs(dy)
+    R(g, x - half, y + dy, half * 2 + 1, 1, color)
+  }
+  R(g, x, y - r + 1, 1, 1, '#fff6cf')
+}
+
+function cross(g, x, y, color) {
+  for (let k = -3; k <= 3; k++) {
+    R(g, x + k - 1, y + k - 1, 3, 3, INK)
+    R(g, x + k - 1, y - k - 1, 3, 3, INK)
+  }
+  for (let k = -3; k <= 3; k++) {
+    R(g, x + k, y + k, 1, 1, color)
+    R(g, x + k, y - k, 1, 1, color)
+  }
+}
+
+// ---------- paintings ----------
+
+function pips(g, cx, y, value) {
+  const n = value / 100,
+    w = n * 3 - 1
+  for (let k = 0; k < n; k++) {
+    R(g, cx - Math.floor(w / 2) + k * 3 - 1, y - 1, 4, 4, INK)
+  }
+  for (let k = 0; k < n; k++) {
+    R(g, cx - Math.floor(w / 2) + k * 3, y, 2, 2, '#ffd36b')
+    R(g, cx - Math.floor(w / 2) + k * 3, y, 1, 1, '#fff3c4')
+  }
+}
+
+function frame(g, x, y, w, h) {
+  R(g, x - 1, y - 1, w + 2, h + 2, INK)
+  R(g, x, y, w, h, '#d9a840')
+  R(g, x, y, w, 1, '#f6d27a')
+  R(g, x, y, 1, h, '#f6d27a')
+  R(g, x, y + h - 1, w, 1, '#8f6a22')
+  R(g, x + w - 1, y, 1, h, '#8f6a22')
+  for (const [cx, cy] of [
+    [x, y],
+    [x + w - 1, y],
+    [x, y + h - 1],
+    [x + w - 1, y + h - 1],
+  ])
+    R(g, cx, cy, 1, 1, '#ffe9a8')
+}
+
+function drawPaintings(g, wing, w, mask) {
+  wing.paintings.forEach((p, k) => {
+    const taken = mask & (1 << k)
+    if (p.face === 'down') {
+      const x0 = p.i * T,
+        y0 = p.j * T
+      // Picture light.
+      R(g, x0 + 4, y0 + 1, 8, 2, INK)
+      R(g, x0 + 5, y0 + 1, 6, 1, '#c9a347')
+      R(g, x0 + 7, y0 + 2, 2, 1, '#6b5530')
+      if (taken) {
+        // Where the frame hung, the wallpaper is brighter, and the nail is bare.
+        R(g, x0 + 1, y0 + 3, 14, 10, 'rgba(255,240,210,0.16)')
+        for (let x = 1; x < 15; x += 2) {
+          R(g, x0 + x, y0 + 3, 1, 1, '#c99a42')
+          R(g, x0 + x, y0 + 12, 1, 1, '#c99a42')
+        }
+        for (let y = 4; y < 12; y += 2) {
+          R(g, x0 + 1, y0 + y, 1, 1, '#c99a42')
+          R(g, x0 + 14, y0 + y, 1, 1, '#c99a42')
+        }
+        R(g, x0 + 7, y0 + 5, 2, 1, '#9a9aa6')
+        return
+      }
+      frame(g, x0 + 1, y0 + 3, 14, 10)
+      g.drawImage(w.art[k], x0 + 2, y0 + 4)
+      pips(g, x0 + 8, y0 + 13, p.value)
+    } else {
+      // Paintings on the far side of a wall stand on an easel in front of it.
+      const x0 = p.i * T,
+        y0 = (p.j - 1) * T
+      const wood = '#7a4e2c',
+        woodD = '#4e3019'
+      R(g, x0 + 2, y0 + 15, 12, 1, 'rgba(0,0,0,0.4)')
+      for (let k = 0; k < 6; k++) {
+        R(g, x0 + 4 - Math.floor(k / 3), y0 + 10 + k, 2, 1, INK)
+        R(g, x0 + 10 + Math.floor(k / 3), y0 + 10 + k, 2, 1, INK)
+      }
+      for (let k = 0; k < 6; k++) {
+        R(g, x0 + 4 - Math.floor(k / 3), y0 + 10 + k, 1, 1, wood)
+        R(g, x0 + 11 + Math.floor(k / 3), y0 + 10 + k, 1, 1, woodD)
+      }
+      R(g, x0 + 7, y0, 2, 11, INK)
+      R(g, x0 + 7, y0 + 1, 1, 9, woodD)
+      R(g, x0 + 2, y0 + 10, 12, 2, INK)
+      R(g, x0 + 3, y0 + 10, 10, 1, wood)
+      if (taken) return
+      frame(g, x0 + 1, y0 + 1, 14, 9)
+      g.drawImage(w.art[k], x0 + 2, y0 + 2, 12, 7)
+      pips(g, x0 + 8, y0 + 13, p.value)
+    }
   })
-  ctx.restore()
 }
 
 // ---------- people ----------
 
-export function drawGuard(g, x, y, a, skin, alpha = 1) {
-  g.save()
-  g.globalAlpha = alpha
-  g.translate(px(x), px(y))
-  g.fillStyle = 'rgba(0,0,0,0.35)'
-  g.beginPath()
-  g.ellipse(1.5, 2, 11, 9, 0, 0, Math.PI * 2)
-  g.fill()
-  g.rotate(a)
-  // Flashlight arm.
-  g.fillStyle = C.cap
-  g.fillRect(2, 5, 9, 4)
-  g.fillStyle = '#ffe9a6'
-  g.fillRect(10, 4.5, 4, 5)
-  // Shoulders.
-  roundRect(g, -6, -11, 12, 22, 5)
-  g.fillStyle = C.guard
-  g.fill()
-  g.lineWidth = 1.5
-  g.strokeStyle = C.ink
-  g.stroke()
-  // Head and cap with a brim to show where they face.
-  circle(g, 0, 0, 6)
-  g.fillStyle = skin
-  g.fill()
-  g.stroke()
-  g.beginPath()
-  g.arc(0, 0, 6, Math.PI / 2, (Math.PI * 3) / 2)
-  g.fillStyle = C.cap
-  g.fill()
-  g.fillRect(3, -4, 5, 8)
-  g.restore()
+const moved = (a, b) => !!b && Math.hypot(a.x - b.x, a.y - b.y) > 0.002
+const step = (moving, time) => (moving ? Math.floor(time * 8) % 4 : 0)
+
+function shadowAt(g, x, y) {
+  R(g, x - 4, y - 1, 9, 2, 'rgba(0,0,0,0.4)')
+  R(g, x - 3, y + 1, 7, 1, 'rgba(0,0,0,0.25)')
 }
 
-export function drawThief(g, x, y, a, loot = 0, alpha = 1) {
-  g.save()
-  g.globalAlpha = alpha
-  g.translate(px(x), px(y))
-  g.fillStyle = 'rgba(0,0,0,0.35)'
-  g.beginPath()
-  g.ellipse(1.5, 2, 10, 8, 0, 0, Math.PI * 2)
-  g.fill()
-  g.rotate(a)
-  // The sack gets fuller with every painting.
-  circle(g, -7, 0, 4 + Math.min(loot, 3) * 1.3)
-  g.fillStyle = C.sack
-  g.fill()
-  g.strokeStyle = C.ink
-  g.lineWidth = 1.5
-  g.stroke()
-  roundRect(g, -5, -9, 10, 18, 5)
-  g.fillStyle = C.thief
-  g.fill()
-  g.strokeStyle = '#3c3c46'
-  g.stroke()
-  circle(g, 0.5, 0, 5.5)
-  g.fillStyle = '#242424'
-  g.fill()
-  g.fillStyle = C.scarf
-  g.fillRect(1.5, -5, 3, 10)
-  g.fillStyle = C.white
-  g.fillRect(3, -3, 1.5, 1.5)
-  g.fillRect(3, 1.5, 1.5, 1.5)
-  g.restore()
+// Characters go on their own layer so plinths and door frames in front of
+// them can cut them out, then the layer goes on top of the darkness.
+function people(wing, w, list) {
+  cg.clearRect(0, 0, AW, AH)
+  const items = list.map((c) => ({ ...c, base: c.y }))
+  for (const p of w.props) items.push({ prop: p, base: p.base })
+  const rows = new Set(list.map((c) => Math.floor(c.y)))
+  for (const j of rows)
+    for (let i = 0; i < COLS; i++) {
+      const t = tileAt(wing.grid, i, j)
+      if (t !== FLOOR && t !== PLINTH) items.push({ tile: { i, j }, base: j + 1 })
+    }
+  items.sort((a, b) => a.base - b.base || (a.img ? -1 : 1))
+  for (const it of items) {
+    if (it.img) {
+      cg.globalCompositeOperation = 'source-over'
+      cg.globalAlpha = it.alpha ?? 1
+      cg.drawImage(it.img, P(it.x) - 9, P(it.y) - 22)
+      cg.globalAlpha = 1
+    } else {
+      cg.globalCompositeOperation = 'destination-out'
+      if (it.prop) cg.drawImage(it.prop.img, it.prop.x, it.prop.y)
+      else cg.fillRect(it.tile.i * T, it.tile.j * T, T, T)
+    }
+  }
+  cg.globalCompositeOperation = 'source-over'
+  ag.drawImage(chars, 0, 0)
 }
 
-function bubble(g, x, y, text, color) {
-  g.save()
-  g.font = '800 12px system-ui, sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  roundRect(g, x - 8, y - 9, 16, 16, 5)
-  g.fillStyle = color
-  g.fill()
-  g.fillStyle = C.ink
-  g.fillText(text, x, y)
-  g.restore()
+function bubble(g, x, y, glyph, fill) {
+  R(g, x - 5, y - 9, 11, 9, INK)
+  R(g, x - 4, y - 10, 9, 11, INK)
+  R(g, x - 4, y - 9, 9, 9, fill)
+  R(g, x - 1, y + 1, 3, 2, INK)
+  R(g, x, y, 1, 2, fill)
+  drawText(g, glyph, x, y - 7, INK, { center: true })
 }
 
-// ---------- routes ----------
+// ---------- the whole frame ----------
 
-function stroke(g, pts, width, color, dash = []) {
-  if (pts.length < 2) return
-  g.beginPath()
-  pts.forEach((p, i) => (i ? g.lineTo(px(p.x), px(p.y)) : g.moveTo(px(p.x), px(p.y))))
-  g.setLineDash(dash)
-  g.lineWidth = width
-  g.strokeStyle = color
-  g.lineJoin = g.lineCap = 'round'
-  g.stroke()
-  g.setLineDash([])
-}
-function waitBadge(g, x, y, wait) {
-  g.save()
-  g.font = '800 10px system-ui, sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  roundRect(g, px(x) + 6, px(y) - 17, 22, 13, 4)
-  g.fillStyle = C.white
-  g.fill()
-  g.fillStyle = C.ink
-  g.fillText(wait + 's', px(x) + 17, px(y) - 10.5)
-  g.restore()
+export function drawScene(ctx, s) {
+  surfaces()
+  const { wing, frame: f } = s
+  const w = prepared(wing)
+  const time = s.time || 0
+  const g = ag
+  g.globalAlpha = 1
+  g.drawImage(w.image, 0, 0)
+  drawPaintings(g, wing, w, f.mask)
+
+  const loot = wing.paintings.filter((_, i) => f.mask & (1 << i)).length
+  const th = f.thief
+  const cast = f.guards.map((gd, i) => ({
+    x: gd.x,
+    y: gd.y,
+    img: guardSprite(gd.a, step(moved(gd, s.prev?.guards[i]), time), wing.guards[i].skin),
+  }))
+  cast.push({ x: th.x, y: th.y, img: thiefSprite(th.a, step(th.moving && !th.lift && !th.wait, time), loot) })
+  for (const c of cast) shadowAt(g, P(c.x), P(c.y))
+
+  lighting(wing, w, f.guards)
+
+  // Planning marks sit above the dark so they always read.
+  if (s.patrols)
+    wing.guards.forEach((def) => {
+      const pts = def.patrol.points
+      if (pts.length > 1 && pts.some((p) => p.x !== pts[0].x || p.y !== pts[0].y))
+        stamp(g, [...pts, pts[0]], 1, 'rgba(170,195,255,0.55)', [1, 3])
+    })
+  if (s.trail?.length) {
+    // Footprints along the way already walked, left and right in turn.
+    const gap = 4 / T
+    let side = 1,
+      acc = 0
+    g.fillStyle = 'rgba(246,243,234,0.55)'
+    for (let i = 1; i < s.trail.length; i++) {
+      const a = s.trail[i - 1],
+        b = s.trail[i]
+      const d = Math.hypot(b.x - a.x, b.y - a.y)
+      if (d < 1e-6) continue
+      const nx = -(b.y - a.y) / d,
+        ny = (b.x - a.x) / d
+      for (acc += d; acc >= gap; acc -= gap) {
+        const u = 1 - (acc - gap) / d
+        const x = a.x + (b.x - a.x) * u,
+          y = a.y + (b.y - a.y) * u
+        g.fillRect(Math.round(x * T + nx * 1.5 * side), Math.round(y * T + ny * 1.5 * side), 1, 1)
+        side = -side
+      }
+    }
+  }
+  if (s.plan) drawPlan(g, s.plan)
+
+  if (s.ghosts) {
+    s.ghosts.guards.forEach((gd, i) => {
+      const def = wing.guards[i]
+      const pts = conePolygon(wing.grid, gd, def, 16)
+      stamp(g, [...pts, pts[0]], 1, '#ffd98a', [1, 2])
+      g.globalAlpha = 0.5
+      g.drawImage(guardSprite(gd.a, 0, def.skin), P(gd.x) - 9, P(gd.y) - 22)
+      g.globalAlpha = 1
+    })
+    const at = s.ghosts.at
+    thickRing(g, P(at.x), P(at.y), 5, 5, C.white)
+    drawText(g, s.ghosts.label, P(at.x), P(at.y) - 14, C.white, { outline: INK, center: true })
+  }
+
+  for (const e of s.rings || []) {
+    const age = e.age / 0.6
+    const r = Math.round(3 + age * 16)
+    g.globalAlpha = Math.max(0, 0.85 * (1 - age))
+    ring(g, P(e.x), P(e.y), r, Math.round(r * 0.8), C.loud)
+    g.globalAlpha = 1
+  }
+
+  const tx = P(th.x),
+    ty = P(th.y)
+  if (s.caught) thickRing(g, tx, ty - 6, 11, 11, C.bad)
+  thickRing(g, tx, ty, 7, 3, s.caught ? C.bad : C.route)
+
+  people(wing, w, cast)
+
+  if (th.lift) {
+    const pct = th.liftP ?? 0.5
+    R(g, tx - 7, ty - 29, 15, 5, INK)
+    R(g, tx - 6, ty - 28, 13, 3, '#3a2c10')
+    R(g, tx - 6, ty - 28, Math.max(1, Math.round(13 * pct)), 3, C.gold)
+  } else if (th.wait && s.running) bubble(g, tx, ty - 24, '...', C.white)
+
+  f.guards.forEach((gd) => {
+    const gx = P(gd.x),
+      gy = P(gd.y) - 24
+    if (gd.mode === 'spot' || gd.sus > 0.55) bubble(g, gx, gy, '!', C.bad)
+    else if (gd.mode === 'listen' || gd.sus > 0.02) bubble(g, gx, gy, '?', '#ffd36b')
+  })
+  for (const pop of s.pops || []) {
+    g.globalAlpha = Math.max(0, 1 - pop.age)
+    drawText(g, pop.text, P(pop.x), P(pop.y) - 32 - pop.age * 10, C.gold, { outline: INK, center: true })
+    g.globalAlpha = 1
+  }
+
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(art, 0, 0, ctx.canvas.width, ctx.canvas.height)
 }
 
 function drawPlan(g, plan) {
   const { path, blocked, samples, grabs, knots, origin, hold, escaped } = plan
   if (blocked >= 0) {
-    stroke(g, path.slice(0, blocked + 1), 6, 'rgba(0,0,0,0.5)')
-    stroke(g, path.slice(0, blocked), 3, C.route)
-    stroke(g, path.slice(Math.max(0, blocked - 1)), 3, C.bad, [6, 5])
+    line(g, path.slice(0, blocked + 1), C.route)
+    const rest = path.slice(Math.max(0, blocked - 1))
+    stamp(g, rest, 4, INK, [4, 3])
+    stamp(g, rest, 2, C.bad, [4, 3])
     const p = path[blocked]
-    g.strokeStyle = C.bad
-    g.lineWidth = 3
-    g.beginPath()
-    g.moveTo(px(p.x) - 6, px(p.y) - 6)
-    g.lineTo(px(p.x) + 6, px(p.y) + 6)
-    g.moveTo(px(p.x) + 6, px(p.y) - 6)
-    g.lineTo(px(p.x) - 6, px(p.y) + 6)
-    g.stroke()
+    cross(g, P(p.x), P(p.y), C.bad)
   } else if (samples.length > 1) {
-    stroke(g, samples, 6, 'rgba(0,0,0,0.5)')
-    // Colour each stretch by speed: mint is quiet, orange is loud.
+    const dash = plan.dashed ? [4, 3] : null
+    stamp(g, samples, 4, INK, dash)
+    // Mint is quiet, orange is loud.
     let start = 0
     for (let i = 1; i <= samples.length; i++) {
       if (i === samples.length || samples[i].loud !== samples[start].loud) {
-        stroke(g, samples.slice(start, i + 1), 3, samples[start].loud ? C.loud : C.route, plan.dashed ? [7, 6] : [])
+        stamp(g, samples.slice(start, i + 1), 2, samples[start].loud ? C.loud : C.route, dash)
         start = i
       }
     }
-    for (const gr of grabs) {
-      g.save()
-      g.translate(px(gr.x), px(gr.y))
-      g.rotate(Math.PI / 4)
-      g.fillStyle = C.gold
-      g.fillRect(-5, -5, 10, 10)
-      g.strokeStyle = C.ink
-      g.lineWidth = 1.5
-      g.strokeRect(-5, -5, 10, 10)
-      g.restore()
-    }
+    for (const gr of grabs) diamond(g, P(gr.x), P(gr.y), 3, C.gold)
     const end = samples.at(-1)
-    if (!escaped && knots.length) {
-      circle(g, px(end.x), px(end.y), 7)
-      g.strokeStyle = C.bad
-      g.lineWidth = 2
-      g.stroke()
-    }
+    if (!escaped && knots.length) thickRing(g, P(end.x), P(end.y), 4, 4, C.bad)
   }
   knots.forEach((k, i) => {
     if (k.x === origin.x && k.y === origin.y) return
-    circle(g, px(k.x), px(k.y), i === knots.length - 1 ? 5.5 : 4.5)
-    g.fillStyle = C.white
-    g.fill()
-    g.lineWidth = 2
-    g.strokeStyle = C.ink
-    g.stroke()
-    if (k.wait) waitBadge(g, k.x, k.y, k.wait)
+    knot(g, P(k.x), P(k.y), i === knots.length - 1)
   })
-  if (hold) waitBadge(g, origin.x, origin.y, hold)
-}
-
-// ---------- the whole frame ----------
-
-export function drawScene(ctx, scale, s) {
-  const { wing, building, frame } = s
-  ctx.setTransform(scale, 0, 0, scale, 0, 0)
-  ctx.drawImage(building, 0, 0, WIDTH, HEIGHT)
-  lighting(ctx, scale, wing, frame.guards, s.dark ?? 0.5)
-  // Paintings sit above the dark so the targets always read. Lifted ones leave an empty frame.
-  wing.paintings.forEach((p, i) => {
-    const r = paintingRect(p)
-    if (frame.mask & (1 << i)) {
-      ctx.setLineDash([3, 2])
-      ctx.strokeStyle = 'rgba(226,180,76,0.75)'
-      ctx.lineWidth = 1
-      ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1)
-      ctx.setLineDash([])
-      return
-    }
-    const glow = ctx.createRadialGradient(r.x + r.w / 2, r.y + r.h / 2, 2, r.x + r.w / 2, r.y + r.h / 2, 26)
-    glow.addColorStop(0, 'rgba(226,180,76,0.28)')
-    glow.addColorStop(1, 'rgba(226,180,76,0)')
-    ctx.fillStyle = glow
-    ctx.fillRect(r.x - 20, r.y - 20, r.w + 40, r.h + 40)
-    paintArt(ctx, p)
+  knots.forEach((k) => {
+    if (k.wait && !(k.x === origin.x && k.y === origin.y)) tag(g, P(k.x) + 5, P(k.y) - 12, k.wait + 'S')
   })
-
-  if (s.patrols)
-    wing.guards.forEach((def) => {
-      const pts = def.patrol.points
-      if (pts.length > 1 && pts.some((p) => p.x !== pts[0].x || p.y !== pts[0].y))
-        stroke(ctx, [...pts, pts[0]], 1.5, 'rgba(160,185,255,0.35)', [2, 5])
-    })
-  if (s.trail?.length) stroke(ctx, s.trail, 2, 'rgba(246,243,234,0.35)')
-  if (s.remaining?.length) stroke(ctx, s.remaining, 2.5, 'rgba(246,243,234,0.7)', [5, 6])
-  if (s.plan) drawPlan(ctx, s.plan)
-
-  // Ghosts: where everyone will be when the thief reaches the hovered point.
-  if (s.ghosts) {
-    s.ghosts.guards.forEach((g, i) => {
-      const def = wing.guards[i]
-      polygon(ctx, conePolygon(wing.grid, g, def, 16))
-      ctx.setLineDash([4, 4])
-      ctx.strokeStyle = 'rgba(255,214,130,0.8)'
-      ctx.lineWidth = 1.5
-      ctx.stroke()
-      ctx.setLineDash([])
-      drawGuard(ctx, g.x, g.y, g.a, def.skin, 0.45)
-    })
-    const at = s.ghosts.at
-    circle(ctx, px(at.x), px(at.y), 9)
-    ctx.strokeStyle = C.white
-    ctx.lineWidth = 2
-    ctx.stroke()
-    ctx.font = '800 11px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillStyle = C.white
-    ctx.strokeStyle = C.ink
-    ctx.lineWidth = 3
-    const label = s.ghosts.label
-    ctx.strokeText(label, px(at.x), px(at.y) - 14)
-    ctx.fillText(label, px(at.x), px(at.y) - 14)
-  }
-
-  // Footstep rings during a run.
-  for (const e of s.rings || []) {
-    const age = e.age / 0.6
-    circle(ctx, px(e.x), px(e.y), 6 + age * 28)
-    ctx.strokeStyle = `rgba(255,154,60,${0.7 * (1 - age)})`
-    ctx.lineWidth = 2
-    ctx.stroke()
-  }
-
-  frame.guards.forEach((g, i) => drawGuard(ctx, g.x, g.y, g.a, wing.guards[i].skin))
-  const t = frame.thief
-  const loot = wing.paintings.filter((_, i) => frame.mask & (1 << i)).length
-  if (s.caught) {
-    circle(ctx, px(t.x), px(t.y), 16)
-    ctx.strokeStyle = C.bad
-    ctx.lineWidth = 3
-    ctx.stroke()
-  }
-  ctx.beginPath()
-  ctx.ellipse(px(t.x), px(t.y) + 2, 13, 10, 0, 0, Math.PI * 2)
-  ctx.strokeStyle = s.caught ? C.bad : C.route
-  ctx.lineWidth = 2
-  ctx.stroke()
-  drawThief(ctx, t.x, t.y, t.a, loot)
-  if (t.lift) bubble(ctx, px(t.x), px(t.y) - 18, '✋', C.gold)
-  else if (t.wait && s.running) bubble(ctx, px(t.x), px(t.y) - 18, '…', C.white)
-
-  frame.guards.forEach((g) => {
-    if (g.mode === 'spot' || g.sus > 0.55) bubble(ctx, px(g.x), px(g.y) - 19, '!', C.bad)
-    else if (g.mode === 'listen' || g.sus > 0.02) bubble(ctx, px(g.x), px(g.y) - 19, '?', '#ffd36b')
-  })
-  for (const pop of s.pops || []) {
-    ctx.save()
-    ctx.globalAlpha = 1 - pop.age
-    ctx.font = '800 13px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillStyle = C.gold
-    ctx.strokeStyle = C.ink
-    ctx.lineWidth = 3
-    ctx.strokeText(pop.text, px(pop.x), px(pop.y) - 22 - pop.age * 18)
-    ctx.fillText(pop.text, px(pop.x), px(pop.y) - 22 - pop.age * 18)
-    ctx.restore()
-  }
+  if (hold) tag(g, P(origin.x) + 5, P(origin.y) - 28, hold + 'S')
 }

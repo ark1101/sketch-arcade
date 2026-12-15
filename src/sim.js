@@ -1,6 +1,6 @@
 import { ENTER_Y, EXIT_Y, roomAt } from './grid.js'
 import { ROUND_LIMIT } from './level.js'
-import { makeThief, setRoute, stepThief, cloneThief, isLoud } from './thief.js'
+import { makeThief, setRoute, stepThief, cloneThief, isLoud, LIFT } from './thief.js'
 import { initGuard, stepGuard, hear, sight, cloneGuard, ghostAt, SPOT_AT } from './guards.js'
 
 // Fixed 60 Hz steps: the same route gives the same night on every device.
@@ -18,6 +18,7 @@ function snapshot(t, th, guards, mask) {
       moving: th.moving,
       loud: isLoud(th),
       lift: th.liftLeft > 0,
+      liftP: th.liftLeft > 0 ? 1 - th.liftLeft / LIFT : 0,
       wait: th.waitLeft > 0,
     },
     guards: guards.map((g) => ({ x: g.x, y: g.y, a: g.a, sus: g.sus, mode: g.mode })),

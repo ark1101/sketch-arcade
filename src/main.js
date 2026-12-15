@@ -1,13 +1,14 @@
 import { makeNight, ROUND_LIMIT } from './level.js'
-import { WIDTH, HEIGHT, COLS, ROWS, roomAt } from './grid.js'
+import { COLS, ROWS, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
-import { paintBuilding, drawScene } from './render.js'
+import { drawScene } from './render.js'
+import { AW, AH } from './pixel.js'
 import { dayOf, msToMidnight, prettyDay, parseHash } from './rng.js'
 import { keyFor, read, write, validSave, history, streak } from './store.js'
-import { shareText, share, MARKS } from './share.js'
+import { shareText, share } from './share.js'
 import { sound, setSound, unlock } from './audio.js'
 
 const $ = (s) => document.querySelector(s)
@@ -16,25 +17,28 @@ const canvas = $('#map'),
   sheet = $('#sheet')
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 
+// Pixel icons on a 9x9 grid, drawn in the button's text colour.
 const ICONS = {
-  play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
-  ff: '<path d="M3 5l9 7-9 7zM12 5l9 7-9 7z" fill="currentColor"/>',
-  undo: '<path d="M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3"/>',
-  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
-  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17h.01"/>',
-  stats: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
-  soundOn: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
-  soundOff: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 5M22 9l-5 5"/>',
-  replay: '<path d="M4 4v6h6M4.5 10A8 8 0 1112 20"/>',
-  share: '<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>',
-  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  retry: '<path d="M3 12a9 9 0 1015-6.7L21 8M21 3v5h-5"/>',
-  moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>',
-  link: '<path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1"/>',
+  play: ['..#......', '..##.....', '..###....', '..####...', '..#####..', '..####...', '..###....', '..##.....', '..#......'],
+  ff: ['.........', '#...#....', '##..##...', '###.###..', '########.', '###.###..', '##..##...', '#...#....', '.........'],
+  undo: ['..#......', '.##......', '#######..', '.##....#.', '..#....#.', '.......#.', '......#..', '..####...', '.........'],
+  trash: ['...###...', '#########', '.........', '.#######.', '.#.#.#.#.', '.#.#.#.#.', '.#.#.#.#.', '.#######.', '.........'],
+  eye: ['.........', '..#####..', '.#.....#.', '#...#...#', '#..###..#', '#...#...#', '.#.....#.', '..#####..', '.........'],
+  help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
+  stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
+  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
+  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
+  replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
+  share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
+  next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
+  moon: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.####...#', '.#######.', '...####..'],
 }
+ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+const iconPaths = {}
+for (const [name, rows] of Object.entries(ICONS))
+  iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
 const icon = (name, size = 18) =>
-  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`
+  `<svg class="ico" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="${iconPaths[name]}"/></svg>`
 
 // ---------- state ----------
 
@@ -63,7 +67,6 @@ let scale = 1,
   clock = 0,
   lastTime = performance.now()
 let soundOn = read('frame-job:sound') !== false
-const buildings = new Map()
 let overlayCache = { key: '', value: null }
 
 const wing = () => night[index]
@@ -71,19 +74,16 @@ const editing = () => phase === 'plan' || phase === 'pause'
 const pauseState = () => (phase === 'pause' && run?.state) || null
 const totalScore = () => results.reduce((n, r) => n + (r?.score.points ?? 0), 0)
 
+// The art is 240x304. The canvas holds a whole multiple of it at least as big as
+// the screen pixels it covers, so every art pixel is a crisp square.
 function resize() {
-  const next = Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) * 2) / 2))
-  if (next === scale && canvas.width === WIDTH * scale) return
+  const css = canvas.getBoundingClientRect().width || AW * 2
+  const next = Math.min(8, Math.max(1, Math.ceil((css * (window.devicePixelRatio || 1)) / AW - 0.01)))
+  if (next === scale && canvas.width === AW * scale) return
   scale = next
-  canvas.width = WIDTH * scale
-  canvas.height = HEIGHT * scale
-  buildings.clear()
+  canvas.width = AW * scale
+  canvas.height = AH * scale
   dirty = true
-}
-function buildingFor(w) {
-  const key = w.seed + ':' + w.index
-  if (!buildings.has(key)) buildings.set(key, paintBuilding(w, scale))
-  return buildings.get(key)
 }
 
 // ---------- loading and saving ----------
@@ -343,13 +343,25 @@ function currentFrame() {
   if (anim) return run.frames[anim.i]
   if (phase === 'plan') {
     const base = startFrame(w)
-    return watch ? { ...base, guards: calm(ghosts(w, null, watchT)) } : base
+    return watch ? { ...base, t: watchT, guards: calm(ghosts(w, null, watchT)) } : base
   }
   if (phase === 'pause') {
     const f = run.frames.at(-1)
-    return watch ? { ...f, guards: calm(ghosts(w, run.state, run.state.t + watchT)) } : f
+    return watch ? { ...f, t: run.state.t + watchT, guards: calm(ghosts(w, run.state, run.state.t + watchT)) } : f
   }
   return run?.frames.length ? run.frames.at(-1) : startFrame(w)
+}
+
+// A moment earlier, so the renderer can tell who is walking.
+function previousFrame() {
+  const w = wing()
+  if (anim) return run.frames[Math.max(0, anim.i - 3)]
+  if (watch && editing()) {
+    const st = pauseState()
+    const t = (st ? st.t : 0) + Math.max(0, watchT - 0.05)
+    return { guards: ghosts(w, st, t) }
+  }
+  return null
 }
 
 function trailFor(upto) {
@@ -367,10 +379,11 @@ function draw() {
   const plan = editing() ? overlay() : null
   const upto = anim ? anim.i : run?.frames.length ? run.frames.length - 1 : -1
   const t0 = plan?.t0 ?? 0
-  drawScene(ctx, scale, {
+  drawScene(ctx, {
     wing: w,
-    building: buildingFor(w),
     frame,
+    prev: previousFrame(),
+    time: frame.t ?? (watch ? watchT : 0),
     patrols: editing(),
     plan,
     trail: upto > 0 ? trailFor(upto) : [],
@@ -409,7 +422,7 @@ function renderBar() {
   $('#day').innerHTML = icon('moon', 15) + (mode === 'daily' ? 'Night of ' + prettyDay(day) : 'Practice museum')
   const total = totalScore()
   $('#challenge').textContent =
-    target != null && mode === 'daily' ? (results.length === night.length ? (total > target ? 'Beat ' + target + ' ✓' : 'Beat ' + target) : 'Beat ' + target) : ''
+    target != null && mode === 'daily' ? (results.length === night.length ? (total > target ? 'Beat ' + target + ' · done' : 'Beat ' + target) : 'Beat ' + target) : ''
   $('#modes').innerHTML =
     mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Tonight’s museum', 'small')
 }
@@ -425,7 +438,7 @@ function renderBoard() {
 }
 
 const legend =
-  '<span class="legend"><span><i style="background:var(--mint)"></i>Quiet</span><span><i style="background:var(--orange)"></i>Loud</span><span><i style="background:var(--gold);width:8px;height:8px;transform:rotate(45deg)"></i>Lift</span></span>'
+  '<span class="legend"><span><i style="background:var(--mint)"></i>Quiet</span><span><i style="background:var(--orange)"></i>Loud</span><span><i class="dia"></i>Lift</span></span>'
 
 function renderPanel() {
   const w = wing()
@@ -468,7 +481,7 @@ function renderPanel() {
       const hung = night.reduce((n, x) => n + x.paintings.length, 0)
       const escaped = results.filter((r) => r.score.escaped).length
       const beat = target != null ? (total > target ? ' You beat ' + target + '.' : ' ' + target + ' still stands.') : ''
-      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" aria-label="Wing results">${results.map((r) => MARKS[r.score.mark].square).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>`
+      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>`
       controls =
         btn('share', 'Share your haul', 'primary gold', 'share') +
         `<div class="row">${btn('replay', 'Replay last wing', '', 'replay')}${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}</div>`
@@ -735,6 +748,7 @@ function tick() {
 
 window.addEventListener('hashchange', load)
 window.addEventListener('resize', resize)
+if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
 updateSoundButton()
