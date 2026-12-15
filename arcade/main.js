@@ -271,11 +271,13 @@ function floodlightSave() {
       cleared: missions.filter((m) => m?.cleared).length,
       best: missions.reduce((n, m) => Math.max(n, Number.isInteger(m?.best) ? m.best : 0), 0),
       credits: Number.isInteger(s?.credits) ? s.credits : 0,
+      arcade: Number.isInteger(s?.arcade?.best) ? s.arcade.best : 0,
+      stars: missions.reduce((n, m) => n + (Array.isArray(m?.stars) ? m.stars.reduce((a, b) => a + (Number.isInteger(b) ? b : 0), 0) : 0), 0),
       ending: s?.ending ?? null,
       started: !!s?.prologue,
     }
   } catch {
-    return { cleared: 0, best: 0, credits: 0, ending: null, started: false }
+    return { cleared: 0, best: 0, credits: 0, arcade: 0, stars: 0, ending: null, started: false }
   }
 }
 function storyLine() {
@@ -283,6 +285,8 @@ function storyLine() {
   if (!f.started) return 'Nobody’s gone out under the floodlight yet. Saint Brine is waiting.'
   const parts = [f.ending ? 'Story finished' : 'Missions cleared: ' + f.cleared + ' of 5']
   if (f.best) parts.push('Best run: ' + f.best.toLocaleString('en-US'))
+  if (f.arcade) parts.push('Arcade best: ' + f.arcade.toLocaleString('en-US'))
+  if (f.stars) parts.push('★ ' + f.stars + ' of 45')
   parts.push('Credits: $' + f.credits.toLocaleString('en-US'))
   return parts.join(' · ')
 }
@@ -340,7 +344,7 @@ let ticker = tickerText()
 function screenScores() {
   const out = {}
   const fl = floodlightSave()
-  if (fl.started) out.floodlight = { best: String(fl.best), today: null, top: null, note: fl.ending ? 'THE END' : fl.cleared + '/5 DONE' }
+  if (fl.started) out.floodlight = { best: String(Math.max(fl.best, fl.arcade)), today: null, top: null, note: fl.ending ? 'THE END' : fl.cleared + '/5 DONE' }
   for (const it of items) {
     const w = STATS_WORDS[it.id]
     if (it.status !== 'play' || !w) continue

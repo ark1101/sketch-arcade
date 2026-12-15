@@ -22,6 +22,8 @@ const cues = {
   buy: { notes: [988, 1319, 1760], wave: 'triangle', len: 0.06, vol: 0.035 },
   open: { notes: [440, 660], wave: 'sine', len: 0.1, vol: 0.03 },
   tick: { notes: [1200], wave: 'square', len: 0.02, vol: 0.015 },
+  combo: { notes: [1047, 1319, 1568], wave: 'square', len: 0.04, vol: 0.02 },
+  star: { notes: [1568, 2093], wave: 'triangle', len: 0.08, vol: 0.03 },
 }
 export function setSound(on) {
   enabled = on

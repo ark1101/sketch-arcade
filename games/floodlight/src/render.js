@@ -2,10 +2,11 @@
 // rain, your own cover when you duck, and the HUD. The simulation never reads
 // anything from here.
 import { R, P, h3, alpha, shade, drawText, textImage, textWidth, clamp, easeOut, AW, AH } from './pixel.js'
-import { KIND, screenPos, hitBox, hitTest, hostile, LOOT_MULT, TPS } from './sim.js'
+import { KIND, screenPos, hitBox, hitTest, hostile, LOOT_MULT, TPS, SHOT_GAP, COMBO_STEP, comboMult } from './sim.js'
 import { bossHp, bossMax, threatPoint } from './bosses.js'
 import { paintScene } from './scenes.js'
 import { spriteFor, SPRITE, drawProp, drawRide, paintCover, drawBoss } from './sprites.js'
+import { BOSS_TITLES } from './story.js'
 
 export function makeView(area, { mission = 0, areaIndex = 0, reduced = false } = {}) {
   const scene = paintScene(area)
@@ -20,6 +21,8 @@ export function makeView(area, { mission = 0, areaIndex = 0, reduced = false } =
     banner: null,
     hurt: 0,
     flash: 0,
+    hints: null, // first-time prompts: { duck, crates, scavs, key }
+    comboPop: 0,
     lightning: 0,
     born: new Map(),
     t: 0,
@@ -86,11 +89,11 @@ export function takeEvents(view, raid, events) {
         const k = KIND[ev.kind]
         if (ev.kind === 'rocket') {
           burst(view, ev.x, ev.y, 16, ['#ffcf6a', '#ff6a3a', '#ffffff', '#5a5a62'], { speed: 2, life: 22 })
-          popup(view, ev.x, ev.y - 8, '+' + k.pts, '#ffcf6a')
+          popup(view, ev.x, ev.y - 8, '+' + (ev.pts ?? k.pts), '#ffcf6a')
         } else {
           const tide = k.team === 'tide'
           burst(view, ev.x, ev.y, tide ? 14 : 6, tide ? ['#ffcf6a', '#ff6a3a', '#d8e2e6', '#5a5a62'] : ['#ffffff', '#ffcf6a'], { speed: tide ? 2 : 1, life: tide ? 24 : 12 })
-          popup(view, ev.x, ev.y - 12, '+' + k.pts, '#ffffff')
+          popup(view, ev.x, ev.y - 12, '+' + (ev.pts ?? k.pts), ev.mult > 1 ? '#ffcf6a' : '#ffffff')
         }
         break
       }
@@ -116,8 +119,17 @@ export function takeEvents(view, raid, events) {
       case 'cleared':
         banner(view, 'AREA CLEAR', '#7ff0c4', 100)
         break
-      case 'boss':
-        banner(view, ev.name, '#ff4a4a', 110, 'WARNING')
+      case 'boss': {
+        const b = raid.enemies.find((e) => e.id === ev.id)
+        banner(view, ev.name, '#ff4a4a', 120, BOSS_TITLES[b?.boss] ? 'WARNING · ' + BOSS_TITLES[b.boss] : 'WARNING')
+        break
+      }
+      case 'combo':
+        view.comboPop = 40
+        popup(view, AW / 2, 44, 'COMBO X' + ev.mult, '#ffcf6a', 60)
+        break
+      case 'comboLost':
+        popup(view, AW / 2, 44, 'COMBO LOST', '#8a90a8', 40)
         break
       case 'brace':
         break
@@ -207,6 +219,16 @@ export function draw(g, view, raid, { mouse = null, ducking = false, paused = fa
     g.fillStyle = `rgba(255,255,255,${Math.min(1, view.flash / 20)})`
     g.fillRect(0, 0, AW, AH)
   }
+  // One plate left: the edges of the screen pulse red.
+  if (raid.player.plates === 1 && raid.phase === 'fight' && !view.reduced) {
+    const a = 0.18 + 0.12 * Math.sin(t / 7)
+    g.fillStyle = `rgba(255,40,40,${a})`
+    g.fillRect(0, 0, AW, 3)
+    g.fillRect(0, AH - 3, AW, 3)
+    g.fillRect(0, 0, 3, AH)
+    g.fillRect(AW - 3, 0, 3, AH)
+  }
+  if (view.hints) hints(g, view, raid, t)
   hud(g, view, raid, t)
   slamWarning(g, raid, t)
   drawBanner(g, view, raid)
@@ -512,6 +534,18 @@ function hud(g, view, raid, t) {
   g.fillStyle = 'rgba(7,6,13,0.6)'
   g.fillRect(2, 14, textWidth(label) + 5, 10)
   drawText(g, label, 4, 16, '#9aa0c0', { outline: '#07060d' })
+  if (raid.modeKey !== 'normal') drawText(g, raid.mode.name.toUpperCase(), 4 + textWidth(label) + 6, 16, raid.modeKey === 'hard' ? '#ff6a6a' : '#7ff0c4', { outline: '#07060d' })
+  // The combo, once it's going.
+  const combo = raid.stats.combo
+  if (combo >= 2) {
+    const m = comboMult(combo)
+    const pop = view.comboPop > 0 && !view.reduced ? 1 : 0
+    drawText(g, 'COMBO ' + combo, 4, 26 - pop, m > 1 ? '#ffcf6a' : '#c8cce0', { outline: '#07060d' })
+    if (m > 1) drawText(g, 'X' + m, 4 + textWidth('COMBO ' + combo) + 4, 26 - pop, '#ff9a3a', { outline: '#07060d' })
+    // Progress to the next step.
+    const into = combo % COMBO_STEP
+    if (m < 3) for (let i = 0; i < COMBO_STEP; i++) R(g, 4 + i * 4, 34, 3, 2, i < into ? '#ffcf6a' : '#2a2a3a')
+  }
   // The clock.
   const secs = raid.timer / TPS
   const fighting = raid.phase === 'fight'
@@ -592,7 +626,9 @@ function crosshair(g, raid, [mx, my], ducking, t) {
   const over = !ducking && hitTest(raid, x, y)
   const hot = over && (KIND[over.e.kind].how === 'boss' || hostile(over.e) || over.e.kind === 'rocket')
   const c = ducking ? 'rgba(200,200,220,0.4)' : over?.e.kind === 'scav' ? '#7ff0c4' : over?.e.kind === 'crate' ? '#ffd86a' : hot ? '#ff4a4a' : '#ffffff'
-  const gap = hot ? 2 : 3
+  // The sight kicks open for a moment after each shot.
+  const kick = Math.max(0, raid.player.gap - (SHOT_GAP - 4))
+  const gap = (hot ? 2 : 3) + kick
   for (const [dx, dy, w, h] of [
     [-gap - 4, 0, 4, 1],
     [gap + 1, 0, 4, 1],
@@ -605,9 +641,30 @@ function crosshair(g, raid, [mx, my], ducking, t) {
   P(g, x, y, c)
 }
 
+// First-time prompts, until the player has the hang of it.
+function hints(g, view, raid, t) {
+  const h = view.hints
+  if (h.duck && (t >> 3) % 2 === 0) {
+    BIG2(g, 'DUCK!', AW / 2, 46, '#ff4a4a', { center: true })
+    drawText(g, h.key, AW / 2, 64, '#ffffff', { center: true, outline: '#07060d' })
+  }
+  for (const e of raid.enemies) {
+    if (e.dead || e.gone) continue
+    const label = e.kind === 'crate' && h.crates ? ['SHOOT FOR', 'SALVAGE', '#ffd86a'] : e.kind === 'scav' && h.scavs && e.state !== 'wait' ? ['PICKER', "DON'T SHOOT", '#7ff0c4'] : null
+    if (!label) continue
+    const b = hitBox(raid, e)
+    if (!b) continue
+    const cx = Math.round(b[0] + b[2] / 2),
+      y = Math.max(40, Math.round(b[1]) - 16)
+    drawText(g, label[0], cx, y, label[2], { center: true, outline: '#07060d' })
+    drawText(g, label[1], cx, y + 7, label[2], { center: true, outline: '#07060d' })
+  }
+}
+
 // Ages the effects by one frame.
 export function tick(view) {
   view.t++
+  if (view.comboPop > 0) view.comboPop--
   if (view.shake > 0) view.shake = Math.max(0, view.shake - 0.6)
   if (view.hurt > 0) view.hurt--
   if (view.flash > 0) view.flash--

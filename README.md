@@ -547,6 +547,21 @@ At the end you hold the key to the drain gates, and the story has two endings.
   and a flashbang (F) that freezes every gun for two seconds.
 - **Score** comes from takedowns, time left, accuracy and taking no damage. Your
   best counts only for a full run of a mission.
+- **Combos.** Takedowns in a row without a miss build a combo: every five raise
+  the points they're worth by half, up to three times. A miss, or a hit on you,
+  ends it.
+- **Stars.** Each area gives up to three: one for getting out, two for 60%
+  accuracy and no more than one hit, three for 75% and no hits. Every new star
+  pays credits.
+- **Difficulty.** Story (slower trigger fingers, a longer clock, an extra plate,
+  half score), Normal, and Hard (quicker, shorter, score and a half). Hard opens
+  up once the story is finished.
+- **Arcade run.** After the finale: all fifteen areas back to back for one score,
+  with three continues that cost 1,000 points each.
+- **First-time hints** point out ducking, crates and pickers until they stick.
+- **Controllers** work too: the left stick aims, A or the right trigger fires, B
+  or the left trigger ducks, X throws a flashbang and Start pauses. The d-pad
+  moves through the menus.
 
 Progress, credits and upgrades are saved in `localStorage` under `floodlight:1`.
 The game pauses when its tab loses focus.

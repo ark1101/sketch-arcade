@@ -1,11 +1,12 @@
 // Floodlight: the story, the Lantern, raids, input, menus and saving.
-import { newRaid, step, recorder, TPS, loadout, LOOT_MULT } from './sim.js'
+import { newRaid, step, recorder, TPS, loadout, LOOT_MULT, MODES, threat } from './sim.js'
 import { makeView, takeEvents, draw, backdrop, tick as tickView } from './render.js'
 import { MISSIONS, PROLOGUE, CAST, ENDINGS, SELL_PRICE } from './story.js'
 import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
+import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
 import { sound, setSound, unlock, startMusic, stopMusic, setMood } from './audio.js'
-import { ctx2d, AW, AH } from './pixel.js'
+import { ctx2d, clamp, AW, AH } from './pixel.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game')
@@ -36,6 +37,8 @@ const icon = (name, size = 18) =>
 const btn = (act, label, cls = '', attrs = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs}>${label}</button>`
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US')
+const starRow = (n, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n))
+const ARCADE_AREAS = MISSIONS.flatMap((m, mission) => m.areas.map((a, area) => ({ mission, area })))
 const num = (n) => Math.round(n).toLocaleString('en-US')
 
 // ---------- state ----------
@@ -63,7 +66,8 @@ let duckKey = false,
   duckToggled = false
 let pending = null // a shot waiting for the gun to be ready
 let flashQueued = false
-const ducking = () => duckKey || duckMouse || duckTouch || duckToggled
+let duckPad = false
+const ducking = () => duckKey || duckMouse || duckTouch || duckToggled || duckPad
 
 // ---------- helpers ----------
 
@@ -107,7 +111,7 @@ const lineHTML = ([who, text]) => {
 }
 
 function foot() {
-  $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · Credits ${money(S.credits)}`
+  $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · ★ ${totalStars(S)} of 45 · Credits ${money(S.credits)}`
 }
 
 // ---------- screens ----------
@@ -147,6 +151,8 @@ function lantern() {
     const bits = [m.place]
     if (st.cleared) bits.push('Cleared')
     if (st.best) bits.push('Best ' + num(st.best))
+    const stars = st.stars.reduce((a, b) => a + b, 0)
+    if (stars) bits.push(stars + '/9 ★')
     if (!st.cleared && st.drop) bits.push('Drop point: area ' + (st.drop + 1))
     return `<li class="${st.cleared ? 'done' : ''} ${open ? '' : 'locked'}">
       <span class="num">${i < 4 ? i + 1 : 'F'}</span>
@@ -161,24 +167,48 @@ function lantern() {
     <h2>Where to tonight?</h2>
     ${ending}
     <ul class="list">${rows}</ul>
-    <div class="row">${btn('stash', 'Stash · upgrades')}${btn('prologue', 'The story so far', '', 'data-i="0"')}</div>
+    <div class="row">${btn('stash', 'Stash · upgrades')}${btn('arcade', hardOpen(S) ? 'Arcade run' : 'Arcade run · after the finale', '', hardOpen(S) ? '' : 'disabled')}${btn('prologue', 'The story so far', '', 'data-i="0"')}</div>
   </div>`)
 }
 
+// The difficulty buttons, on the mission and arcade screens.
+function modePicker(act, current, keys) {
+  return `<div class="row modes" role="group" aria-label="Difficulty">${keys
+    .map((k) => {
+      const locked = k === 'hard' && !hardOpen(S)
+      const label = MODES[k].name + (locked ? ' · after the finale' : '')
+      return btn(act, label, 'small', `data-mode="${k}" aria-pressed="${k === current}" ${locked ? 'disabled' : ''}`)
+    })
+    .join('')}</div>`
+}
+const MODE_NOTES = {
+  story: 'Story: slower trigger fingers, a longer clock and an extra plate. Scores count half.',
+  normal: 'Normal: the city as it is.',
+  hard: 'Hard: quick on the trigger and short on time. Scores count one and a half times.',
+}
+
+let missionShown = 0
 function missionScreen(i) {
   screen = 'mission'
+  missionShown = i
   const m = MISSIONS[i]
   const st = S.missions[i]
   setBackdrop(m.areas[0])
   const deploy = m.areas
-    .map((a, k) => (k <= st.drop ? btn('deploy', `Area ${k + 1} · ${esc(a.name)}`, k === 0 ? 'primary' : '', `data-i="${i}" data-k="${k}"`) : ''))
+    .map((a, k) =>
+      k <= st.drop ? btn('deploy', `Area ${k + 1} · ${esc(a.name)}${st.stars[k] ? ` <span class="stars">${starRow(st.stars[k])}</span>` : ''}`, k === 0 ? 'primary' : '', `data-i="${i}" data-k="${k}"`) : '',
+    )
     .join('')
   show(`<div class="menu wide">
     <div class="kicker">${i < 4 ? 'Mission ' + (i + 1) : 'Finale'} · ${esc(m.place)}</div>
     <h2>${esc(m.title)}</h2>
     ${m.brief.map(lineHTML).join('')}
+    <h3>Difficulty</h3>
+    ${modePicker('mode', S.mode, ['story', 'normal', 'hard'])}
+    <p><small>${esc(MODE_NOTES[S.mode])}</small></p>
     <h3>Deploy at</h3>
     <div class="row">${deploy}</div>
+
     <p style="margin-top:8px"><small>${st.drop ? 'You can start where you last got out, but only a run from area 1 earns the full-run bonus and a best score.' : 'Three areas, one raid. Get out after any area to keep your salvage, or push on for more.'}</small></p>
     <div class="row">${btn('lantern', icon('back') + 'Back', 'small')}</div>
   </div>`)
@@ -212,14 +242,72 @@ function deploy(mission, start) {
   unlock()
   S.stats.raids++
   save(S)
-  run = { mission, start, area: start, bag: 0, score: 0, kills: 0, results: [] }
+  run = { mission, start, area: start, bag: 0, score: 0, kills: 0, results: [], mode: S.mode }
   startArea()
+}
+
+// ---------- the arcade run: all fifteen areas, three continues, one score ----------
+
+function arcadeScreen() {
+  screen = 'arcade'
+  setBackdrop(MISSIONS[4].areas[2])
+  const a = S.arcade
+  show(`<div class="menu wide">
+    <div class="kicker">Arcade run</div>
+    <h2>All fifteen areas, back to back</h2>
+    <p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, and each one costs ${num(CONTINUE_COST)} points. Salvage isn't banked on an arcade run, but stars are.</p>
+    <div class="ledger"><div><span>Best arcade run</span><span>${a.best ? num(a.best) : '·'}</span></div><div><span>Runs</span><span>${a.runs}</span></div></div>
+    <h3>Difficulty</h3>
+    ${modePicker('arcade-mode', a.mode, ['normal', 'hard'])}
+    <div class="row">${btn('arcade-start', icon('play') + 'Start the run', 'primary')}${btn('lantern', icon('back') + 'Back', 'small')}</div>
+  </div>`)
+}
+
+function arcadeStart() {
+  unlock()
+  S.arcade.runs++
+  save(S)
+  run = { arcade: true, index: 0, mission: 0, start: 0, area: 0, bag: 0, score: 0, kills: 0, results: [], mode: S.arcade.mode, continues: ARCADE_CONTINUES }
+  startArea()
+}
+
+function arcadeNext() {
+  run.index++
+  if (run.index >= ARCADE_AREAS.length) return arcadeEnd(true)
+  run.mission = ARCADE_AREAS[run.index].mission
+  run.area = ARCADE_AREAS[run.index].area
+  startArea()
+}
+
+function arcadeEnd(finished) {
+  const score = run.score
+  const best = score > S.arcade.best
+  if (best) S.arcade.best = score
+  save(S)
+  sound(finished ? 'win' : 'fail')
+  screen = 'arcade-end'
+  const reached = ARCADE_AREAS[run.index] || ARCADE_AREAS.at(-1)
+  const where = MISSIONS[reached.mission].areas[reached.area].name
+  run = null
+  raid = null
+  setBackdrop(MISSIONS[4].areas[2])
+  show(`<div class="menu">
+    <div class="kicker ${finished ? 'good' : 'bad'}">${finished ? 'Arcade run complete' : 'Game over'}</div>
+    <h2>${finished ? 'The wall, end to end' : 'Down at ' + esc(where)}</h2>
+    <div class="ledger">
+      <div class="sum"><span>Run score${best ? ' · new best!' : ''}</span><span>${num(score)}</span></div>
+      <div><span>Best arcade run</span><span>${num(S.arcade.best)}</span></div>
+    </div>
+    <div class="row">${btn('arcade-start', 'Run it again', 'primary')}${btn('lantern', 'To the Lantern')}</div>
+  </div>`)
+  foot()
 }
 
 function startArea() {
   const area = MISSIONS[run.mission].areas[run.area]
-  raid = newRaid(area, { areaIndex: run.area, gear: loadout(S.up) })
+  raid = newRaid(area, { areaIndex: run.area, gear: loadout(S.up), mode: run.mode })
   view = makeView(area, { mission: run.mission, areaIndex: run.area, reduced })
+  hintsSeen = new Set()
   rec = recorder()
   pending = null
   flashQueued = false
@@ -253,13 +341,39 @@ function tickRaid() {
   const wasCover = p.cover
   rec.note(raid.tick + 1, input)
   step(raid, input)
-  if (wasCover === 0 && p.cover > 0) sound('duck')
+  if (wasCover === 0 && p.cover > 0) {
+    sound('duck')
+    // Ducking under a closing bracket: the lesson's sinking in.
+    if (threat(raid) < 45 && S.learned.duck < 9) S.learned.duck++
+  }
+  for (const ev of raid.events) {
+    if (ev.type === 'loot' && ev.id != null && S.learned.crate < 9) S.learned.crate++
+    if (ev.type === 'spawn' && ev.kind === 'scav' && !hintsSeen.has(ev.id) && S.learned.scav < 9) {
+      hintsSeen.add(ev.id)
+      S.learned.scav++
+    }
+  }
+  view.hints = hintsFor()
   handle(raid.events)
   takeEvents(view, raid, raid.events)
   raid.events.length = 0
   tickView(view)
   tickRadio()
   if (raid.result) endArea()
+}
+
+// First-time prompts: shown until the player has done each thing a few times.
+let hintsSeen = new Set()
+function hintsFor() {
+  if (run?.arcade) return null
+  const L = S.learned
+  const h = {
+    duck: L.duck < 3 && raid.phase === 'fight' && raid.player.cover < 0.5 && threat(raid) < 36,
+    crates: L.crate < 2,
+    scavs: L.scav < 4,
+    key: coarse ? 'HOLD DUCK' : padIndex != null ? 'HOLD B' : 'HOLD SPACE OR RIGHT CLICK',
+  }
+  return h.duck || h.crates || h.scavs ? h : null
 }
 
 // Sounds and radio for what happened this tick.
@@ -293,6 +407,9 @@ function handle(events) {
         break
       case 'reload':
         sound('reload')
+        break
+      case 'combo':
+        sound('combo')
         break
       case 'fire':
         sound('enemyShot')
@@ -345,7 +462,8 @@ function handle(events) {
 
 function endArea() {
   const r = raid.result
-  run.score += r.score
+  // On an arcade run a failed area doesn't count: a continue plays it again.
+  if (r.how === 'clear' || !run.arcade) run.score += r.score
   run.kills += raid.stats.kills
   S.stats.kills += raid.stats.kills
   stopMusic()
@@ -354,8 +472,10 @@ function endArea() {
   $('#pause-btn').hidden = true
   hideRadio()
   if (r.how === 'clear') {
-    run.bag += r.loot
-    run.results.push({ area: raid.area, result: r, stats: { ...raid.stats } })
+    if (!run.arcade) run.bag += r.loot
+    const pay = award(S, run.mission, run.area, r.stars)
+    save(S)
+    run.results.push({ area: raid.area, result: r, stats: { ...raid.stats }, pay })
     // Let the last moment of the area play out under the tally.
     setTimeout(() => tally(), reduced ? 0 : 400)
   } else {
@@ -368,7 +488,9 @@ function endArea() {
 
 function tally() {
   screen = 'tally'
-  const { area, result: r, stats } = run.results[run.results.length - 1]
+  const { area, result: r, stats, pay } = run.results[run.results.length - 1]
+  if (r.stars) sound('star')
+  if (run.arcade) return arcadeTally(area, r, stats, pay)
   const last = run.area === 2
   const pct = Math.round(r.accuracy * 100)
   const ledger = `<div class="ledger">
@@ -377,7 +499,9 @@ function tally() {
     <div><span>Time left · ${r.secs}s</span><span>+${num(r.bonus.time)}</span></div>
     <div><span>Aim bonus</span><span>+${num(r.bonus.aim)}</span></div>
     <div><span>No damage</span><span>${r.bonus.clean ? '+' + num(r.bonus.clean) : '·'}</span></div>
+    ${r.mode !== 'normal' ? `<div><span>${MODES[r.mode].name} · x${MODES[r.mode].score}</span><span>${num(r.raw)} → ${num(r.score)}</span></div>` : ''}
     <div class="sum"><span>Area score</span><span>${num(r.score)}</span></div>
+    <div><span>Stars <span class="stars">${starRow(r.stars)}</span>${pay ? ' · new' : ''}</span><span class="gold">${pay ? '+' + money(pay) : r.maxCombo >= 5 ? 'Best combo ' + r.maxCombo : ''}</span></div>
     <div><span>Salvage here${LOOT_MULT[run.area] > 1 ? ' · x' + LOOT_MULT[run.area] : ''}</span><span class="gold">${money(r.loot)}</span></div>
     <div class="sum"><span>In your bag</span><span class="gold">${money(run.bag)}</span></div>
   </div>`
@@ -397,6 +521,24 @@ function tally() {
     ${ledger}
     <p>Next: <b>${esc(next.name)}</b>, where salvage pays <b>x${LOOT_MULT[run.area + 1]}</b>. Go down there and the whole bag is lost.</p>
     <div class="row">${btn('extract', 'Extract · bank ' + money(run.bag), 'gold')}${btn('push', 'Push on', 'primary')}</div>
+  </div>`)
+}
+
+// The arcade tally: no extracting, just the next area.
+function arcadeTally(area, r, stats, pay) {
+  const next = ARCADE_AREAS[run.index + 1]
+  const nextArea = next && MISSIONS[next.mission].areas[next.area]
+  show(`<div class="menu">
+    <div class="kicker good">Area clear · ${run.index + 1} of ${ARCADE_AREAS.length}</div>
+    <h2>${esc(area.name)}</h2>
+    <div class="ledger">
+      <div><span>Takedowns · best combo ${r.maxCombo}</span><span>${stats.kills}</span></div>
+      <div><span>Area score</span><span>${num(r.score)}</span></div>
+      <div><span>Stars <span class="stars">${starRow(r.stars)}</span></span><span class="gold">${pay ? '+' + money(pay) : ''}</span></div>
+      <div class="sum"><span>Run score</span><span>${num(run.score)}</span></div>
+      <div><span>Continues left</span><span>${run.continues}</span></div>
+    </div>
+    <div class="row">${nextArea ? btn('arcade-next', 'Next: ' + esc(nextArea.name), 'primary') : btn('arcade-done', 'Finish the run', 'primary')}</div>
   </div>`)
 }
 
@@ -427,6 +569,16 @@ function extract() {
 function failed() {
   screen = 'failed'
   const r = raid.result
+  if (run.arcade) {
+    const can = run.continues > 0
+    show(`<div class="menu">
+      <div class="kicker bad">${r.how === 'down' ? 'Down' : 'Out of time'}</div>
+      <h2>${can ? 'Continue?' : 'No continues left'}</h2>
+      <div class="ledger"><div class="sum"><span>Run score</span><span>${num(run.score)}</span></div><div><span>Continues left</span><span>${run.continues}</span></div></div>
+      <div class="row">${can ? btn('arcade-continue', 'Continue · −' + num(CONTINUE_COST), 'primary') : ''}${btn('arcade-done', can ? 'End the run' : 'See the score', can ? '' : 'primary')}</div>
+    </div>`)
+    return
+  }
   const lost = run.bag + r.lost
   show(`<div class="menu">
     <div class="kicker bad">${r.how === 'down' ? 'Down' : 'Out of time'}</div>
@@ -563,9 +715,71 @@ function hideRadio() {
 
 // ---------- the loop ----------
 
+// ---------- gamepads ----------
+
+// Left stick (or right) moves the sight, A or the right trigger fires (hold to
+// keep firing), B or the left trigger ducks, X or Y throws a flashbang, Start
+// pauses. In the menus the d-pad moves between buttons, A presses and B backs out.
+let padIndex = null
+let padPrev = []
+let padNavAt = 0
+window.addEventListener('gamepadconnected', (e) => {
+  padIndex = e.gamepad.index
+  toast('Controller connected')
+})
+window.addEventListener('gamepaddisconnected', (e) => {
+  if (padIndex === e.gamepad.index) {
+    padIndex = null
+    duckPad = false
+  }
+})
+const deadzone = (v) => (Math.abs(v || 0) < 0.18 ? 0 : v)
+function pollPad(dt, now) {
+  if (padIndex == null) return
+  const gp = navigator.getGamepads?.()[padIndex]
+  if (!gp) return
+  const down = (i) => !!gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5)
+  const pressed = (i) => down(i) && !padPrev[i]
+  const ax = deadzone(gp.axes[0]) || deadzone(gp.axes[2]),
+    ay = deadzone(gp.axes[1]) || deadzone(gp.axes[3])
+  const sheetOpen = $('#sheet').open
+  if (screen === 'raid' && !paused && !sheetOpen) {
+    unlock()
+    if (!mouse) mouse = [AW / 2, AH / 2]
+    // Squared for fine aim near the centre of the stick.
+    const sp = 300 * dt
+    mouse = [clamp(mouse[0] + Math.sign(ax) * ax * ax * sp, 0, AW - 1), clamp(mouse[1] + Math.sign(ay) * ay * ay * sp, 0, AH - 1)]
+    if (down(0) || down(7) || down(5)) pending ||= { pt: [Math.round(mouse[0]), Math.round(mouse[1])], age: 0 }
+    const duckNow = down(1) || down(6) || down(4)
+    if (toggleDuck) {
+      if (duckNow && !(padPrev[1] || padPrev[6] || padPrev[4])) duckToggled = !duckToggled
+    } else duckPad = duckNow
+    if (pressed(2) || pressed(3)) flashQueued = true
+    if (pressed(9)) pause(true)
+  } else {
+    duckPad = false
+    const buttons = [...document.querySelectorAll(sheetOpen ? '#sheet .btn' : '#overlay .btn')].filter((b) => !b.disabled && b.offsetParent)
+    const dir = down(12) || ay < -0.6 ? -1 : down(13) || ay > 0.6 ? 1 : down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0
+    if (dir && buttons.length && now >= padNavAt) {
+      const i = buttons.indexOf(document.activeElement)
+      buttons[(i + dir + buttons.length) % buttons.length].focus()
+      padNavAt = now + 180
+    } else if (!dir) padNavAt = 0
+    if (pressed(0) && buttons.includes(document.activeElement)) document.activeElement.click()
+    else if (pressed(0) && buttons.length) buttons[0].focus()
+    if (pressed(1)) {
+      if (sheetOpen) $('#sheet').close()
+      else document.querySelector('#overlay [data-act="lantern"]')?.click()
+    }
+    if (pressed(9) && screen === 'raid' && paused) pause(false)
+  }
+  padPrev = gp.buttons.map((b) => b.pressed || b.value > 0.5)
+}
+
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
+  pollPad(dt, now)
   if (screen === 'raid' && raid && !paused && !raid.result) {
     acc += dt * hooks.speed
     let n = 0
@@ -716,6 +930,28 @@ document.addEventListener('click', (e) => {
       return deploy(i, +b.dataset.k)
     case 'stash':
       return stash()
+    case 'mode':
+      if (b.dataset.mode === 'hard' && !hardOpen(S)) return
+      S.mode = b.dataset.mode
+      save(S)
+      return missionScreen(missionShown)
+    case 'arcade':
+      return hardOpen(S) && arcadeScreen()
+    case 'arcade-mode':
+      if (b.dataset.mode === 'hard' && !hardOpen(S)) return
+      S.arcade.mode = b.dataset.mode
+      save(S)
+      return arcadeScreen()
+    case 'arcade-start':
+      return hardOpen(S) && arcadeStart()
+    case 'arcade-next':
+      return arcadeNext()
+    case 'arcade-continue':
+      run.continues--
+      run.score = Math.max(0, run.score - CONTINUE_COST)
+      return startArea()
+    case 'arcade-done':
+      return arcadeEnd(run.index >= ARCADE_AREAS.length - 1 && raid?.result?.how === 'clear')
     case 'buy':
       if (buy(S, b.dataset.key)) {
         sound('buy')
@@ -784,11 +1020,15 @@ function helpHTML() {
       <kbd>Duck to reload</kbd><span>Stay down for a moment and your magazine fills up.</span>
       <kbd>F</kbd><span>Flashbang, once you've bought one at the stash.</span>
       <kbd>Esc · P</kbd><span>Pause.</span>
+      <kbd>Controller</kbd><span>Left stick aims, A or the right trigger fires, B or the left trigger ducks, X throws a flashbang, Start pauses.</span>
     </div>
     <p>A bracket closes on anyone about to fire. When it turns <b>red</b>, get down, or take them out first. Rockets, and anything lobbed at you, can be shot out of the air. You can only be hit while you're standing.</p>
     <p>The <b>clock</b> only runs while there's shooting. Clearing each fight adds time. If it runs out, Juno has to leave without you.</p>
     <p>Shoot <b>salvage crates</b> open before the fight ends, or they're left behind. Don't shoot the <b>pickers</b> in green: they're just scavenging, and it costs you.</p>
     <p>After each area you choose: <b>extract</b> and bank your salvage, or <b>push on</b> where salvage pays more. Go down and you lose everything in the bag. Spend credits on upgrades at the Lantern's stash.</p>
+    <p>Takedowns in a row without a miss build a <b>combo</b>: every ${5} raise the points they're worth, up to three times. A miss or a hit on you ends it.</p>
+    <p>Each area gives up to three <b>stars</b>: one for getting out, two for 60% accuracy with no more than one hit, three for 75% with none. Every new star pays credits.</p>
+    <p>Pick <b>Story</b>, <b>Normal</b> or <b>Hard</b> on the briefing screen. Hard, and the <b>arcade run</b> through all fifteen areas, open up once you've finished the story.</p>
     <div class="row">${btn('toggle-duck', toggleDuck ? 'Duck: tap to toggle' : 'Duck: hold', 'small', 'aria-pressed="' + toggleDuck + '"')}${btn('close', 'Got it', 'primary')}</div>`
 }
 
@@ -805,6 +1045,10 @@ function statsHTML() {
       <div><strong>${S.stats.raids}</strong><span>Raids</span></div>
       <div><strong>${S.stats.extracts}</strong><span>Extracts</span></div>
       <div><strong>${S.stats.fails}</strong><span>Lost</span></div>
+    </div>
+    <div class="ledger">
+      <div><span>Stars</span><span>${totalStars(S)} of 45</span></div>
+      <div><span>Best arcade run</span><span>${S.arcade.best ? num(S.arcade.best) : hardOpen(S) ? '·' : 'After the finale'}</span></div>
     </div>
     <h3>Best full runs</h3>
     <div class="ledger">${rows}</div>
@@ -830,5 +1074,5 @@ title()
 requestAnimationFrame(frame)
 
 // For tests: a peek at the state, and a way to play faster with a driver.
-Object.defineProperties(hooks, { raid: { get: () => raid }, screen: { get: () => screen }, save: { get: () => S } })
+Object.defineProperties(hooks, { raid: { get: () => raid }, screen: { get: () => screen }, save: { get: () => S }, run: { get: () => run }, view: { get: () => view } })
 window.__floodlight = hooks

@@ -915,3 +915,11 @@ main.wrap {
     display: block;
   }
 }
+.stars {
+  color: var(--gold);
+  letter-spacing: 1px;
+  font-family: system-ui, sans-serif;
+}
+.modes .btn[aria-pressed='true'] {
+  border-image-source: var(--frame-btn-down);
+}

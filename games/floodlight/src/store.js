@@ -28,13 +28,20 @@ export const UPGRADES = [
   { key: 'flash', levels: [{ cost: 600, name: 'FLASHBANG', desc: 'One per area. Press F to freeze every gun for two seconds.' }] },
 ]
 export const CLEAR_BONUS = (i) => 100 * (i + 1)
+export const STAR_PAY = (i) => 15 * (i + 1) // credits for each new star in mission i
+export const MODE_KEYS = ['story', 'normal', 'hard']
+export const ARCADE_CONTINUES = 3
+export const CONTINUE_COST = 1000
 export const FULL_RUN = 0.5 // extra salvage for clearing a mission in one raid
 
 const blank = () => ({
   v: 1,
   credits: 0,
   up: { mag: 0, reload: 0, plates: 0, sight: 0, flash: 0 },
-  missions: MISSIONS.map(() => ({ cleared: false, best: 0, drop: 0, clears: 0 })),
+  missions: MISSIONS.map(() => ({ cleared: false, best: 0, drop: 0, clears: 0, stars: [0, 0, 0] })),
+  mode: 'normal',
+  arcade: { best: 0, runs: 0, mode: 'normal' },
+  learned: { duck: 0, crate: 0, scav: 0 }, // first-time hints, until they stick
   prologue: false,
   ending: null,
   sold: false, // Meridian pays for the key once
@@ -52,8 +59,12 @@ export function load() {
   for (const u of UPGRADES) b.up[u.key] = int(s.up?.[u.key], 0, u.levels.length)
   b.missions = b.missions.map((m, i) => {
     const o = s.missions?.[i] || {}
-    return { cleared: !!o.cleared, best: int(o.best, 0, 1e9), drop: int(o.drop, 0, 2), clears: int(o.clears, 0, 1e6) }
+    const stars = [0, 1, 2].map((k) => int(o.stars?.[k], 0, 3))
+    return { cleared: !!o.cleared, best: int(o.best, 0, 1e9), drop: int(o.drop, 0, 2), clears: int(o.clears, 0, 1e6), stars }
   })
+  b.mode = MODE_KEYS.includes(s.mode) && (s.mode !== 'hard' || hardOpen(b)) ? s.mode : 'normal'
+  b.arcade = { best: int(s.arcade?.best, 0, 1e9), runs: int(s.arcade?.runs, 0, 1e6), mode: s.arcade?.mode === 'hard' ? 'hard' : 'normal' }
+  for (const k of Object.keys(b.learned)) b.learned[k] = int(s.learned?.[k], 0, 99)
   b.prologue = !!s.prologue
   b.ending = s.ending === 'open' || s.ending === 'sell' ? s.ending : null
   b.sold = !!s.sold || b.ending === 'sell'
@@ -63,6 +74,21 @@ export function load() {
 export const save = (s) => write(KEY, s)
 
 export const unlocked = (s, i) => i === 0 || s.missions[i - 1].cleared
+// Hard mode and the arcade run open up once the finale is cleared.
+export const hardOpen = (s) => !!s.missions[s.missions.length - 1]?.cleared
+export const totalStars = (s) => s.missions.reduce((n, m) => n + m.stars.reduce((a, b) => a + b, 0), 0)
+
+// Records an area's stars; returns the credits earned by any new ones.
+export function award(s, mission, area, stars) {
+  const m = s.missions[mission]
+  const gained = Math.max(0, stars - m.stars[area])
+  if (!gained) return 0
+  m.stars[area] = stars
+  const pay = gained * STAR_PAY(mission)
+  s.credits += pay
+  s.stats.banked += pay
+  return pay
+}
 export const cleared = (s) => s.missions.filter((m) => m.cleared).length
 export const nextUpgrade = (s, key) => UPGRADES.find((u) => u.key === key).levels[s.up[key]] || null
 
