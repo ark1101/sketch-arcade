@@ -48,45 +48,40 @@
   days of seven, say).
 - **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
 
-## Polish pass (researched 2026-12-16)
+## Polish pass (researched 2026-12-16), shipped
 
 An audit of the whole repo: every page loaded on a desktop and a phone with
 console errors, overflow, tap-target sizes and axe accessibility checks, plus a
-read through the metadata, saves, deploys and docs. Pages load clean, with no
-console errors and nothing wider than a phone. What's worth doing:
+read through the metadata, saves, deploys and docs. Pages already loaded clean. What
+it found, and what was done:
 
-1. **Fresh code after every deploy.** Each page bumps `?v=` on its entry script by
-   hand, but the modules it imports aren't versioned. GitHub Pages lets browsers
-   keep files for ten minutes, so right after a deploy a returning visitor can get
-   a new `main.js` with an old `board.js` and a broken page. Fix: an import map in
-   every page that pins each module to a hash of its contents, written by
-   `npm run stamp`, with a test that fails when a stamp is stale.
-2. **Tests on every pull request.** There's no CI, so nothing runs the 128 tests
-   (or catches a stale stamp) before a merge. Add a GitHub Actions workflow.
-3. **Link previews.** Sharing is the point of the dailies, but no page has an
-   `og:image`, so a shared link shows no picture. Add a 1200×630 preview per game
-   (made from the game itself) and Twitter card tags.
-4. **Copy that still says "draw".** The hub's title and description, the
-   `package.json` description, the README's opening line and the Herd, Downhill
-   Line and Minnow page descriptions still describe drawing a plan, but those games
-   are played live now.
-5. **One sound switch.** Muting the hub doesn't mute the games, and each game
-   remembers its own setting. One arcade-wide switch, set from anywhere.
-6. **Storage housekeeping.** Live games save every input, and each signed board
-   keeps its share code. A daily player fills a good part of the browser's ~5 MB in
-   a year, and then saves quietly fail. Trim saves older than 60 days to their
-   scores (they still count everywhere; only the replay goes).
-7. **A 404 page** that sends lost visitors back to the arcade.
-8. **Accessibility.** The hub's content isn't in a `main` landmark, the hi-score
-   strip's label doesn't match its text, and on phones the hub's dots (12×20 px)
-   and every game's *How to play* link (17 px tall) are small to tap.
-9. **Install and offline.** No web manifest or home-screen icons. The dailies run
-   entirely in the browser, so a network-first service worker would let them be
-   installed and played offline (the hi-score board excepted).
-10. **README screenshots.** The repo page is all text; a picture of the floor and
-    the games would say more.
+1. **Fresh code after every deploy.** Only each page's entry script carried a
+   hand-bumped `?v=`, so right after a deploy a visitor could get a new `main.js`
+   with an old `board.js`. Now `npm run stamp` pins every file a page loads to a
+   hash of its contents (an import map for the modules), and a test fails while a
+   stamp is stale.
+2. **Tests on every pull request.** A GitHub Actions workflow runs the unit tests,
+   checks the stamps, and loads every page in a browser (`scripts/smoke.mjs`),
+   desktop and phone, failing on any script error.
+3. **Link previews.** Every page has an `og:image` (a 1200×630 picture of the page,
+   from `scripts/previews.mjs`) and a large Twitter card.
+4. **Copy that still said "draw".** The hub's title and description,
+   `package.json`, the README's opening, three games' page descriptions and the
+   hub's "You draw" lines now match games that are played live.
+5. **One sound switch** for the whole arcade, set from anywhere.
+6. **Storage housekeeping** (`arcade/tidy.js`): after 60 days a live game's save
+   and a signed board entry shrink to the score, so a year of daily play fits.
+7. **A 404 page**: an out-of-order cabinet and a way back to the arcade.
+8. **Accessibility.** A main landmark on the hub, a hi-score label that matches
+   its text, Floodlight in the hidden list of games, and bigger tap targets for
+   the hub's dots and every game's *How to play* link.
+9. **Install and offline.** A web manifest and home-screen icons, and a
+   network-first service worker: online nothing changes, offline every game played
+   before still works.
+10. **README picture.** The README opens with a link to play and a picture of the
+    floor and eight games.
 
-Later:
+## Polish, later
 
 - **Shared modules.** `pixel.js`, `rng.js`, `audio.js` and `store.js` exist in all
   nine games and have drifted apart. Folding the common parts into `arcade/` would
