@@ -101,6 +101,9 @@ climb.
   HI SCORE page shows today's leader, and the ticker names each game's champ.
 - **Watching:** every entry can be replayed, straight from its share code. Today's
   runs stay hidden in the hub until you've played that puzzle yourself.
+- **Your boards:** the sheet's *Yours* tab lists every day this browser signed for
+  that game, with the place each run took. Hold today's top spot and the game's
+  cabinet wears a gold crown and its screen says YOU #1.
 
 ### How it's kept honest
 
@@ -130,6 +133,16 @@ the score they were given.
 
 This keeps out faked scores, not bots: a program that solves the puzzle can still
 sign it, like a very good player.
+
+### Housekeeping
+
+- **Rate limit:** each address gets 20 tries a minute at the submit function, since
+  every try is a full replay. Only a keyed hash of the address is kept, for an hour
+  (`submit_attempts`, which only the function can touch).
+- **Pulling an entry:** for initials that slip past the list, or a bot, run
+  `update public.scores set hidden = true where id = <id>;` in the Supabase SQL
+  editor. The entry disappears from every board and stops counting towards places,
+  but stays in the table, so that player can't sign the same puzzle again.
 
 ## Frame Job
 
