@@ -150,7 +150,7 @@ export const ATTRACTIONS = [
     kind: 'counter',
     title: 'Prize Counter',
     tagline: 'Trade tickets for treats',
-    blurb: 'Every daily puzzle you finish prints 10 tickets, and so does every Floodlight mission you clear. Claw prizes print 5. Spend them on the arcade itself.',
+    blurb: 'Every daily puzzle you finish prints 10 tickets, and so does every Floodlight mission you clear. Finish all of a day’s puzzles for 25 more. Claw prizes print 5. Spend them on the arcade itself.',
   },
   {
     id: 'jukebox',

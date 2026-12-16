@@ -578,6 +578,23 @@ function drawCabinet(g, item, v) {
       R(g, x + 5, y - arm, 1, arm * 2 + 1, '#fff6cf')
     }
   }
+  // A gold crown beside it when you hold today's top spot (the right end of
+  // the roof is where the cat naps).
+  if (v.scores?.[item.id]?.top?.mine) {
+    const x = sx + 13,
+      y = y0 - 6
+    R(g, x - 1, y, 9, 7, INK)
+    R(g, x, y + 3, 7, 3, '#ffd36b')
+    P(g, x, y + 1, '#ffd36b')
+    P(g, x, y + 2, '#ffd36b')
+    P(g, x + 3, y + 1, '#ffd36b')
+    P(g, x + 3, y + 2, '#ffd36b')
+    P(g, x + 6, y + 1, '#ffd36b')
+    P(g, x + 6, y + 2, '#ffd36b')
+    R(g, x, y + 5, 7, 1, '#c98a2b')
+    P(g, x + 3, y + 4, '#ff5d6c')
+    if ((t * 0.7 + v.i * 0.29) % 2 < 0.2) P(g, x + 1, y + 3, '#fff6cf')
+  }
   // The screen: attract mode, scanlines, and a curved glass edge.
   const sc = screenCanvas(item.id)
   const on = v.power?.[item.id] ?? 1

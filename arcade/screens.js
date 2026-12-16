@@ -447,8 +447,10 @@ function hiScore(g, u, score, color) {
   }
   // With a leader: their initials, then yours, taking turns.
   if (top) {
-    const lines = [top.initials]
-    if (score.today == null) lines.push('PLAY ME!')
+    const lines = [top.mine ? 'YOU #1' : top.initials]
+    if (top.mine) {
+      /* the top score is yours: nothing to add */
+    } else if (score.today == null) lines.push('PLAY ME!')
     else if (textWidth('YOU ' + score.today) <= SW - 2) lines.push('YOU ' + score.today)
     else lines.push('YOU', score.today)
     const k = Math.floor(u / 1.1) % lines.length

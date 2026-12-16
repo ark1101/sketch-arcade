@@ -83,6 +83,8 @@ test('tickets add up, and prizes cost what they say', async () => {
   const { SHOP, ticketsFor, buy, toggle, preview, cleanState, DEFAULT_LOOK } = await import('../prizes.js')
   assert.equal(ticketsFor({ puzzles: 3, plush: 2, spent: 0 }), 40)
   assert.equal(ticketsFor({ puzzles: 1, plush: 0, spent: 30 }), 0, 'never below zero')
+  assert.equal(ticketsFor({ puzzles: 7, plush: 0, full: 1, spent: 0 }), 7 * 10 + 25, 'a full day earns a bonus')
+  assert.equal(ticketsFor({ puzzles: 7, plush: 0, spent: 0 }), 70, 'older callers without full days still add up')
   let state = cleanState(null)
   assert.deepEqual(state, { owned: [], spent: 0, look: DEFAULT_LOOK })
   assert.match(buy(state, 'tuxedo', 19).error, /1 more/)

@@ -4,6 +4,8 @@
 
 export const TICKETS_PER_PUZZLE = 10
 export const TICKETS_PER_PLUSH = 5
+// A bonus for a day on which every daily puzzle got finished.
+export const TICKETS_PER_FULL_DAY = 25
 
 // What the arcade looks like before anything's bought.
 export const DEFAULT_LOOK = { cat: 'ginger', neon: 'classic', carpet: 'confetti', song: 'none' }
@@ -21,8 +23,8 @@ export const SHOP = [
 
 export const prizeById = (id) => SHOP.find((p) => p.id === id) || null
 
-export function ticketsFor({ puzzles = 0, plush = 0, spent = 0 }) {
-  return Math.max(0, puzzles * TICKETS_PER_PUZZLE + plush * TICKETS_PER_PLUSH - spent)
+export function ticketsFor({ puzzles = 0, plush = 0, full = 0, spent = 0 }) {
+  return Math.max(0, puzzles * TICKETS_PER_PUZZLE + plush * TICKETS_PER_PLUSH + full * TICKETS_PER_FULL_DAY - spent)
 }
 
 // Buying: returns the new state, or a reason it can't happen.
