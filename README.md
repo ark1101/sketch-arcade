@@ -9,7 +9,7 @@ then watch it play out, and one story game: a rail shooter in a drowned city.
 | **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
 | **Herd**: a daily sheepdog trial. Work the dog live, bark to turn the flock, and bring them into the pen. | Playable |
-| **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
+| **Downhill Line**: a daily ski race. Steer live through seven gates and race a friend's ghost. | Playable |
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
 | **Minnow**: a daily reef. Draw a little fish's path home and gather its lost family past barracudas and morays. | Playable |
@@ -338,32 +338,37 @@ Everything below lives in `games/herd/`.
 
 ## Downhill Line
 
-A ski race against the clock. Draw the skier's line from the start hut through seven
+A live ski race against the clock. Steer the skier from the start hut through seven
 gates to the finish, and the lowest time wins. Everyone gets the same mountain each
 day; practice runs are random.
 
 ### How to play
 
-- **Draw the line.** Drag from the skier down the hill, then drop in. A countdown
-  starts the clock. Tap to add a straight line, and Undo takes back a stroke.
+- **Steer live.** Hold the mouse button or a finger where you want the skier to go,
+  or use ← and →: there are seventeen headings, from straight across the hill to
+  straight down it. A countdown starts the clock.
+- **Tuck and brake.** Hold ↓ (or Tuck) to tuck: faster, but the edges hold less.
+  Hold ↑ (or Brake) to snowplough. On a touch screen a finger held well ahead of
+  the skier tucks too.
 - **Speed.** The skier speeds up pointing down the fall line and slows going across
   it. Steep pitches have tightly packed contour lines and darker snow; flats have
   none, so carry your speed into them.
-- **Turning.** The faster you go, the wider you turn. Ask for a turn too sharp for
-  your speed and the skier skids: they slide wide of your line, spray snow, and
-  scrub off speed. Ice barely holds an edge, and deep powder slows you right down.
-- **Pauses.** The clock stops at each of the two timing splits so you can draw the
-  next part; the rest of your line is kept, so you can just carry on. A fall into a
-  tree, a rock or the safety net costs about two seconds and a new line.
+- **Turning.** The faster you go, the wider you turn. Ask for a sharp change of
+  heading and the skis come round in a skid that sprays snow and scrubs off speed.
+  Ice barely holds an edge, and deep powder slows you right down.
+- **Falls.** A tree, a rock or the safety net puts you down for about two seconds.
+  Two timing splits show how you're doing against a ghost. Esc or P pauses, and a
+  daily run that's interrupted picks up where it stopped.
 - **Gates.** Pass between the two flags, in order. A missed gate adds 10 seconds,
   which is more than any shortcut can save.
-- **Keys.** Ctrl+Z undoes a stroke, Enter drops in.
+- **Keys.** ← → steer, ↓ tucks, ↑ brakes, Enter drops in, Esc or P pauses.
 
-Share links carry every line (`#day/2026-12-15/1281/C0Ek…`), so a friend's game
-replays them to check the time, and then **races your ghost**: a faint skier going
+Share links carry the run's input log (`#day/2026-12-15/1281/2~C0Ek…`), so a
+friend's game replays it to check the time, and then **races your ghost**: a faint skier going
 down beside theirs, with split times showing how far ahead or behind they are. Ski
 again and you race your own ghost. The share text is a row of gates: a flag for each
-one made, a white square for a miss.
+one made, a white square for a miss. Downhill used to be a draw-the-line game; links
+and board entries from that version have no `2~` mark and are no longer replayed.
 
 ### How it works
 
@@ -372,12 +377,12 @@ Everything below lives in `games/downhill/`.
 | File | Job |
 | --- | --- |
 | `src/course.js` | Builds a day's mountain from its seed: the piste and its nets, the slope profile with steep pitches and a flat, seven gates that swap sides, two splits, ice near the gates, powder by the edges, and trees and rocks kept off the fair line and out of the gates. |
-| `src/ski.js` | The skier at 30 ticks a second: follows a point a little way along the line, turns as hard as the snow's grip allows at that speed (skidding past it), gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Only `+ - * /` and `sqrt`, so a run replays exactly from its lines. |
-| `src/solver.js` | A plain racer that tries smooth lines through the gates ahead at each pause and keeps the quickest clean one. The tests use it to check that every course can be skied. |
-| `src/codec.js` | Packs the lines into a share link, and simplifies a drawn line to the points that matter. |
+| `src/ski.js` | The skier at 30 ticks a second: turns toward the heading you ask for as hard as the snow's grip allows at that speed (a sharp change skids), tuck and snowplough, gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Also the input recorder and log replay. Only `+ - * /` and `sqrt`, so a run replays exactly from its log. |
+| `src/solver.js` | A plain racer that plays live through the same recorder: it points at the next gate, looks a second ahead for a fall or a miss and turns away from trouble, tucks on the straights. The tests use it to check that every course can be skied. |
+| `src/codec.js` | Packs the input log into a share link: a `2~` version mark, then each entry's tick gap and command as one varint. |
 | `src/paint.js` | The mountain, painted once per day: groomed corduroy, contour lines, the forest beyond the orange nets, ice and powder, the start hut, the timing posts and the finish line. |
 | `src/render.js` | Composes each frame: tracks cut into the snow (wider where you skidded), gates with flapping flags, trees, the skier leaning into turns, the ghost, the chairlift going up and down, the crowd cheering at the finish arch, snow spray and falling snow. |
-| `src/main.js` | Game flow, drawing, the countdown, the live run and the ghost, panels, saving and sharing. |
+| `src/main.js` | Game flow, live input (pointer, keys, hold buttons), the countdown, pause and resume, the ghost, replays, panels, saving and sharing. |
 
 ## Ant Trail
 

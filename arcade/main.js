@@ -449,7 +449,7 @@ function renderCard() {
     facts = ''
   if (it.kind === 'cabinet') {
     if (playable(it)) {
-      kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : 'Daily puzzle'}</span>`
+      kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : it.daily || 'Daily puzzle'}</span>`
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
       if (line) facts = `<p class="facts">${esc(line)}</p>`

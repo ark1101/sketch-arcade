@@ -1,10 +1,11 @@
 // Draws one frame of the mountain: the snow and the tracks cut into it, gates
 // with flapping flags, trees and rocks and the skier sorted by depth, the
 // chairlift running overhead, the finish arch and its crowd, spray and falling
-// snow, and the planning overlays.
+// snow, and the live overlays.
 import { R, drawText, textWidth, makeCanvas, ctx2d, textImage, h3 } from './pixel.js'
 import { PAL, pine, rock, shadowBlob, chair, liftX } from './paint.js'
 import { AW, AH, leftAt, rightAt } from './course.js'
+import { HEADINGS, TUCK } from './ski.js'
 
 let spray = [],
   floats = [],
@@ -130,7 +131,7 @@ export function drawSkier(g, sk, jacket, now, alpha = 1) {
   const lean = sk.lean > 0.015 ? 1 : sk.lean < -0.015 ? -1 : 0
   const bx = x + Math.round(px * lean),
     by = y + Math.round(py * lean)
-  const tuck = sk.s > 1.6 ? 1 : 0
+  const tuck = sk.stance === TUCK || sk.s > 1.6 ? 1 : 0
   R(g, bx - 1, by - 2, 1, 2, dark)
   R(g, bx + 1, by - 2, 1, 2, dark)
   R(g, bx - 1, by - 5 + tuck, 3, 3, jacket)
@@ -193,7 +194,6 @@ export function draw(g, view) {
       }
     })
 
-  if (view.overlays) under(g, view)
 
   // Everything that stands up, far to near.
   const items = []
@@ -311,26 +311,13 @@ function dashes(g, pts, color, phase, on = 3, off = 2) {
   }
 }
 
-// Drawn on the snow, under the gates and the skier: the lines.
-function under(g, view) {
-  const { run, now } = view
-  const phase = Math.floor(now * 12)
-  if (view.moving && run.path && !run.lineDone) dashes(g, [[run.x, run.y], ...run.path.slice(run.si + 1)], 'rgba(61, 91, 219, 0.45)', phase)
-  if (view.draft && view.draft.length) {
-    dashes(g, [[run.x, run.y], ...view.draft], '#3b5bdb', phase, 4, 2)
-    const [ex, ey] = view.draft[view.draft.length - 1]
-    R(g, Math.round(ex) - 1, Math.round(ey) - 1, 3, 3, '#3b5bdb')
-    R(g, Math.round(ex), Math.round(ey), 1, 1, '#ffffff')
-  }
-}
-
 // Drawn on top: gate numbers, the next gate, the skier's momentum.
 function over(g, view) {
   const { course, run, now } = view
-  if (!view.planning) return
+  if (!view.planning && !view.live) return
   const next = run.gates.findIndex((s) => s == null)
   course.gates.forEach((gt, i) => {
-    if (run.gates[i] != null) return
+    if (run.gates[i] != null || (!view.planning && i !== next)) return
     drawText(g, String(i + 1), gt.x, gt.y + 3, i === next ? '#1b2240' : '#8b9bc0', { outline: '#ffffff', center: true })
   })
   if (next >= 0) {
@@ -353,7 +340,15 @@ function over(g, view) {
     R(g, Math.round(ex - run.hx * 2 + px * 1.5), Math.round(ey - run.hy * 2 + py * 1.5), 1, 1, '#ff7a3c')
     R(g, Math.round(ex - run.hx * 2 - px * 1.5), Math.round(ey - run.hy * 2 - py * 1.5), 1, 1, '#ff7a3c')
   }
-  if (!view.draft || !view.draft.length) {
+  // Where you're steering: a notch at the end of a short line.
+  if (!run.down && view.want != null && !view.planning) {
+    const [wx, wy] = HEADINGS[view.want]
+    const ex = run.x + wx * 16,
+      ey = run.y + wy * 16
+    R(g, Math.round(ex) - 1, Math.round(ey) - 1, 3, 3, '#1b2240')
+    R(g, Math.round(ex), Math.round(ey), 1, 1, '#ffd25c')
+  }
+  if (view.planning) {
     const r = 7 + Math.round(Math.sin(now * 5) + 1)
     for (let k = 0; k < 24; k++) {
       if (k % 4 >= 2) continue

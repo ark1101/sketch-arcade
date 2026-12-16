@@ -3,12 +3,12 @@
 // No DOM here, so the hi-score server can run it too.
 import { makeCourse } from './course.js'
 import { play } from './ski.js'
-import { decodePaths } from './codec.js'
+import { decodeLog } from './codec.js'
 
 // A race: the score is the time in hundredths, and lower wins.
 export const LOWER_WINS = true
 export function verify(day, code) {
-  const paths = decodePaths(code)
-  const res = paths && play(makeCourse(day), paths)
-  return res?.finished && res.score > 0 ? res.score : null
+  const log = decodeLog(code)
+  const res = log && play(makeCourse(day), log)
+  return res?.finished && res.used === log.length && res.score > 0 ? res.score : null
 }

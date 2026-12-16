@@ -23,10 +23,15 @@ test('downhill: checker agrees with the game', async () => {
   const { verify, LOWER_WINS } = await load('downhill')
   const { makeCourse } = await import('../../games/downhill/src/course.js')
   const { solve } = await import('../../games/downhill/src/solver.js')
-  const { encodePaths } = await import('../../games/downhill/src/codec.js')
+  const { encodeLog } = await import('../../games/downhill/src/codec.js')
   const best = solve(makeCourse(DAY))
   assert.equal(LOWER_WINS, true)
-  assert.equal(verify(DAY, encodePaths(best.paths)), best.score)
+  assert.equal(verify(DAY, encodeLog(best.log)), best.score)
+  // A code from the old drawn-line game doesn't count; one cut short is a
+  // real run, just a slower one.
+  assert.equal(verify(DAY, 'AKAUK'), null)
+  const cut = verify(DAY, encodeLog(best.log.slice(0, 10)))
+  assert.ok(cut == null || cut > best.score)
 })
 
 test('firebreak: checker agrees with the game', async () => {

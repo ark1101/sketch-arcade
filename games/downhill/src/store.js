@@ -1,9 +1,8 @@
 import { dayShift } from './rng.js'
-import { AW, AH } from './course.js'
-import { MISS } from './ski.js'
+import { MISS, validLog } from './ski.js'
 
-// Saves keep only the lines. Results are rebuilt by skiing them again, so a save
-// can never disagree with the mountain.
+// Saves keep only what you told the skier. Results are rebuilt by skiing it
+// again, so a save can never disagree with the mountain.
 const PREFIX = 'downhill:1:'
 export const keyFor = (day) => PREFIX + day
 
@@ -22,9 +21,9 @@ export function write(key, value) {
   }
 }
 
-const point = (q) => Array.isArray(q) && Number.isInteger(q[0]) && Number.isInteger(q[1]) && q[0] >= 0 && q[0] <= AW && q[1] >= 0 && q[1] <= AH
-const paths = (a) => Array.isArray(a) && a.length <= 64 && a.every((p) => Array.isArray(p) && p.length >= 1 && p.length <= 160 && p.every(point))
-export const validSave = (s) => !!s && paths(s.paths)
+// A save is today's input log (and how far it got), or a day finished on the
+// old drawn-line Downhill, which keeps its time but can't be skied again.
+export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
 // Finished days, newest first, for the stats sheet.
 export function history() {
