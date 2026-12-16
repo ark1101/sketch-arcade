@@ -1,23 +1,10 @@
 // The save: credits, upgrades from the Lantern's stash, how far each mission
 // has got, and which way the story ended. One key, one object.
 import { MISSIONS } from './story.js'
+import { read, write } from '../../../arcade/lib/store.js'
+export { read, write }
 
 export const KEY = 'floodlight:1'
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 // Each upgrade has levels; `up[key]` is how many are bought.
 export const UPGRADES = [

@@ -1,24 +1,11 @@
 import { dayShift } from './rng.js'
+import { read, write } from '../../../arcade/lib/store.js'
+export { read, write }
 
 // Saves keep only what the player chose (routes and cuts). Results are rebuilt
 // by replaying them, so a save can never disagree with the simulation.
 const PREFIX = 'frame-job:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 const isKnot = (k) => k && Number.isFinite(k.x) && Number.isFinite(k.y) && Number.isInteger(k.wait ?? 0)
 const isRoute = (r) => Array.isArray(r) && r.length <= 40 && r.every(isKnot)

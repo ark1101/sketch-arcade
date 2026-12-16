@@ -1,25 +1,12 @@
 import { dayShift } from './rng.js'
 import { MISS, validLog } from './ski.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only what you told the skier. Results are rebuilt by skiing it
 // again, so a save can never disagree with the mountain.
 const PREFIX = 'downhill:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 // A save is today's input log (and how far it got), or a day finished on the
 // old drawn-line Downhill, which keeps its time but can't be skied again.
@@ -68,19 +55,3 @@ export function shareText({ title, gates, colors, time, misses, crashes, score, 
   return ['Downhill Line · ' + title, '⛷️ ' + gateLine(gates, colors) + ' 🏁', notes.join(' · ') + (misses ? ' = ' + fmt(score) : ''), url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}

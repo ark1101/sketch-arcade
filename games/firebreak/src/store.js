@@ -1,27 +1,14 @@
 import { dayShift } from './rng.js'
 import { COLS, ROWS, BURNS, WATER, idx } from './land.js'
 import { validLog } from './crew.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only your orders to the crew and how far the fight got. Results
 // are rebuilt by replaying them, so a save can never disagree with the fire.
 // Saves from the old two-phase game keep their finished score but no orders.
 const PREFIX = 'firebreak:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 export const validSave = (s) =>
   !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
@@ -78,19 +65,3 @@ export function shareText({ title, saved, cabins, of, score, map, url }) {
   return ['Firebreak · ' + title, map, Math.round(saved * 100) + '% saved · ' + cabins + '/' + of + ' cabins · ' + score, url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}

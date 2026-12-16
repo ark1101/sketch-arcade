@@ -2,69 +2,12 @@
 // a tiny 3x5 bitmap font. Everything is drawn at 16 art pixels per tile and
 // scaled up with nearest-neighbour sampling, so every pixel stays square.
 import { COLS, ROWS } from './grid.js'
+import { INK, makeCanvas, ctx2d, R, h3, hashStr, rgb, shade, ellipsePoints, textCache } from '../../../arcade/lib/pixel.js'
+export { INK, makeCanvas, ctx2d, R, h3, hashStr, rgb, shade, ellipsePoints }
 
 export const T = 16
 export const AW = COLS * T
 export const AH = ROWS * T
-export const INK = '#07060d'
-
-export function makeCanvas(w, h) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  return c
-}
-export function ctx2d(c, opts) {
-  const g = c.getContext('2d', opts)
-  g.imageSmoothingEnabled = false
-  return g
-}
-export function R(g, x, y, w, h, color) {
-  g.fillStyle = color
-  g.fillRect(x, y, w, h)
-}
-
-// Stable noise in [0, 1) from up to three integers.
-export function h3(a, b = 0, c = 0) {
-  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1442695041)) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  h ^= h >>> 16
-  return (h >>> 0) / 4294967296
-}
-export function hashStr(s) {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
-  return h >>> 0
-}
-
-export function rgb(hex) {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-// k > 0 mixes toward white, k < 0 toward black.
-export function shade(hex, k) {
-  const [r, g, b] = rgb(hex)
-  const f = (v) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))
-  return '#' + [f(r), f(g), f(b)].map((v) => v.toString(16).padStart(2, '0')).join('')
-}
-
-// Points on a pixel ellipse outline, without repeats.
-export function ellipsePoints(rx, ry) {
-  const seen = new Set(),
-    out = []
-  const n = Math.max(16, Math.ceil((rx + ry) * 4))
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2
-    const x = Math.round(Math.cos(a) * rx),
-      y = Math.round(Math.sin(a) * ry)
-    const key = x + ',' + y
-    if (!seen.has(key)) {
-      seen.add(key)
-      out.push([x, y])
-    }
-  }
-  return out
-}
 
 // ---------- 3x5 font ----------
 
@@ -123,7 +66,6 @@ export function textWidth(s) {
   return Math.max(0, w - 1)
 }
 
-const textCache = new Map()
 // A canvas holding the text, with a one-pixel outline when asked.
 export function textImage(s, color, outline = null) {
   const key = s + '|' + color + '|' + outline

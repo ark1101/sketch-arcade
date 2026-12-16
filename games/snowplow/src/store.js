@@ -1,25 +1,12 @@
 import { dayShift } from './rng.js'
 import { BX, BY, blockEdges } from './town.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only the route. Results are rebuilt by driving it again, so a
 // save can never disagree with the town.
 const PREFIX = 'snowplow:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 const dirs = (a) => Array.isArray(a) && a.length <= 200 && a.every((d) => d === 0 || d === 1 || d === 2 || d === 3)
 export const validSave = (s) => !!s && (s.route == null || dirs(s.route)) && (s.draft == null || dirs(s.draft))
@@ -73,19 +60,3 @@ export function shareText({ title, homes, of, bus, early, score, map, url }) {
   return ['Snowplow · ' + title, map, homes + '/' + of + ' homes · ' + early + '/3 early · ' + (bus ? '🚌 on time' : '🚌 stuck') + ' · ' + score, url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}
