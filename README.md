@@ -601,6 +601,9 @@ At the end you hold the key to the drain gates, and the story has two endings.
 - **Controllers** work too: the left stick aims, A or the right trigger fires, B
   or the left trigger ducks, X throws a flashbang and Start pauses. The d-pad
   moves through the menus.
+- **Light-gun mode** (in How to play, on a computer) locks the mouse to the screen
+  while you fight. Getting hit knocks the sight off line, and enemy fire makes it
+  twitch. Esc lets go of the mouse and pauses.
 
 Progress, credits and upgrades are saved in `localStorage` under `floodlight:1`.
 The game pauses when its tab loses focus.

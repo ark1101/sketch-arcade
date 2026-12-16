@@ -54,6 +54,9 @@ let acc = 0,
   last = performance.now()
 let soundOn = read('floodlight:sound') ?? true
 let toggleDuck = read('floodlight:toggle') ?? false
+// Light-gun mode: the mouse is locked to the screen and moves the sight, which
+// gets knocked off line when you're hit.
+let lockAim = read('floodlight:lock') ?? false
 const views = new Map() // painted scenes for the menus, by area id
 let menuView = null
 const hooks = { driver: null, speed: 1 }
@@ -326,6 +329,7 @@ function startArea() {
   raid.events.length = 0
   if (soundOn) startMusic('raid')
   canvas.focus({ preventScroll: true })
+  wantLock()
 }
 
 function tickRaid() {
@@ -413,12 +417,14 @@ function handle(events) {
         break
       case 'fire':
         sound('enemyShot')
+        kick(1.5)
         break
       case 'block':
         sound('ricochet')
         break
       case 'hurt':
         sound('hurt')
+        kick(7)
         if (navigator.vibrate && coarse) navigator.vibrate(60)
         break
       case 'contact':
@@ -678,6 +684,7 @@ function pause(on) {
     if (soundOn) startMusic(raid.enemies.some((e) => e.kind === 'boss' && !e.dead) ? 'boss' : 'raid')
     last = performance.now()
     canvas.focus({ preventScroll: true })
+    wantLock()
   }
 }
 
@@ -807,6 +814,7 @@ function frame(now) {
 }
 
 function render() {
+  if (locked() && (screen !== 'raid' || paused || raid?.result)) document.exitPointerLock?.()
   if (raid && view && (screen === 'raid' || screen === 'tally' || screen === 'failed')) {
     draw(g, view, raid, { mouse: screen === 'raid' && !paused ? mouse : null, ducking: ducking(), paused })
     if (paused) {
@@ -823,8 +831,33 @@ function toArt(e) {
   return [((e.clientX - r.left) / r.width) * AW, ((e.clientY - r.top) / r.height) * AH]
 }
 
+const locked = () => document.pointerLockElement === canvas
+function wantLock() {
+  if (!lockAim || coarse || locked() || screen !== 'raid' || paused || raid?.result) return
+  try {
+    const p = canvas.requestPointerLock?.()
+    p?.catch?.(() => {})
+  } catch {
+    /* not allowed here */
+  }
+}
+// Knocks the sight off line by about `px` art pixels, in light-gun mode.
+function kick(px) {
+  if (!locked() || !mouse) return
+  const a = Math.random() * Math.PI * 2
+  mouse = [clamp(mouse[0] + Math.cos(a) * px, 0, AW - 1), clamp(mouse[1] + Math.sin(a) * px, 0, AH - 1)]
+}
+
 canvas.addEventListener('pointermove', (e) => {
-  mouse = toArt(e)
+  if (locked()) {
+    const r = canvas.getBoundingClientRect()
+    const m = mouse || [AW / 2, AH / 2]
+    mouse = [clamp(m[0] + (e.movementX * AW) / r.width, 0, AW - 1), clamp(m[1] + (e.movementY * AH) / r.height, 0, AH - 1)]
+  } else mouse = toArt(e)
+})
+// Leaving light-gun mode (Esc, or switching tabs) pauses the raid.
+document.addEventListener('pointerlockchange', () => {
+  if (!locked() && screen === 'raid' && !paused && !raid?.result) pause(true)
 })
 canvas.addEventListener('pointerleave', (e) => {
   if (e.pointerType === 'mouse') mouse = null
@@ -833,7 +866,10 @@ canvas.addEventListener('pointerdown', (e) => {
   unlock()
   if (screen !== 'raid' || paused) return
   e.preventDefault()
-  mouse = toArt(e)
+  if (!locked()) {
+    mouse = toArt(e)
+    if (e.pointerType === 'mouse') wantLock()
+  }
   if (e.button === 2) {
     if (toggleDuck) duckToggled = !duckToggled
     else duckMouse = true
@@ -993,6 +1029,10 @@ document.addEventListener('click', (e) => {
       duckToggled = false
       write('floodlight:toggle', toggleDuck)
       return openSheet(helpHTML())
+    case 'toggle-lock':
+      lockAim = !lockAim
+      write('floodlight:lock', lockAim)
+      return openSheet(helpHTML())
     case 'close':
       return $('#sheet').close()
   }
@@ -1029,7 +1069,8 @@ function helpHTML() {
     <p>Takedowns in a row without a miss build a <b>combo</b>: every ${5} raise the points they're worth, up to three times. A miss or a hit on you ends it.</p>
     <p>Each area gives up to three <b>stars</b>: one for getting out, two for 60% accuracy with no more than one hit, three for 75% with none. Every new star pays credits.</p>
     <p>Pick <b>Story</b>, <b>Normal</b> or <b>Hard</b> on the briefing screen. Hard, and the <b>arcade run</b> through all fifteen areas, open up once you've finished the story.</p>
-    <div class="row">${btn('toggle-duck', toggleDuck ? 'Duck: tap to toggle' : 'Duck: hold', 'small', 'aria-pressed="' + toggleDuck + '"')}${btn('close', 'Got it', 'primary')}</div>`
+    ${coarse ? '' : `<p><b>Light-gun mode</b> locks the mouse to the screen while you fight, so the sight can't slip off the edge. Getting hit knocks your aim off line. Press Esc to let go of the mouse (it pauses).</p>`}
+    <div class="row">${btn('toggle-duck', toggleDuck ? 'Duck: tap to toggle' : 'Duck: hold', 'small', 'aria-pressed="' + toggleDuck + '"')}${coarse ? '' : btn('toggle-lock', lockAim ? 'Light gun: on' : 'Light gun: off', 'small', 'aria-pressed="' + lockAim + '"')}${btn('close', 'Got it', 'primary')}</div>`
 }
 
 function statsHTML() {
