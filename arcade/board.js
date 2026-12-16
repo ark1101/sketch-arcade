@@ -51,6 +51,11 @@ const pad = (n) => String(n).padStart(2, '0')
 export const localDay = (now = new Date()) => now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
 const shortDay = (day) =>
   new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+// The Monday that starts a day's week: the weekly board runs Monday to Sunday.
+export const weekStart = (day) => addDays(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7))
+// How many of a week's days count towards its board.
+export const WEEK_DAYS = 5
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
 function load(key) {
@@ -79,6 +84,9 @@ export function fmtScore(game, v) {
   if (game === 'tide-moat') return v + '%'
   return String(v)
 }
+
+// A week's total: several days added up, so Tide Moat's is points, not a percentage.
+export const fmtWeek = (game, v) => (game === 'tide-moat' ? String(v) : fmtScore(game, v))
 
 // The link that loads a run in its game, ready to watch.
 export function runHash(game, row) {
@@ -136,6 +144,21 @@ export async function fetchLeaders(day) {
   if (!r.ok) throw new Error('leaders ' + r.status)
   const out = {}
   for (const row of await r.json()) (out[row.game] ||= []).push({ ...row, day })
+  return out
+}
+
+// Every game's weekly board for the week a day falls in: the top ten, each
+// player's best five days added up, plus this player's own row if they're
+// further down. The server adds up by player, so ids never leave it.
+export async function fetchWeek(day, player = null) {
+  const r = await fetch(API + '/rest/v1/rpc/weekly', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ p_day: weekStart(day), p_player: player }),
+  })
+  if (!r.ok) throw new Error('weekly ' + r.status)
+  const out = {}
+  for (const row of await r.json()) (out[row.game] ||= []).push(row)
   return out
 }
 
@@ -204,6 +227,7 @@ const STYLE = `
 .hs-row:nth-child(odd){background:rgba(255,255,255,.04)}
 .hs-row:first-child{color:var(--gold)}
 .hs-row.me{background:rgba(124,245,196,.13);color:var(--mint)}
+.hs-gap{min-height:14px;padding:0 6px;color:var(--muted);text-align:center;letter-spacing:.3em}
 .hs-rank{opacity:.75}
 .hs-ini{letter-spacing:.14em}
 .hs-day{font-size:10px;color:var(--muted);text-align:right}
@@ -221,7 +245,8 @@ const STYLE = `
 .hs-msg{min-height:1.3em;margin:4px 0 0;text-align:center;color:var(--red);font-size:13px}
 `
 // Arcade ranks: 1ST, 2ND, 3RD, 4TH…
-const TAB_NAMES = { today: 'Today', all: 'All time', mine: 'Yours' }
+const TAB_NAMES = { today: 'Today', week: 'Week', all: 'All time', mine: 'Yours' }
+const TABS = ['today', 'week', 'all', 'mine']
 export const place = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH')
 
 const PLAY_ICON = '<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 0h2v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-2z"/></svg>'
@@ -361,7 +386,10 @@ export function makeBoard({
     render()
     const v = view
     try {
-      v.data = await fetchBoard(game, tab === 'today' ? day : null, 10)
+      if (tab === 'week') {
+        const rows = (await fetchWeek(day, playerId()))[game] || []
+        v.data = { rows, total: rows.length }
+      } else v.data = await fetchBoard(game, tab === 'today' ? day : null, 10)
     } catch {
       v.error = true
     }
@@ -372,11 +400,12 @@ export function makeBoard({
     const { day, tab, data, error } = view
     const st = sent(day)
     const signing = sending.has(day)
-    const tabs = `<div class="hs-tabs" role="group" aria-label="Which board">${['today', 'all', 'mine']
+    const tabs = `<div class="hs-tabs" role="group" aria-label="Which board">${TABS
       .map((t) => `<button type="button" class="btn small" data-board="tab" data-tab="${t}" aria-pressed="${t === tab}">${TAB_NAMES[t]}</button>`)
       .join('')}</div>`
     let list
     if (tab === 'mine') return renderMine(tabs)
+    if (tab === 'week') return renderWeek(tabs)
     if (error) list = `<p class="hs-empty">Couldn’t reach the board. Try again in a bit.</p>`
     else if (!data) list = `<p class="hs-empty">Loading…</p>`
     else if (!data.rows.length) list = `<p class="hs-empty">${tab === 'today' ? esc(empty) : 'Nobody is on the board yet.'}</p>`
@@ -409,6 +438,34 @@ export function makeBoard({
     const sig = who ? ` Signed as ${esc(who)} · <button type="button" data-board="rename">change</button>` : ''
     openSheet(
       `<h2 id="sheet-title">${title ? esc(title) : 'Hi-scores'} <span class="hs-dim">· ${tab === 'today' ? shortDay(day) : 'all time'}</span></h2>${tabs}${list}<p class="hs-note">${note}${sig}</p>`,
+      `<button type="button" class="btn primary" data-board="close">Close</button>`,
+    )
+  }
+
+  // This week: each player's best five days added up.
+  function renderWeek(tabs) {
+    const { day, data, error } = view
+    const from = weekStart(day)
+    let list
+    if (error) list = `<p class="hs-empty">Couldn’t reach the board. Try again in a bit.</p>`
+    else if (!data) list = `<p class="hs-empty">Loading…</p>`
+    else if (!data.rows.length) list = `<p class="hs-empty">Nobody is on this week’s board yet.</p>`
+    else
+      list =
+        '<ol class="hs-list">' +
+        data.rows
+          .map((row, i) => {
+            const gap = i && row.place > data.rows[i - 1].place + 1 ? '<li class="hs-gap" aria-hidden="true">· · ·</li>' : ''
+            const days = row.days + (row.days === 1 ? ' day' : ' days')
+            return `${gap}<li class="hs-row${row.mine ? ' me' : ''}"><span class="hs-rank">${place(row.place)}</span><span class="hs-ini">${esc(row.initials)}</span><span class="hs-day">${days}</span><span class="hs-score">${esc(fmtWeek(game, row.total))}</span><span></span></li>`
+          })
+          .join('') +
+        '</ol>'
+    const rule = LOWER_WINS.has(game) ? 'More days finished first, then the lowest total time.' : 'Your best ' + WEEK_DAYS + ' days count.'
+    const mine = data?.rows.find((r) => r.mine)
+    const you = mine ? ` You’re <b>${place(mine.place)}</b> with ${mine.days} ${mine.days === 1 ? 'day' : 'days'} in.` : ''
+    openSheet(
+      `<h2 id="sheet-title">${title ? esc(title) : 'Hi-scores'} <span class="hs-dim">· week of ${shortDay(from)}</span></h2>${tabs}${list}<p class="hs-note">Monday to Sunday. ${rule}${you}</p>`,
       `<button type="button" class="btn primary" data-board="close">Close</button>`,
     )
   }
@@ -471,7 +528,11 @@ export function makeBoard({
         return sheet.close()
     }
   })
-  sheet.addEventListener('close', () => (view = null))
+  // The close event comes a moment after close(): if the sheet opened again
+  // since (on another board, say), it isn't this board's to clear.
+  sheet.addEventListener('close', () => {
+    if (!sheet.open) view = null
+  })
 
   return {
     finished,

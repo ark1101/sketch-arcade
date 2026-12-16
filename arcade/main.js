@@ -7,7 +7,7 @@ import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS }
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
-import { makeBoard, fetchLeaders, fmtScore, place, flagWatch, sentRun } from './board.js'
+import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START } from './specials.js'
 
@@ -67,6 +67,7 @@ const today = dayOf()
 // Today's top three for every game, from the shared hi-score board. Null until
 // it answers (or if it can't be reached), and then the arcade simply shows less.
 let leaders = null
+let week = null // this week's boards, for the ticker
 
 let AW = 320,
   AH = 200,
@@ -349,7 +350,12 @@ function tickerText() {
     if (top && mineTop(it.id)) bits.push('YOU HOLD TODAY’S TOP SPOT ON ' + it.title.toUpperCase())
     else if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
   }
-  if (leaders) bits.push('FINISH A PUZZLE AND SIGN THE HI-SCORE BOARD')
+  const weekly = live.filter((it) => week?.[it.id]?.[0]).map((it) => {
+    const top = week[it.id][0]
+    return (top.mine ? 'YOU' : top.initials) + ' IN ' + it.title.toUpperCase() + ' ' + fmtWeek(it.id, top.total) + (it.id === 'downhill' ? ' S' : '')
+  })
+  if (weekly.length) bits.push('LEADING THE WEEK: ' + weekly.join(', '))
+  if (leaders) bits.push('FINISH A PUZZLE AND SIGN THE HI-SCORE BOARD', 'YOUR BEST 5 DAYS A WEEK MAKE THE WEEKLY BOARD')
   const machines = items.filter(playable).length
   const COUNT = ['NO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE']
   bits.push('ALL ' + (COUNT[machines] || machines) + ' MACHINES PLUGGED IN', 'PRIZE COUNTER: TICKETS FOR EVERY PUZZLE', 'LOOK FOR TOKENS ON THE CARPET', 'FREE PLAY ALL NIGHT')
@@ -389,7 +395,7 @@ function mineTop(id) {
 
 async function loadLeaders() {
   try {
-    leaders = await fetchLeaders(today)
+    ;[leaders, week] = await Promise.all([fetchLeaders(today), fetchWeek(today, playerId()).catch(() => null)])
   } catch {
     return
   }

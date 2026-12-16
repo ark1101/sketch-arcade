@@ -2,7 +2,7 @@
 // initials. (The network side is checked against the live board by hand.)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { place, fmtScore, runHash, LOWER_WINS, myBoards } from '../board.js'
+import { place, fmtScore, fmtWeek, runHash, LOWER_WINS, myBoards, weekStart } from '../board.js'
 import { cleanInitials, okInitials } from '../initials.js'
 
 const GAMES = ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'minnow', 'snowplow', 'tide-moat']
@@ -97,4 +97,19 @@ test('the hi-score server checks runs with the rules the site plays', async (t) 
     return t.skip('this checkout does not have commit ' + sha.slice(0, 7))
   }
   assert.equal(changed, '', 'game rules changed since the hi-score server was deployed: point it at the new commit and redeploy')
+})
+
+test('the weekly board runs Monday to Sunday', () => {
+  assert.equal(weekStart('2026-12-14'), '2026-12-14') // a Monday
+  assert.equal(weekStart('2026-12-16'), '2026-12-14')
+  assert.equal(weekStart('2026-12-20'), '2026-12-14') // Sunday ends it
+  assert.equal(weekStart('2026-12-21'), '2026-12-21')
+  assert.equal(weekStart('2027-01-01'), '2026-12-28') // across a new year
+  assert.equal(weekStart('2028-03-01'), '2028-02-28') // and a leap day
+})
+
+test('a week of Tide Moat adds up to points, not a percentage', () => {
+  assert.equal(fmtWeek('tide-moat', 412), '412')
+  assert.equal(fmtWeek('herd', 900), '900')
+  assert.equal(fmtWeek('downhill', 12345), fmtScore('downhill', 12345))
 })
