@@ -18,6 +18,20 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/firebreak.svg" type="image/svg+xml" />
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png" />
+    <script>
+      // Lets the arcade be installed and played offline (see sw.js).
+      if ('serviceWorker' in navigator && location.protocol !== 'file:')
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('../../sw.js', { scope: '../../' })
+            .then(() => navigator.serviceWorker.ready)
+            // Hand over what this page already loaded, so it works offline from the first visit.
+            .then((reg) => reg.active?.postMessage({ keep: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+            .catch(() => {}),
+        )
+    </script>
     <link rel="stylesheet" href="./style.css?v=1a5acd1335" />
     <!-- stamp:start -->
     <script type="importmap">

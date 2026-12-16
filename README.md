@@ -74,6 +74,12 @@ and its URL changes with it, so nobody gets half old code and half new right aft
 deploy. `npm run stamp` rewrites the pages (it's quick and changes nothing if
 nothing changed); a test fails while any stamp is stale.
 
+**Install and offline.** `manifest.webmanifest` lets the arcade be added to a home
+screen, and `sw.js`, a small service worker, keeps a copy of every file a visitor
+has loaded. It always asks the network first, so online visitors get the latest
+version; offline, any game played before on that device still works (only the
+hi-score board needs a connection), and one that hasn't says so.
+
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
 a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
 
