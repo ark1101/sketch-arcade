@@ -8,7 +8,7 @@ export const TICKETS_PER_PLUSH = 5
 export const TICKETS_PER_FULL_DAY = 25
 
 // What the arcade looks like before anything's bought.
-export const DEFAULT_LOOK = { cat: 'ginger', neon: 'classic', carpet: 'confetti', song: 'none', ceiling: 'none' }
+export const DEFAULT_LOOK = { cat: 'ginger', neon: 'classic', carpet: 'confetti', song: 'none', ceiling: 'none', cabinet: 'classic', visitor: 'none' }
 
 export const SHOP = [
   { id: 'tuxedo', group: 'cat', name: 'Tuxedo cat', price: 20, note: 'Black coat, white socks, very formal.' },
@@ -20,6 +20,9 @@ export const SHOP = [
   { id: 'checker', group: 'carpet', name: 'Checkerboard carpet', price: 40, note: 'Purple squares with neon flecks.' },
   { id: 'disco', group: 'ceiling', name: 'Mirror ball', price: 60, note: 'Hangs over the floor and throws light everywhere.' },
   { id: 'bonus', group: 'song', name: 'Bonus Round', price: 50, note: 'A fourth song for the jukebox.' },
+  { id: 'woodgrain', group: 'cabinet', name: 'Woodgrain cabinets', price: 45, note: 'Walnut veneer on every machine, like it’s 1981.' },
+  { id: 'chrome', group: 'cabinet', name: 'Chrome cabinets', price: 55, note: 'Polished steel bodies that catch the neon.' },
+  { id: 'snowball', group: 'visitor', name: 'Weekend visitor', price: 45, note: 'A fluffy white cat who naps on the machines on Saturdays and Sundays.' },
 ]
 
 export const prizeById = (id) => SHOP.find((p) => p.id === id) || null

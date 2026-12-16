@@ -9,7 +9,7 @@ import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
 import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
-import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START } from './specials.js'
+import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -108,6 +108,10 @@ let seenEarned = store.get('earned', null)
 // The cat sleeps on top of one of the cabinets.
 const cabinets = items.map((it, i) => (it.kind === 'cabinet' ? i : -1)).filter((i) => i >= 0)
 let cat = null
+// The weekend visitor, once bought, naps here on Saturdays and Sundays (and
+// shows up whenever you look at it at the prize counter).
+let visitor = null
+const weekend = () => [0, 6].includes(weekday(today))
 
 // Today's pile in the claw machine.
 function makePile() {
@@ -160,7 +164,18 @@ function placeCat() {
     const it = items[cabinets[3] ?? cabinets[0]]
     cat = { mode: 'sleep', on: cabinets[3] ?? cabinets[0], x: it.x + it.w - 9 }
   }
-  if (cat.mode !== 'jump') cat.y = floorY - items[cat.on].h - 1
+  if (!visitor) {
+    const on = cabinets[1] ?? cabinets[0]
+    visitor = { mode: 'sleep', on, x: items[on].x + 10 }
+  }
+  for (const c of [cat, visitor]) if (c.mode !== 'jump') c.y = floorY - items[c.on].h - 1
+}
+
+// Whether the visitor is in: bought and in use on a weekend, or being looked
+// at on the prize counter.
+function visitorIn(look) {
+  if (look.visitor !== 'snowball') return false
+  return weekend() || (items[sel].kind === 'counter' && SHOP[browse].id === 'snowball')
 }
 
 // ---------- the card under the room ----------
@@ -880,17 +895,22 @@ function lookNow() {
   if (it.kind === 'counter' && !shop.owned.includes(p.id)) return preview(shop.look, p.id)
   return shop.look
 }
-let wearing = null
-function noticeLook(look) {
-  if (wearing && look.cat !== wearing.cat && cat) {
-    sfx('poof')
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * Math.PI * 2
-      particles.push({ x: cat.x + Math.cos(a) * 3, y: cat.y - 5 + Math.sin(a) * 3, vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, life: 0.45, max: 0.45, color: '#f6f3ea' })
-    }
+let wearing = null,
+  wasVisiting = null
+// A puff of smoke where a cat changes coat, or the visitor comes or goes.
+function poof(c) {
+  sfx('poof')
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2
+    particles.push({ x: c.x + Math.cos(a) * 3, y: c.y - 5 + Math.sin(a) * 3, vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, life: 0.45, max: 0.45, color: '#f6f3ea' })
   }
-  if (wearing && look.neon !== wearing.neon) flicker = Math.max(flicker, 0.6)
+}
+function noticeLook(look, visiting) {
+  if (wearing && look.cat !== wearing.cat && cat) poof(cat)
+  if (wasVisiting != null && visiting !== wasVisiting && visitor) poof(visitor)
+  if (wearing && (look.neon !== wearing.neon || look.cabinet !== wearing.cabinet)) flicker = Math.max(flicker, 0.6)
   wearing = look
+  wasVisiting = visiting
 }
 
 // ---------- jukebox, tokens ----------
@@ -995,16 +1015,18 @@ function updateFloor(dt) {
   floorTokens = floorTokens.filter((f) => !f.refund || t - f.born < 1.6)
 }
 
-function pokeCat() {
-  if (cat.mode !== 'sleep') return
+function pokeCat(c = cat) {
+  if (c.mode !== 'sleep') return
   sfx('meow')
-  cat.mode = 'awake'
-  cat.at = t
+  c.mode = 'awake'
+  c.at = t
 }
-function updateCat() {
+// A poked cat jumps to a nearby machine the other cat isn't on.
+function updateCat(cat, other) {
   if (cat.mode === 'awake' && t - cat.at > 1.1) {
     const k = cabinets.indexOf(cat.on)
-    const options = [k - 2, k - 1, k + 1, k + 2].filter((j) => j >= 0 && j < cabinets.length)
+    const options = [k - 2, k - 1, k + 1, k + 2].filter((j) => j >= 0 && j < cabinets.length && cabinets[j] !== other?.on)
+    if (!options.length) return void (cat.mode = 'sleep')
     const to = cabinets[options[Math.floor(Math.random() * options.length)]]
     const it = items[to]
     cat.mode = 'jump'
@@ -1044,11 +1066,13 @@ function frame(now) {
   updateClaw(dt)
   updateParticles(dt)
   updateFloor(dt)
-  updateCat()
+  const look = lookNow()
+  const visiting = visitorIn(look)
+  updateCat(cat, visiting ? visitor : null)
+  if (visiting) updateCat(visitor, cat)
 
   const x = camX()
-  const look = lookNow()
-  noticeLook(look)
+  noticeLook(look, visiting)
   const view = {
     AW,
     AH,
@@ -1063,6 +1087,7 @@ function frame(now) {
     flicker,
     floorTokens,
     cat,
+    visitor: visiting ? visitor : null,
     claw,
     music,
     particles,
@@ -1103,7 +1128,8 @@ function toArt(e) {
 
 function hitAt(p) {
   const wx = p.x + camX()
-  if (cat && Math.abs(wx - cat.x) < 8 && p.y > cat.y - 12 && p.y < cat.y + 2) return { kind: 'cat' }
+  for (const c of [cat, visitorIn(lookNow()) ? visitor : null])
+    if (c && Math.abs(wx - c.x) < 8 && p.y > c.y - 12 && p.y < c.y + 2) return { kind: 'cat', cat: c }
   const tok = floorTokens.findIndex((f) => !f.refund && Math.abs(wx - f.x) < 6 && p.y > floorY - 2 && p.y < floorY + 12)
   if (tok >= 0) return { kind: 'token', i: tok }
   const wallX = p.x + camX() * WALL_DEPTH
@@ -1157,7 +1183,7 @@ function endDrag(e) {
   if (!d.moved) {
     const h = hitAt(toArt(e))
     if (!h) return
-    if (h.kind === 'cat') return pokeCat()
+    if (h.kind === 'cat') return pokeCat(h.cat)
     if (h.kind === 'token') return pickToken(h.i)
     if (h.kind === 'sign') {
       flicker = 0.8
@@ -1323,7 +1349,7 @@ requestAnimationFrame((now) => {
 })
 
 // For the browser checks.
-window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
+window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], visitor: visitorIn(lookNow()) ? visitor.mode : null, visitorAt: visitor && [visitor.x, visitor.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
 
 // Shrink saves from long ago once the floor is up (see tidy.js).
 setTimeout(() => tidy(), 4000)
