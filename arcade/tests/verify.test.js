@@ -69,11 +69,16 @@ test('herd: checker agrees with the game', async () => {
   const { verify } = await load('herd')
   const { makeField } = await import('../../games/herd/src/field.js')
   const { solve } = await import('../../games/herd/src/solver.js')
-  const { encodePaths, decodePaths } = await import('../../games/herd/src/codec.js')
+  const { encodeLog, decodeLog } = await import('../../games/herd/src/codec.js')
   const { play } = await import('../../games/herd/src/flock.js')
   const f = makeField(DAY)
-  const code = encodePaths(solve(f, { tries: 1 }).paths)
-  assert.equal(verify(DAY, code), play(f, decodePaths(code)).score)
+  const code = encodeLog(solve(f, { tries: 1 }).log)
+  assert.equal(verify(DAY, code), play(f, decodeLog(code)).score)
+  // A code from the old drawn-path Herd doesn't count; a log cut short plays
+  // on to the time limit and scores no more than the whole run.
+  assert.equal(verify(DAY, 'AKAUK'), null)
+  const cut = verify(DAY, code.slice(0, 40))
+  assert.ok(cut == null || cut <= verify(DAY, code))
 })
 
 test('minnow: checker agrees with the game', async () => {

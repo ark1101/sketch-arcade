@@ -1,14 +1,17 @@
 // The flock, at 30 ticks a second. Each sheep runs from the dog, keeps close
 // to its neighbours and matches their pace, and wanders a little while it
-// grazes. Only + - * / and sqrt are used, so every browser agrees on every
-// step and a run can be replayed from the dog's paths alone.
+// grazes. You work the dog live: she runs to wherever you point, and barks to
+// put the wind up every sheep near her. Only + - * / and sqrt are used, so
+// every browser agrees on every step and a run replays from its input log.
 import { AW, AH, SHEEP, fenceY, segDist, inPen } from './field.js'
 
 export const TPS = 30
 export const LIMIT = 150 * TPS
 export const DOG_SPEED = 2.2
 export const FLEE = 46 // how close the dog can come before sheep run
-export const IDLE = 40 // ticks the dog sits at the end of a path before you redraw
+export const BARK = 64 // a bark reaches this far
+export const BARK_COOL = 75 // ticks before she can bark again
+export const SAMPLE = 5 // the log keeps where you point at most every 5 ticks
 export const PEN_POINTS = 100
 export const TIME_POINTS = 5
 
@@ -29,20 +32,13 @@ export function newHerd(field) {
   return {
     tick: 0,
     gate: 0, // the next fence the flock has to get through
-    dog: { x: field.dog[0], y: field.dog[1], path: null, seg: 0, idle: IDLE, dir: 0 },
+    dog: { x: field.dog[0], y: field.dog[1], tx: null, ty: null, dir: 0, cool: 0, barked: -999 },
     sheep: field.start.map(([x, y]) => ({ x, y, vx: 0, vy: 0, alarm: 0, penned: 0, at: -1 })),
   }
 }
 
 export function cloneHerd(h) {
-  return { ...h, dog: { ...h.dog, path: h.dog.path && h.dog.path.map((p) => p.slice()) }, sheep: h.sheep.map((s) => ({ ...s })) }
-}
-
-// Give the dog a path: it runs from where it stands through each point.
-export function setPath(h, points) {
-  h.dog.path = [[h.dog.x, h.dog.y], ...points]
-  h.dog.seg = 1
-  h.dog.idle = 0
+  return { ...h, dog: { ...h.dog }, sheep: h.sheep.map((s) => ({ ...s })) }
 }
 
 const hash = (a, b) => {
@@ -51,33 +47,55 @@ const hash = (a, b) => {
   return (x ^ (x >>> 16)) >>> 0
 }
 
+// The dog runs straight for her target and lies down when she gets there.
 function moveDog(d) {
-  if (!d.path || d.seg >= d.path.length) {
-    d.idle++
-    return
+  if (d.tx == null) return
+  const dx = d.tx - d.x,
+    dy = d.ty - d.y
+  const dist = Math.sqrt(dx * dx + dy * dy)
+  if (dist <= DOG_SPEED) {
+    d.x = d.tx
+    d.y = d.ty
+    d.tx = d.ty = null
+  } else {
+    d.x += (dx / dist) * DOG_SPEED
+    d.y += (dy / dist) * DOG_SPEED
   }
-  let left = DOG_SPEED
-  while (left > 0 && d.seg < d.path.length) {
-    const [tx, ty] = d.path[d.seg]
-    const dx = tx - d.x,
-      dy = ty - d.y
-    const dist = Math.sqrt(dx * dx + dy * dy)
-    if (dist <= left) {
-      d.x = tx
-      d.y = ty
-      left -= dist
-      d.seg++
-    } else {
-      d.x += (dx / dist) * left
-      d.y += (dy / dist) * left
-      left = 0
+  if (dist > 0) d.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0
+}
+export const dogRunning = (h) => h.dog.tx != null
+
+// What you tell her this tick: { to: [x, y] } to run somewhere, { stop: true }
+// to lie down, { bark: true } to bark.
+export function command(h, input) {
+  const d = h.dog
+  if (input.stop) d.tx = d.ty = null
+  else if (input.to) {
+    d.tx = Math.max(2, Math.min(AW - 2, input.to[0]))
+    d.ty = Math.max(2, Math.min(AH - 2, input.to[1]))
+  }
+  if (input.bark && d.cool === 0) {
+    d.cool = BARK_COOL
+    d.barked = h.tick
+    for (const s of h.sheep) {
+      if (s.penned) continue
+      const dx = s.x - d.x,
+        dy = s.y - d.y
+      const dd = Math.sqrt(dx * dx + dy * dy)
+      if (dd < BARK && dd > 0.01) {
+        const f = 1 - dd / BARK
+        s.vx += (dx / dd) * f * 1.6
+        s.vy += (dy / dd) * f * 1.6
+        s.alarm = 1
+      }
     }
-    if (dist > 0) d.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0
   }
 }
 
-export function step(field, h) {
+export function step(field, h, input = null) {
   const { sheep, dog } = h
+  if (input) command(h, input)
+  if (dog.cool > 0) dog.cool--
   moveDog(dog)
   const n = sheep.length
   const ax = new Float64Array(n),
@@ -220,8 +238,9 @@ function collide(field, s) {
 export const beyond = (f, s) => s.y < fenceY(f, s.x) - 3
 export const allPenned = (h) => h.sheep.every((s) => s.penned)
 
-// Why the run should stop for you now, or null to keep going.
-export function pauseReason(field, h) {
+// What just happened: 'done', 'time', 'gate' (the whole flock is through the
+// next gate), or null.
+export function progress(field, h) {
   if (allPenned(h)) return 'done'
   if (h.tick >= LIMIT) return 'time'
   if (h.gate < field.fences.length && h.sheep.every((s) => s.penned || beyond(field.fences[h.gate], s))) {
@@ -229,18 +248,76 @@ export function pauseReason(field, h) {
     while (h.gate < field.fences.length && h.sheep.every((s) => s.penned || beyond(field.fences[h.gate], s))) h.gate++
     return 'gate'
   }
-  if (h.dog.idle >= IDLE) return 'idle'
   return null
 }
 
-// Run one of your paths until the next pause.
-export function runPath(field, h, points) {
-  setPath(h, points)
-  for (;;) {
-    step(field, h)
-    const why = pauseReason(field, h)
-    if (why) return why
+// The input log: [tick, x, y] to run somewhere, [tick, STOP] to lie down and
+// [tick, BARK_CMD] to bark, in tick order. A recorder keeps it small: a new
+// target at most every SAMPLE ticks, and only when it has moved.
+export const STOP = -1,
+  BARK_CMD = -2
+export function recorder(from = []) {
+  const log = from.slice()
+  let last = null,
+    lastT = -SAMPLE,
+    running = false
+  // Picking up a saved run: carry on from where its log left the dog.
+  for (const e of log) {
+    if (e[1] === STOP) running = false
+    else if (e[1] !== BARK_CMD) {
+      last = [e[1], e[2]]
+      lastT = e[0]
+      running = true
+    }
   }
+  return {
+    log,
+    // `to` is where you're pointing (or null), `bark` a bark this tick.
+    // Returns the command to apply this tick.
+    note(tick, to, bark) {
+      const cmd = {}
+      if (to) {
+        const x = Math.round(to[0]),
+          y = Math.round(to[1])
+        const moved = !last || Math.abs(x - last[0]) + Math.abs(y - last[1]) >= 2
+        if (!running || (moved && tick - lastT >= SAMPLE)) {
+          log.push([tick, x, y])
+          last = [x, y]
+          lastT = tick
+          running = true
+          cmd.to = [x, y]
+        }
+      } else if (running) {
+        log.push([tick, STOP])
+        running = false
+        cmd.stop = true
+      }
+      if (bark) {
+        log.push([tick, BARK_CMD])
+        cmd.bark = true
+      }
+      return cmd
+    },
+  }
+}
+
+// Plays from where a herd stands through the log's entries for the next tick.
+export function stepLog(field, h, log, i) {
+  const t = h.tick + 1
+  const cmd = {}
+  while (i < log.length && log[i][0] === t) {
+    const e = log[i++]
+    if (e[1] === STOP) {
+      cmd.stop = true
+      delete cmd.to
+    } else if (e[1] === BARK_CMD) cmd.bark = true
+    else {
+      cmd.to = [e[1], e[2]]
+      delete cmd.stop
+    }
+  }
+  step(field, h, cmd)
+  return i
 }
 
 export function scoreOf(h) {
@@ -250,29 +327,34 @@ export function scoreOf(h) {
   return { penned, of: h.sheep.length, all, seconds: Math.ceil(h.tick / TPS), left, score: penned * PEN_POINTS + left * TIME_POINTS }
 }
 
-// Replay a whole run from its paths. Null if the paths don't fit the field.
-export function play(field, paths) {
-  const h = newHerd(field)
-  const stops = []
-  let why = null
-  for (const p of paths) {
-    if (why === 'done' || why === 'time') return null
-    if (!validPath(p)) return null
-    why = runPath(field, h, p)
-    stops.push({ why, tick: h.tick })
+export function validLog(log) {
+  if (!Array.isArray(log) || log.length > 4000) return false
+  let t = 0
+  for (const e of log) {
+    if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] < t || e[0] < 1 || e[0] > LIMIT) return false
+    t = e[0]
+    if (e.length === 2 && (e[1] === STOP || e[1] === BARK_CMD)) continue
+    if (e.length !== 3 || !Number.isInteger(e[1]) || !Number.isInteger(e[2]) || e[1] < 0 || e[1] > AW || e[2] < 0 || e[2] > AH) return false
   }
-  if (why !== 'done' && why !== 'time') return { herd: h, stops, finished: false, ...scoreOf(h) }
-  return { herd: h, stops, finished: true, ...scoreOf(h) }
+  return true
 }
 
-export const MAX_POINTS = 120
-export function validPath(p) {
-  return (
-    Array.isArray(p) &&
-    p.length >= 1 &&
-    p.length <= MAX_POINTS &&
-    p.every((q) => Array.isArray(q) && Number.isInteger(q[0]) && Number.isInteger(q[1]) && q[0] >= 0 && q[0] <= AW && q[1] >= 0 && q[1] <= AH)
-  )
+// Replays a run from its log, up to `until` ticks (default: to the end). Null
+// if the log is malformed. `finished` is true once the flock is in or time's up.
+export function play(field, log, until = LIMIT) {
+  if (!validLog(log)) return null
+  const h = newHerd(field)
+  let i = 0,
+    why = null
+  const gates = []
+  while (h.tick < until) {
+    i = stepLog(field, h, log, i)
+    why = progress(field, h)
+    if (why === 'gate') gates.push(h.tick)
+    if (why === 'done' || why === 'time') break
+  }
+  const finished = why === 'done' || why === 'time'
+  return { herd: h, gates, finished, used: i, ...scoreOf(h) }
 }
 
 export { SHEEP }

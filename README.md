@@ -8,7 +8,7 @@ then watch it play out, and one story game: a rail shooter in a drowned city.
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
 | **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
-| **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
+| **Herd**: a daily sheepdog trial. Work the dog live, bark to turn the flock, and bring them into the pen. | Playable |
 | **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
@@ -300,21 +300,26 @@ each day; practice fields are random.
 
 ### How to play
 
-- **Draw the dog's run.** Drag from the dog to draw where she runs, then whistle.
-  Tap to add a straight line, and Undo takes back a stroke.
+- **Work the dog live.** Hold the mouse button or a finger on the field and the dog
+  runs to it; let go and she lies down. Arrows or WASD steer her too. The clock
+  starts when she does.
+- **Bark.** Space, the right mouse button or the Bark button pushes away every sheep
+  near her and puts the wind up them. She needs 2½ seconds between barks.
 - **The flock.** Sheep run from the dog once she's inside the dotted circle, try to
   stay together, and match each other's pace. Come at them from behind to drive
   them on, from the side to turn them. Alarm spreads through the flock, so a scare
   at the back moves the front.
-- **Pauses.** The field stops for your next run when the whole flock is through a
-  gate, or when the dog has finished her run and sat for a moment.
+- **Pause** with Esc or P. A daily run that's interrupted (a reload, a closed tab)
+  picks up where it stopped.
 - **Scoring.** 100 points for every sheep in the pen. Pen all twelve and every
   second left of the 2½ minutes is worth 5 more. Only your first try of the day
   counts.
-- **Keys.** Ctrl+Z undoes a stroke, Enter whistles.
+- **Keys.** Arrows or WASD run, Space barks, Esc or P pauses.
 
-Share links carry every run of the dog (`#day/2026-12-15/1610/C0Ek…`), so a friend's
-game replays them to check the score and can play your trial back. The share text is
+Share links carry the input log of the whole run (`#day/2026-12-15/1610/2~C0Ek…`),
+so a friend's game replays it to check the score and can play your trial back.
+Herd used to be a draw-the-path game; links and board entries from that version
+start without `2~` and are no longer replayed. The share text is
 a row of sheep: one for each penned, a cloud for each stray.
 
 ### How it works
@@ -324,12 +329,12 @@ Everything below lives in `games/herd/`.
 | File | Job |
 | --- | --- |
 | `src/field.js` | Builds a day's field from its seed: the pen, two tilted fences with gates on opposite sides, the flock's start, and a pond, trees, rocks and bushes kept clear of the gates. Uses squared distances only, so every browser builds the same field. |
-| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from the dog's paths. Also the pause rules and the score. |
-| `src/solver.js` | A plain sheepdog that circles behind the flock and walks it toward the next gate. The tests use it to check that every field can be penned. |
-| `src/codec.js` | Packs the dog's paths into a share link (first point in full, then small zigzag-coded steps), and simplifies a drawn path to the points that matter. |
+| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from its input log. Also the dog's commands and bark, the recorder that keeps the log small, gates, and the score. |
+| `src/solver.js` | A plain sheepdog bot that plays live through the same recorder as you: it circles behind the flock, walks it toward the next gate, settles and re-plans. The tests use it to check that every field can be penned. |
+| `src/codec.js` | Packs the input log into a share link: a `2~` version mark, then per entry the tick gap and kind in one varint and zigzag-coded steps for each new target. |
 | `src/paint.js` | The field, painted once per day: mown grass, flowers, the pen with its straw and trough, the pond, fences with open gates, trees, rocks and bushes, and the sheep and dog sprites in four directions. |
-| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, the dog's run and reach, the next gate's chevrons, and sheep names on hover. |
-| `src/main.js` | Game flow, drawing, the live simulation, panels, saving and sharing. |
+| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, where the dog's heading, her reach and bark, the next gate's chevrons, and sheep names on hover. |
+| `src/main.js` | Game flow, live input (pointer, keys, bark), pause and resume, replays, panels, saving and sharing. |
 
 ## Downhill Line
 

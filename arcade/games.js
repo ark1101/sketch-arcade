@@ -49,9 +49,9 @@ export const GAMES = [
     href: 'games/herd/',
     color: '#9be36b',
     side: '#24461f',
-    tagline: 'You only steer the dog',
-    blurb: 'Draw the sheepdog’s path, never the sheep’s. The flock moves as one and runs from the dog, gate by gate.',
-    draw: 'Only the sheepdog’s path',
+    tagline: 'Work the dog live',
+    blurb: 'Run the sheepdog in real time and bark to turn the flock. They move as one, run from her, and scatter if you rush them.',
+    draw: 'Nothing: you steer the dog live',
     twist: 'The flock reacts to the dog, not to you',
   },
   {
