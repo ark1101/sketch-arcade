@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, scrape, whoosh } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -38,6 +39,7 @@ const ICONS = {
   fuel: ['.####....', '.#..#.##.', '.#..#..#.', '.####..#.', '.####.#..', '.####.#..', '.####.#..', '.#####...', '#######..'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 ICONS.back = ICONS.next.map((row) => [...row].reverse().join(''))
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
@@ -708,7 +710,7 @@ function renderPanel() {
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     if (!r.bus.onTime) html += `<p class="tip"><b>No bus today.</b> The kids are thrilled, but it costs you ${BUS_POINTS} points.</p>`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New town', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = mode === 'daily' ? `<span>A new town snows in at midnight. ${retry ? 'Only your first run counts.' : ''}</span>` : ''
@@ -732,6 +734,29 @@ function avgDepth() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['Snow', 'plow'],
+    accent: '#ffd36b',
+    logo: 'snowplow',
+    heading: (mode === 'daily' ? 'Snow day of ' + prettyDay(day) : 'Practice town'),
+    score: result.score,
+    unit: 'PTS',
+    detail: [result.homes + ' of ' + result.of + ' homes dug out', result.bus.onTime ? 'Bus on time' : 'Bus late'],
+    file: 'snowplow-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The town after the plow, and ' + result.score + ' points.',
+    text: 'Snowplow · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The town, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -842,6 +867,8 @@ document.addEventListener('click', (e) => {
       return
     case 'skipintro':
       return toPlan()
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

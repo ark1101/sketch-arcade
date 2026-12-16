@@ -18,6 +18,32 @@ const PLAYER = 'arcade:player'
 const INITIALS = 'arcade:initials'
 const WATCH = 'arcade:watch'
 const sentKey = (game, day) => 'arcade:hs:' + game + ':' + day
+// What this browser sent to a day's board, and the place it got.
+export const sentRun = (game, day) => load(sentKey(game, day))
+
+// Every board this browser has signed for one game, newest day first.
+export function myBoards(game, store = globalThis.localStorage) {
+  const out = []
+  const head = 'arcade:hs:' + game + ':'
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i)
+      if (!k?.startsWith(head)) continue
+      const day = k.slice(head.length)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+      let v
+      try {
+        v = JSON.parse(store.getItem(k))
+      } catch {
+        continue
+      }
+      if (v?.rank && Number.isFinite(v.score)) out.push({ day, rank: v.rank, score: v.score, initials: v.initials || '', code: v.code })
+    }
+  } catch {
+    /* no storage: no history */
+  }
+  return out.sort((a, b) => (a.day < b.day ? 1 : -1))
+}
 
 // ---------- small helpers ----------
 
@@ -195,6 +221,7 @@ const STYLE = `
 .hs-msg{min-height:1.3em;margin:4px 0 0;text-align:center;color:var(--red);font-size:13px}
 `
 // Arcade ranks: 1ST, 2ND, 3RD, 4TH…
+const TAB_NAMES = { today: 'Today', all: 'All time', mine: 'Yours' }
 export const place = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH')
 
 const PLAY_ICON = '<svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 0h2v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-2z"/></svg>'
@@ -326,6 +353,11 @@ export function makeBoard({
 
   async function showBoard(day, tab = 'today', quiet = false) {
     view = { day, tab, data: quiet && view?.tab === tab ? view.data : null, error: null }
+    if (tab === 'mine') {
+      const rows = myBoards(game)
+      view.data = { rows, total: rows.length }
+      return render()
+    }
     render()
     const v = view
     try {
@@ -340,10 +372,11 @@ export function makeBoard({
     const { day, tab, data, error } = view
     const st = sent(day)
     const signing = sending.has(day)
-    const tabs = `<div class="hs-tabs" role="group" aria-label="Which board">${['today', 'all']
-      .map((t) => `<button type="button" class="btn small" data-board="tab" data-tab="${t}" aria-pressed="${t === tab}">${t === 'today' ? 'Today' : 'All time'}</button>`)
+    const tabs = `<div class="hs-tabs" role="group" aria-label="Which board">${['today', 'all', 'mine']
+      .map((t) => `<button type="button" class="btn small" data-board="tab" data-tab="${t}" aria-pressed="${t === tab}">${TAB_NAMES[t]}</button>`)
       .join('')}</div>`
     let list
+    if (tab === 'mine') return renderMine(tabs)
     if (error) list = `<p class="hs-empty">Couldn’t reach the board. Try again in a bit.</p>`
     else if (!data) list = `<p class="hs-empty">Loading…</p>`
     else if (!data.rows.length) list = `<p class="hs-empty">${tab === 'today' ? esc(empty) : 'Nobody is on the board yet.'}</p>`
@@ -376,6 +409,38 @@ export function makeBoard({
     const sig = who ? ` Signed as ${esc(who)} · <button type="button" data-board="rename">change</button>` : ''
     openSheet(
       `<h2 id="sheet-title">${title ? esc(title) : 'Hi-scores'} <span class="hs-dim">· ${tab === 'today' ? shortDay(day) : 'all time'}</span></h2>${tabs}${list}<p class="hs-note">${note}${sig}</p>`,
+      `<button type="button" class="btn primary" data-board="close">Close</button>`,
+    )
+  }
+
+  // The days this browser signed, with the place each run took.
+  function renderMine(tabs) {
+    const rows = view.data.rows
+    const lower = LOWER_WINS.has(game)
+    let list, note
+    if (!rows.length) {
+      list = `<p class="hs-empty">You haven’t signed a board for this game yet.</p>`
+      note = 'Finish a day’s puzzle on your first try and sign it to start your history.'
+    } else {
+      const best = rows.reduce((a, r) => (lower ? r.score < a.score : r.score > a.score) ? r : a)
+      const firsts = rows.filter((r) => r.rank === 1).length
+      list =
+        '<ol class="hs-list">' +
+        rows
+          .slice(0, 30)
+          .map((row) => {
+            const hash = runHash(game, row)
+            const watch = hash
+              ? `<button type="button" class="hs-watch" data-board="watch" data-hash="${esc(hash)}" data-who="${esc(row.initials)}" aria-label="Watch your run from ${shortDay(row.day)}" title="Watch this run">${PLAY_ICON}</button>`
+              : '<span></span>'
+            return `<li class="hs-row${row === best ? ' me' : ''}"><span class="hs-rank">${place(row.rank)}</span><span class="hs-ini">${esc(row.initials)}</span><span class="hs-day">${shortDay(row.day)}</span><span class="hs-score">${esc(fmtScore(game, row.score))}</span>${watch}</li>`
+          })
+          .join('') +
+        '</ol>'
+      note = `${rows.length} ${rows.length === 1 ? 'day' : 'days'} signed · best ${esc(fmtScore(game, best.score))} on ${shortDay(best.day)}${firsts ? ` · ${firsts} × 1st` : ''}. Places are where each run landed when you signed it.`
+    }
+    openSheet(
+      `<h2 id="sheet-title">${title ? esc(title) : 'Hi-scores'} <span class="hs-dim">· your boards</span></h2>${tabs}${list}<p class="hs-note">${note}</p>`,
       `<button type="button" class="btn primary" data-board="close">Close</button>`,
     )
   }

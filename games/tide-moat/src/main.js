@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, surf, wash, crunch } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -36,6 +37,7 @@ const ICONS = {
   wave: ['.........', '..###....', '.#...#...', '#..##.#..', '..#..#.#.', '.#....#.#', '#.....#..', '..##.#..#', '##..#.##.'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -486,7 +488,7 @@ function renderPanel() {
 <div class="ledger"><div><span>Towers still up</span><span>${towers} of 4</span></div><div><span>The keep</span><span>${r.parts[4] >= 0.8 ? 'Flag flying' : r.parts[4] >= 0.35 ? 'Leaning' : 'Gone'}</span></div><div class="sum"><span>Castle standing</span><span>${r.score}%</span></div>${
       retry && counted?.done ? `<div><span>Your counted tide</span><span>${counted.score}%</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}%</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New beach', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their tide', '', 'eye')
     note = mode === 'daily' ? `<span>A new beach at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
@@ -498,6 +500,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['Tide ', 'Moat'],
+    accent: '#62e2d0',
+    logo: 'tide-moat',
+    heading: (mode === 'daily' ? 'Tide of ' + prettyDay(day) : 'Practice beach'),
+    score: result.score,
+    unit: '%',
+    detail: ['of the castle standing', ''],
+    file: 'tide-moat-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The beach at high tide with your trenches, and ' + result.score + '% of the castle standing.',
+    text: 'Tide Moat · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The beach, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -588,6 +613,8 @@ document.addEventListener('click', (e) => {
       return skipToPause()
     case 'skipintro':
       return toPlan({ quiet: true })
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

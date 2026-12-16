@@ -83,6 +83,8 @@ test('tickets add up, and prizes cost what they say', async () => {
   const { SHOP, ticketsFor, buy, toggle, preview, cleanState, DEFAULT_LOOK } = await import('../prizes.js')
   assert.equal(ticketsFor({ puzzles: 3, plush: 2, spent: 0 }), 40)
   assert.equal(ticketsFor({ puzzles: 1, plush: 0, spent: 30 }), 0, 'never below zero')
+  assert.equal(ticketsFor({ puzzles: 7, plush: 0, full: 1, spent: 0 }), 7 * 10 + 25, 'a full day earns a bonus')
+  assert.equal(ticketsFor({ puzzles: 7, plush: 0, spent: 0 }), 70, 'older callers without full days still add up')
   let state = cleanState(null)
   assert.deepEqual(state, { owned: [], spent: 0, look: DEFAULT_LOOK })
   assert.match(buy(state, 'tuxedo', 19).error, /1 more/)
@@ -101,18 +103,20 @@ test('tickets add up, and prizes cost what they say', async () => {
   assert.equal(odd.spent, 20)
   assert.equal(odd.look.cat, 'ginger', 'cannot wear what you do not own')
   assert.equal(odd.look.neon, 'classic')
-  assert.ok(SHOP.length <= 8, 'the pegboard has eight hooks')
+  const { PEG } = await import('../scene.js')
+  assert.ok(SHOP.length <= PEG.cols * 2, 'the pegboard has two rows of hooks')
 })
 
 test('every prize has something to show for it', async () => {
   const { SHOP } = await import('../prizes.js')
-  const { COATS, NEON, paintCarpet } = await import('../scene.js')
+  const { COATS, NEON, paintCarpet, CEILINGS } = await import('../scene.js')
   const { SONGS } = await import('../audio.js')
   for (const p of SHOP) {
     if (p.group === 'cat') assert.ok(COATS[p.id], p.id)
     else if (p.group === 'neon') assert.ok(NEON[p.id], p.id)
     else if (p.group === 'carpet') assert.ok(paintCarpet(p.id), p.id)
     else if (p.group === 'song') assert.ok(SONGS.some((s) => s.prize === p.id), p.id)
+    else if (p.group === 'ceiling') assert.ok(CEILINGS.includes(p.id), p.id)
     else assert.fail('unknown group ' + p.group)
     assert.ok(p.price > 0 && p.price % 5 === 0, p.id + ' costs a round number')
   }

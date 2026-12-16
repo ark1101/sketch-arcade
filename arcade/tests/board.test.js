@@ -2,7 +2,7 @@
 // initials. (The network side is checked against the live board by hand.)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { place, fmtScore, runHash, LOWER_WINS } from '../board.js'
+import { place, fmtScore, runHash, LOWER_WINS, myBoards } from '../board.js'
 import { cleanInitials, okInitials } from '../initials.js'
 
 const GAMES = ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'minnow', 'snowplow', 'tide-moat']
@@ -18,6 +18,30 @@ test('scores read as each game shows them', () => {
   assert.equal(fmtScore('tide-moat', 99), '99%')
   assert.equal(fmtScore('minnow', 444), '444')
   assert.deepEqual([...LOWER_WINS], ['downhill'])
+})
+
+test('your boards list the days this browser signed, newest first', () => {
+  const data = {
+    'arcade:hs:herd:2026-12-14': JSON.stringify({ code: '2~a', rank: 3, score: 210, initials: 'ABC' }),
+    'arcade:hs:herd:2026-12-16': JSON.stringify({ code: '2~b', rank: 1, score: 260, initials: 'ABC' }),
+    'arcade:hs:herd:2026-12-15': JSON.stringify({ code: '2~c' }), // sent but never placed
+    'arcade:hs:herd:2026-12-13': JSON.stringify({ code: '2~d', refused: 'no' }),
+    'arcade:hs:herd:junk': JSON.stringify({ rank: 1, score: 1 }),
+    'arcade:hs:minnow:2026-12-16': JSON.stringify({ code: '2~e', rank: 2, score: 400, initials: 'ABC' }),
+    'arcade:hs:herd:2026-12-12': '{broken',
+  }
+  const keys = Object.keys(data)
+  const store = { length: keys.length, key: (i) => keys[i], getItem: (k) => data[k] }
+  const got = myBoards('herd', store)
+  assert.deepEqual(
+    got.map((r) => [r.day, r.rank, r.score]),
+    [
+      ['2026-12-16', 1, 260],
+      ['2026-12-14', 3, 210],
+    ],
+  )
+  assert.equal(runHash('herd', got[0]), '#day/2026-12-16/260/2~b', 'each one links to its run')
+  assert.deepEqual(myBoards('herd', null), [], 'no storage, no history')
 })
 
 test('initials are three capital letters, and a few are off the board', () => {

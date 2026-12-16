@@ -35,10 +35,12 @@ The home page is a little arcade you walk along, not a menu.
 - **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
   shelf by the door. The machine holds 9 prizes a day.
 - **Prize counter.** Every daily puzzle you finish prints 10 tickets, and so does
-  every Floodlight mission you clear. Every claw prize prints 5; new ones spill out of the counter's dispenser when you arrive (the
-  ticket button top right walks you there). Tickets buy things for the arcade
-  itself: a tuxedo, calico or grey cat, mint or sunset neon for the big sign, a
-  starry or checkerboard carpet, and a fourth jukebox song. Browsing a prize tries
+  every Floodlight mission you clear. Finish every daily puzzle on the same day for
+  25 more. Every claw prize prints 5; new ones spill out of the counter's dispenser
+  when you arrive (the ticket button top right walks you there). Tickets buy things
+  for the arcade itself: a tuxedo, calico or grey cat, mint or sunset neon for the
+  big sign, a starry or checkerboard carpet, a mirror ball for the ceiling, and a
+  fourth jukebox song. Browsing a prize tries
   it on, so the cat changes coat in a puff while you look.
 - **Jukebox** with three original chiptune songs (four, with the bonus one),
   synthesised in the browser.
@@ -101,6 +103,9 @@ climb.
   HI SCORE page shows today's leader, and the ticker names each game's champ.
 - **Watching:** every entry can be replayed, straight from its share code. Today's
   runs stay hidden in the hub until you've played that puzzle yourself.
+- **Your boards:** the sheet's *Yours* tab lists every day this browser signed for
+  that game, with the place each run took. Hold today's top spot and the game's
+  cabinet wears a gold crown and its screen says YOU #1.
 
 ### How it's kept honest
 
@@ -130,6 +135,16 @@ the score they were given.
 
 This keeps out faked scores, not bots: a program that solves the puzzle can still
 sign it, like a very good player.
+
+### Housekeeping
+
+- **Rate limit:** each address gets 20 tries a minute at the submit function, since
+  every try is a full replay. Only a keyed hash of the address is kept, for an hour
+  (`submit_attempts`, which only the function can touch).
+- **Pulling an entry:** for initials that slip past the list, or a bot, run
+  `update public.scores set hidden = true where id = <id>;` in the Supabase SQL
+  editor. The entry disappears from every board and stops counting towards places,
+  but stays in the table, so that player can't sign the same puzzle again.
 
 ## Frame Job
 
@@ -232,6 +247,8 @@ practice valleys are random.
 - **The wind turns** 15 seconds after you arrive, every time.
 - **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
   for each cabin saved. Only your first fight of the day counts.
+- **Hints.** After a practice fight, or once today's fight has counted, *Watch a
+  hint* shows the crew boss (the game's own bot) fighting the same valley.
 - **Keys.** Arrows move a cursor on the map, Space marks, Shift with an arrow marks
   as you go, W calls a drop, Ctrl+Z undoes a stroke, Enter sends the crew in, and
   Esc or P pauses. Leaving the tab pauses too, and a reload picks up where you were.
@@ -586,6 +603,9 @@ At the end you hold the key to the drain gates, and the story has two endings.
 - **Controllers** work too: the left stick aims, A or the right trigger fires, B
   or the left trigger ducks, X throws a flashbang and Start pauses. The d-pad
   moves through the menus.
+- **Light-gun mode** (in How to play, on a computer) locks the mouse to the screen
+  while you fight. Getting hit knocks the sight off line, and enemy fire makes it
+  twitch. Esc lets go of the mouse and pauses.
 
 Progress, credits and upgrades are saved in `localStorage` under `floodlight:1`.
 The game pauses when its tab loses focus.

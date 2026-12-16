@@ -4,10 +4,10 @@
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
 import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
 import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
-import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH } from './prizes.js'
+import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
-import { makeBoard, fetchLeaders, fmtScore, place, flagWatch } from './board.js'
+import { makeBoard, fetchLeaders, fmtScore, place, flagWatch, sentRun } from './board.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -195,9 +195,10 @@ function gameStats(id) {
       : SCORED.has(id)
         ? savedDays(id + ':1:', (s) => s.score ?? 0)
         : {}
-  const scores = Object.values(days).filter((v) => !TIMED.has(id) || v > 0)
+  const done = Object.keys(days).filter((d) => !TIMED.has(id) || days[d] > 0)
+  const scores = done.map((d) => days[d])
   const best = TIMED.has(id) ? (scores.length ? Math.min(...scores) : 0) : scores.reduce((a, b) => Math.max(a, b), 0)
-  return { played: scores.length, best, today: days[today] ?? null, timed: TIMED.has(id) }
+  return { played: scores.length, best, today: days[today] ?? null, timed: TIMED.has(id), days: done }
 }
 const scoreText = (s, v, w) => (s.timed ? secs(v) + ' s' : w.suffix ? v + w.suffix : v + ' ' + (w.points || 'pts'))
 
@@ -326,10 +327,12 @@ function tickerText() {
   else if (fl.cleared) bits.push('FLOODLIGHT: ' + fl.cleared + ' OF 5 MISSIONS CLEARED')
   const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
   const done = live.filter((it) => gameStats(it.id).today != null).length
-  if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
+  if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW, AND ' + TICKETS_PER_FULL_DAY + ' BONUS TICKETS' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
+  if (done < live.length) bits.push('FINISH ALL ' + live.length + ' PUZZLES TODAY FOR ' + TICKETS_PER_FULL_DAY + ' BONUS TICKETS')
   for (const it of live) {
     const top = leaders?.[it.id]?.[0]
-    if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
+    if (top && mineTop(it.id)) bits.push('YOU HOLD TODAY’S TOP SPOT ON ' + it.title.toUpperCase())
+    else if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
   }
   if (leaders) bits.push('FINISH A PUZZLE AND SIGN THE HI-SCORE BOARD')
   const machines = items.filter(playable).length
@@ -354,13 +357,20 @@ function screenScores() {
     out[it.id] = {
       best: s.played ? fmt(s.best) : null,
       today: s.today != null ? fmt(s.today) : null,
-      top: top ? { initials: top.initials, score: fmt(top.score) } : null,
+      top: top ? { initials: top.initials, score: fmt(top.score), mine: mineTop(it.id) } : null,
     }
   }
   return out
 }
 
 // ---------- the shared hi-score board ----------
+
+// Whether the run this browser signed today is first on its board.
+function mineTop(id) {
+  const top = leaders?.[id]?.[0]
+  const sent = top && sentRun(id, today)
+  return !!(sent?.code && sent.rank && top.code === sent.code)
+}
 
 async function loadLeaders() {
   try {
@@ -407,7 +417,18 @@ let scores = screenScores()
 function puzzlesDone() {
   return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0) + floodlightSave().cleared
 }
-const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH
+// Days on which every daily puzzle got finished.
+function fullDays() {
+  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
+  if (!live.length) return 0
+  let common = new Set(gameStats(live[0].id).days)
+  for (const it of live.slice(1)) {
+    const d = new Set(gameStats(it.id).days)
+    common = new Set([...common].filter((x) => d.has(x)))
+  }
+  return common.size
+}
+const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH + fullDays() * TICKETS_PER_FULL_DAY
 let ticketCount = 0
 
 // Tickets earned since the last visit print out of the counter's dispenser.
@@ -417,7 +438,7 @@ function checkTickets({ delay = 0, quiet = false } = {}) {
   seenEarned = earned
   store.set('earned', earned)
   const before = ticketCount
-  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, spent: shop.spent })
+  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, full: fullDays(), spent: shop.spent })
   if (gained <= 0) return setTicketHud(false)
   print = { at: t + delay, from: Math.max(0, ticketCount - gained) }
   setTimeout(() => {
@@ -449,7 +470,7 @@ function renderCard() {
     facts = ''
   if (it.kind === 'cabinet') {
     if (playable(it)) {
-      kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : it.daily || 'Daily puzzle'}</span>`
+      kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : it.daily || 'Daily puzzle'}</span>` + (mineTop(it.id) ? '<span class="kicker gold champ">You’re 1st today</span>' : '')
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
       if (line) facts = `<p class="facts">${esc(line)}</p>`
@@ -1262,4 +1283,4 @@ requestAnimationFrame((now) => {
 })
 
 // For the browser checks.
-window.__arcade = { items: () => items, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
+window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }

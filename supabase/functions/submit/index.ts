@@ -53,8 +53,29 @@ function nearToday(day: string) {
   return Number.isFinite(noon) && Math.abs(noon - Date.now()) < 30 * 3600e3
 }
 
+// Replays cost real time, so each address gets a few tries a minute. The
+// address is never stored: only a keyed hash of it, kept for an hour.
+const TRIES_PER_MINUTE = 20
+const SECRET = new TextEncoder().encode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || 'sketch-arcade')
+let hmacKey: CryptoKey | null = null
+async function whoAsked(req: Request) {
+  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || 'unknown'
+  hmacKey ||= await crypto.subtle.importKey('raw', SECRET, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, new TextEncoder().encode(ip)))
+  return [...mac.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+async function tooBusy(req: Request) {
+  try {
+    const { data, error } = await db.rpc('submit_attempt', { p_key: await whoAsked(req) })
+    return !error && typeof data === 'number' && data > TRIES_PER_MINUTE
+  } catch {
+    return false // the limiter being down never keeps a real run off the board
+  }
+}
+
+// Pulled entries (hidden) don't count towards anyone's place.
 async function rankOf(game: string, day: string, score: number) {
-  const better = db.from('scores').select('id', { count: 'exact', head: true }).eq('game', game).eq('day', day)
+  const better = db.from('scores').select('id', { count: 'exact', head: true }).eq('game', game).eq('day', day).eq('hidden', false)
   const { count } = await (LOWER_WINS.has(game) ? better.lt('score', score) : better.gt('score', score))
   return (count ?? 0) + 1
 }
@@ -62,6 +83,7 @@ async function rankOf(game: string, day: string, score: number) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply(405, { error: 'POST a run.' })
+  if (await tooBusy(req)) return reply(429, { error: 'Too many tries. Wait a minute.' })
 
   const text = await req.text()
   if (text.length > 16000) return reply(413, { error: 'That run is too long.' })
