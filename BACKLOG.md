@@ -40,6 +40,11 @@
 - **More prizes:** woodgrain and chrome cabinet finishes, and a weekend visitor (a
   fluffy white cat who naps on the machines on Saturdays and Sundays and shows up
   whenever you look at her on the counter). The counter grew a sixth column of hooks.
+- **Shared modules:** the seeded random numbers, dates, pixel helpers, fonts and
+  save helpers that were copied word for word into each game now live once in
+  `arcade/lib/` (`rng.js`, `pixel.js`, `store.js`). Each game's own file imports
+  them and keeps only what's its own, so a fix there is a one-place fix. 2,200
+  copied lines went; every level and bot score is unchanged.
 - **Weekly board:** a *Week* tab on every hi-score sheet: each player's best five
   days of the Monday-to-Sunday week added up (Downhill: more days finished, then
   the lowest total time). A security-definer `weekly` function sums by player in
@@ -122,9 +127,9 @@ it found, and what was done:
 
 ## Polish, later
 
-- **Shared modules.** `pixel.js`, `rng.js`, `audio.js` and `store.js` exist in all
-  nine games and have drifted apart. Folding the common parts into `arcade/` would
-  make the next fix a one-place fix.
+- **Shared audio.** The games' `audio.js` files share almost nothing word for word
+  (each synthesises its own sounds), so they stay apart for now. A shared mixer
+  (volume, mute, unlock on first tap) would be the place to start.
 - **A licence.** The repo has none, so by default nobody else may reuse it. That's
   the owner's call.
 

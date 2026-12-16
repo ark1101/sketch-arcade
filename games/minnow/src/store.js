@@ -1,25 +1,12 @@
 import { dayShift } from './rng.js'
 import { validLog } from './swim.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only what you told the minnow. Results are rebuilt by swimming
 // again, so a save can never disagree with the reef.
 const PREFIX = 'minnow:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 // A save is today's input log (and how far it got), or a day finished on the
 // old drawn-path Minnow, which keeps its score but can't be swum again.
@@ -56,19 +43,3 @@ export function shareText({ title, score, home, eaten, total, url }) {
   return ['Minnow · ' + title, fishLine(home, eaten, total), home + ' of ' + total + ' home · ' + score + ' points', url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}

@@ -1,25 +1,12 @@
 import { dayShift } from './rng.js'
 import { validStep } from './tide.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only the trenches. Results are rebuilt by running the tide again,
 // so a save can never disagree with the sea.
 const PREFIX = 'tide-moat:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 export const validSave = (s) => !!s && Array.isArray(s.steps) && s.steps.length <= 4 && s.steps.every(validStep)
 
@@ -57,19 +44,3 @@ export function shareText({ title, score, parts, url }) {
   return ['Tide Moat · ' + title, '🏰 ' + partLine(parts), score + '% of the castle still standing', url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}

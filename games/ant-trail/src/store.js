@@ -1,25 +1,12 @@
 import { dayShift } from './rng.js'
 import { validStep } from './colony.js'
+import { read, write, share } from '../../../arcade/lib/store.js'
+export { read, write, share }
 
 // Saves keep only the trails. Results are rebuilt by running the afternoon again,
 // so a save can never disagree with the ants.
 const PREFIX = 'ant-trail:1:'
 export const keyFor = (day) => PREFIX + day
-
-export function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-export function write(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* private mode or full storage: play on without saving */
-  }
-}
 
 export const validSave = (s) => !!s && Array.isArray(s.steps) && s.steps.length <= 6 && s.steps.every(validStep)
 
@@ -57,19 +44,3 @@ export function shareText({ title, crumbs, lost, kind, url }) {
   return ['Ant Trail · ' + title, '🐜 ' + crumbLine(crumbs, kind), crumbs + ' crumbs home' + (lost ? ' · 🪲 ' + lost + ' lost to the beetle' : ''), url].join('\n')
 }
 
-export async function share(text) {
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ text })
-      return 'shared'
-    } catch (e) {
-      if (e?.name === 'AbortError') return 'cancelled'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    return 'copied'
-  } catch {
-    return 'failed'
-  }
-}
