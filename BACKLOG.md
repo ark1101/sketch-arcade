@@ -131,14 +131,14 @@ it found, and what was done:
    before still works.
 10. **README picture.** The README opens with a link to play and a picture of the
     floor and eight games.
+11. **A licence.** MIT for the code, art, music and words (`LICENSE`); the two
+    fonts keep their own SIL Open Font License.
 
 ## Polish, later
 
 - **Shared audio.** The games' `audio.js` files share almost nothing word for word
   (each synthesises its own sounds), so they stay apart for now. A shared mixer
   (volume, mute, unlock on first tap) would be the place to start.
-- **A licence.** The repo has none, so by default nobody else may reuse it. That's
-  the owner's call.
 
 ## Other games to explore
 
