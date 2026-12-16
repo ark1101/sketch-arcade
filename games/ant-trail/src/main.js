@@ -78,7 +78,8 @@ let watching = null // { colony, steps, k, label, back }
 let counted = null,
   retry = false
 let drawing = null
-let soundOn = read('ant-trail:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('ant-trail:sound') ?? true
 let lastFrame = performance.now()
 let lastCrumbSound = 0,
   lastJam = 0
@@ -648,7 +649,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('ant-trail:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return

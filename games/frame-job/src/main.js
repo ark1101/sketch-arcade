@@ -76,7 +76,8 @@ let scale = 1,
   dirty = true,
   clock = 0,
   lastTime = performance.now()
-let soundOn = read('frame-job:sound') !== false
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = (read('arcade:sound') ?? read('frame-job:sound')) !== false
 let overlayCache = { key: '', value: null }
 // A friend's runs from their share link, replayed and scored here, and the
 // wing of theirs being watched (with the game to come back to).
@@ -948,7 +949,7 @@ function handle(act) {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('frame-job:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       return
   }

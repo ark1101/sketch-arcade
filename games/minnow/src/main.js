@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, swoosh, bubble } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -71,7 +72,8 @@ let acc = 0,
 let watching = null // { swim, log, i, label, back, over }
 let counted = null,
   retry = false
-let soundOn = read('minnow:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('minnow:sound') ?? true
 let lastFrame = performance.now()
 let savedAt = 0
 
@@ -628,7 +630,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('minnow:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return
@@ -702,3 +704,6 @@ window.__minnow = {
   reef: () => reef,
   swim: () => swim,
 }
+
+// Shrink saves from long ago (see arcade/tidy.js).
+setTimeout(() => tidy(), 5000)
