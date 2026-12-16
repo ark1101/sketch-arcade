@@ -58,7 +58,15 @@ No build step and no dependencies. Serve the folder with any static server:
 ```sh
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
 npm test             # node --test: determinism, level sanity, solvability, arcade layout
+npm run stamp        # after changing any page, script or stylesheet (see below)
 ```
+
+**Stamps.** Browsers keep the site's files for ten minutes, so each page pins every
+file it loads to a hash of that file's contents: `?v=<hash>` on its script and
+stylesheet, and an import map for every module the script pulls in. Change a file
+and its URL changes with it, so nobody gets half old code and half new right after a
+deploy. `npm run stamp` rewrites the pages (it's quick and changes nothing if
+nothing changed); a test fails while any stamp is stale.
 
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
 a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
