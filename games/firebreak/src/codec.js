@@ -10,6 +10,8 @@ import { HEAD } from './fire.js'
 
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 export const PREFIX = '2~'
+// The longest code the hi-score board takes.
+export const MAX_CODE = 8000
 
 function uvar(z) {
   let out = ''
@@ -36,7 +38,7 @@ export function encodeLog(log) {
 
 export function decodeLog(code) {
   code = String(code ?? '')
-  if (!code.startsWith(PREFIX) || code.length > 6000) return null
+  if (!code.startsWith(PREFIX) || code.length > MAX_CODE) return null
   const v = [...code.slice(PREFIX.length)].map((ch) => ABC.indexOf(ch))
   if (v.some((x) => x < 0)) return null
   let i = 0

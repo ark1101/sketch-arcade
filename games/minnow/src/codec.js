@@ -41,7 +41,7 @@ export function encodeLog(log) {
 
 export function decodeLog(code) {
   code = String(code || '')
-  if (!code.startsWith(PREFIX) || code.length > 6000) return null
+  if (!code.startsWith(PREFIX) || code.length > 8000) return null
   const v = [...code.slice(PREFIX.length)].map((c) => ABC.indexOf(c))
   if (v.some((c) => c < 0)) return null
   let i = 0

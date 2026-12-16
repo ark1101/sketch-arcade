@@ -5,8 +5,8 @@
 import { makeValley } from './valley.js'
 import { arrive, HEAD, SHIFT, LIMIT, TPS, CABIN_POINTS, landPoints } from './fire.js'
 import { COLS, ROWS, N, BURNS, DIR_NAMES, STRENGTH_NAMES, idx, line4, digCost, diggable } from './land.js'
-import { newRun, step, stepLog, apply, command, recorder, play, resultOf, cloneRun, hotAt, DIG_T, DROPS, QUEUE_MAX } from './crew.js'
-import { encodeLog, decodeLog } from './codec.js'
+import { newRun, step, stepLog, apply, recorder, play, resultOf, cloneRun, hotAt, DIG_T, DROPS, QUEUE_MAX } from './crew.js'
+import { encodeLog, decodeLog, MAX_CODE } from './codec.js'
 import { paintGround } from './paint.js'
 import { draw, updateEffects, resetEffects } from './render.js'
 import { AW, AH, T, ctx2d, clamp } from './pixel.js'
@@ -66,6 +66,7 @@ let phase = 'intro' // intro · ready · run · paused · done · watch
 let s0 = null, // the fire as you arrive, for the opening
   run = null, // the fight
   rec = null, // its order log
+  codeLength = 2, // of its share code
   result = null // the finished fight
 let introT = 0,
   acc = 0,
@@ -138,6 +139,7 @@ function load() {
     if (r && (!counted.done || r.done)) {
       run = r
       rec = recorder(counted.log)
+      codeLength = encodeLog(rec.log).length
       savedAt = run.t
       for (const c of valley.cabins) if (run.fire.start[c] >= 0) warned.add(c)
       if (counted.done) return showDone({ quiet: true })
@@ -167,6 +169,7 @@ function replay(log, until) {
 function reset() {
   run = newRun(valley)
   rec = recorder()
+  codeLength = 2
   result = null
   acc = 0
   savedAt = 0
@@ -332,12 +335,16 @@ function refreshHot() {
 // ---------- orders ----------
 
 // Orders land at the start of the next tick, and go in the log for that tick.
+// No order can take more than six characters of share code, and the code has
+// to fit on the hi-score board.
 function order(cmd) {
-  if (rec.log.length >= 3990) {
+  const n = (cmd.plan?.length || 0) + (cmd.unplan?.length || 0) + (cmd.drop != null ? 1 : 0)
+  if (codeLength + 6 * n > MAX_CODE - 20 || rec.log.length + n > 3990) {
     toast('The crew can’t take any more orders.')
     return false
   }
-  command(run, rec.note(run.t + 1, cmd))
+  rec.give(run, cmd)
+  codeLength = encodeLog(rec.log).length
   forecastAge = 1
   return true
 }

@@ -127,3 +127,36 @@ test('every checker refuses junk and other days', async () => {
     }
   }
 })
+
+// The live games log every input. Even a player who never stops moving, for a
+// whole run, makes a code the board takes.
+test('the busiest live runs still fit on the board', async () => {
+  const server = (await import('node:fs')).readFileSync(new URL('../../supabase/functions/submit/index.ts', import.meta.url), 'utf8')
+  const max = Number(server.match(/code\.length > (\d+)/)[1])
+  assert.equal(max, 8000)
+  const G = '../../games/'
+  for (const id of ['herd', 'minnow']) {
+    const sim = await import(G + id + '/src/' + (id === 'herd' ? 'flock' : 'swim') + '.js')
+    const { encodeLog, decodeLog } = await import(G + id + '/src/codec.js')
+    const rec = sim.recorder()
+    // Jump between opposite corners every time the recorder will take it.
+    for (let t = 1; t <= sim.LIMIT; t++) rec.note(t, Math.floor(t / sim.SAMPLE) % 2 ? [0, 0] : [240, 304], t % 76 === 0)
+    const code = encodeLog(rec.log)
+    assert.ok(code.length < max, id + ': ' + code.length)
+    assert.deepEqual(decodeLog(code), rec.log, id)
+  }
+  const ski = await import(G + 'downhill/src/ski.js')
+  const dc = await import(G + 'downhill/src/codec.js')
+  const rec = ski.recorder(),
+    run = { want: 8, stance: 0 }
+  for (let t = 1; t <= ski.LIMIT; t++) {
+    const cmd = rec.note(t, run, Math.floor(t / 3) % 2 ? 0 : 16, Math.floor(t / 3) % 3)
+    if (cmd.h != null) run.want = cmd.h
+    if (cmd.st != null) run.stance = cmd.st
+  }
+  const code = dc.encodeLog(rec.log)
+  assert.ok(code.length < max, 'downhill: ' + code.length)
+  assert.deepEqual(dc.decodeLog(code), rec.log)
+  const { MAX_CODE } = await import(G + 'firebreak/src/codec.js')
+  assert.equal(MAX_CODE, max, 'Firebreak stops taking orders before its code outgrows the board')
+})

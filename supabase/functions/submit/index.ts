@@ -7,15 +7,15 @@
 // the new commit and redeploy (see README, "Shared hi-scores").
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/ant-trail/src/verify.js'
-import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/downhill/src/verify.js'
-import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/firebreak/src/verify.js'
-import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/frame-job/src/verify.js'
-import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/herd/src/verify.js'
-import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/minnow/src/verify.js'
-import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/snowplow/src/verify.js'
-import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/games/tide-moat/src/verify.js'
-import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/ca5d0f2fb0994aa0199e31244eb689c1f52ba510/arcade/initials.js'
+import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/ant-trail/src/verify.js'
+import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/downhill/src/verify.js'
+import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/firebreak/src/verify.js'
+import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/frame-job/src/verify.js'
+import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/herd/src/verify.js'
+import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/minnow/src/verify.js'
+import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/snowplow/src/verify.js'
+import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/games/tide-moat/src/verify.js'
+import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/c80d55f803a6f0b31b4247f7b58879b7098a2169/arcade/initials.js'
 
 type Verify = (day: string, code: string) => number | null
 
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return reply(405, { error: 'POST a run.' })
 
   const text = await req.text()
-  if (text.length > 8000) return reply(413, { error: 'That run is too long.' })
+  if (text.length > 16000) return reply(413, { error: 'That run is too long.' })
   let body: Record<string, unknown>
   try {
     body = JSON.parse(text)
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
   const verify = typeof game === 'string' ? GAMES[game] : undefined
   if (!verify) return reply(400, { error: 'Unknown game.' })
   if (typeof day !== 'string' || !nearToday(day)) return reply(400, { error: "Only today's puzzle goes on the board." })
-  if (typeof code !== 'string' || code.length > 4000 || !/^[A-Za-z0-9_.~-]*$/.test(code))
+  if (typeof code !== 'string' || code.length > 8000 || !/^[A-Za-z0-9_.~-]*$/.test(code))
     return reply(400, { error: 'Bad share code.' })
   if (typeof initials !== 'string' || !okInitials(initials)) return reply(400, { error: 'Pick other initials.' })
   if (typeof player !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(player))
