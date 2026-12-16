@@ -28,25 +28,46 @@
   all-time best, and watch any entry. A server replays each run before it goes up,
   so scores can't be faked. The hub shows each game's leaders on its card, cabinet
   screen and ticker.
+- **Your boards:** a *Yours* tab on every hi-score sheet lists the days this browser
+  signed, with the place each run took and a button to watch it.
+- **Top spot:** hold today's first place and the game's cabinet wears a gold crown,
+  its screen says YOU #1, its card says so and the ticker brags about it.
+- **Full-day bonus:** finish every daily puzzle on the same day for 25 more tickets.
+- **Board housekeeping:** a rate limit on the submit function (20 tries a minute per
+  address, stored only as a keyed hash for an hour), and a `hidden` flag to pull an
+  entry off every board.
+- **Mirror ball:** a prize that hangs over the floor and throws light everywhere.
+- **Share pictures:** every daily game makes a framed PNG of the finished map, to
+  save or share, like Frame Job's card.
 
 ## The arcade, later
 
-- **Hi-score extras:** a weekly board (best total across the week), a "your
-  history" page of every board you've signed, and a gold rank badge on the cabinet
-  of any game where you hold today's top spot.
-- **Board housekeeping:** a rate limit on the submit function, and a way to pull an
-  entry (offensive initials that slip past the list, or a bot).
-
-- **More prizes:** cabinet colour schemes, a second cat that visits on weekends,
-  and a disco ball for the ceiling.
-- **Ticket streaks:** bonus tickets for finishing every game on the same day.
+- **Weekly board:** each player's best total across the week. Player ids are
+  private, so it needs a security-definer function that sums by player and hands
+  back only initials and totals, and a fair rule for Downhill's times (best five
+  days of seven, say).
+- **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
 
 ## Other games to explore
 
 Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
-Line, Ant Trail, Tide Moat and Minnow (see the README). New ideas should keep the
-same core loop as Frame Job: draw on the board, watch a predictable simulation play
-it out, pause and redraw, and share a daily score.
+Line, Ant Trail, Tide Moat and Minnow (see the README). The arcade now has two kinds
+of daily game: plan-then-watch (Frame Job, Snowplow, Ant Trail, Tide Moat: draw a
+plan, watch it play out, redraw) and live (Firebreak, Herd, Downhill Line, Minnow:
+steer in real time on a deterministic clock that records every input). A new game
+should have a loop of its own rather than reskin one of those, and must still be
+deterministic so the board can replay its runs.
+
+## Daily games, reworked to play live
+
+- **Firebreak:** you command the crew while the fire burns. Marked cells are dug in
+  order, cells too hot to dig get skipped, and two water drops put out a patch.
+- **Herd:** you run the sheepdog in real time and bark to turn the flock.
+- **Downhill Line:** you steer the skier live through seven gates, tucking for
+  speed.
+- **Minnow:** you steer the fish live across the reef, darting clear of lunges and
+  hiding in kelp and shoals.
+- Old saves keep their score; runs from before the rework replay as "just for fun".
 
 ## Frame Job, shipped since launch
 
@@ -70,11 +91,13 @@ it out, pause and redraw, and share a daily score.
 - **Hall of mirrors:** flashlight beams that bounce off mirrored walls. It needs
   reflected sight cones in the simulation and the renderer, so it's left for later.
 
+## Firebreak, shipped since the rework
+
+- **Hints:** after a practice fight, or once today's fight has counted, *Watch a
+  hint* shows the crew boss (the bot) fighting the same valley.
+
 ## Firebreak, later
 
-- **Hints in practice:** the solver already finds decent breaks; it could suggest one
-  after a bad run, like Frame Job's hints.
-- **Share picture:** a PNG of the burnt valley with your breaks, like Frame Job's card.
 - **More weather:** gusts that change the wind's strength mid-burn, or a second
   lightning strike.
 
@@ -84,7 +107,6 @@ it out, pause and redraw, and share a daily score.
   hospital calls for a street, and the rest of the route has to be redrawn, like
   Firebreak's wind shift.
 - **Salt.** A limited load of salt that keeps a street clear of new snow.
-- **Share picture.** A small image of the cleared town for the share card.
 
 ## Herd, later
 
@@ -108,7 +130,6 @@ it out, pause and redraw, and share a daily score.
   detour once the first runs low.
 - **Ants that learn.** Trails that fade unless ants walk them, so a long detour
   weakens over the day.
-- **Share picture.** The garden at sunset with both trails, for the share card.
 
 ## Tide Moat, later
 
@@ -116,7 +137,6 @@ it out, pause and redraw, and share a daily score.
   dam, once per day.
 - **A storm day.** Waves that come in at an angle, so one side of the castle takes
   the worst of it.
-- **Share picture.** The beach at high tide with your trenches, for the share card.
 
 ## Floodlight, shipped since launch
 
@@ -129,14 +149,14 @@ it out, pause and redraw, and share a daily score.
 - **Controllers**: stick aiming, triggers to fire and duck, d-pad menus.
 - **Boss warning cards** that say what each boss is, and a red pulse at the edges
   of the screen on your last plate.
+- **Light-gun mode**: the mouse locked to the screen during a fight; hits knock
+  the sight off line and enemy fire makes it twitch.
 
 ## Floodlight, later
 
 - **Shared hi-scores.** Raids are deterministic and already record their input, so
   the server could replay a full mission run to check its score, like the daily
   games. It needs a weekly or all-time board, since there's no daily seed.
-- **Light-gun feel**: the mouse locked to the screen (pointer lock), with the
-  sight drifting a touch under fire.
 - **More stash**: a second sidearm for bosses, a scope that slows the bracket you
   aim at.
 
@@ -146,5 +166,3 @@ it out, pause and redraw, and share a daily score.
   the way, and the barracuda's eyes shine.
 - **A turtle.** A big slow turtle on a path of its own that the school can hide
   beside, like a moving rock.
-- **Share picture.** The reef with the minnow's path and a fish for each one home,
-  for the share card.
