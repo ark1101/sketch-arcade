@@ -37,13 +37,13 @@ test('downhill: checker agrees with the game', async () => {
 test('firebreak: checker agrees with the game', async () => {
   const { verify } = await load('firebreak')
   const { makeValley } = await import('../../games/firebreak/src/valley.js')
-  const { simulate } = await import('../../games/firebreak/src/fire.js')
-  const { solve } = await import('../../games/firebreak/src/solver.js')
-  const { encodeDigs } = await import('../../games/firebreak/src/codec.js')
+  const { play } = await import('../../games/firebreak/src/crew.js')
+  const { fight } = await import('../../games/firebreak/src/solver.js')
+  const { encodeLog } = await import('../../games/firebreak/src/codec.js')
   const v = makeValley(DAY)
-  const { digs1, digs2 } = solve(v, { tries: 4, rounds: 2 })
-  const want = simulate(v, digs1, digs2).score
-  assert.equal(verify(DAY, encodeDigs(digs1, digs2)), want)
+  const best = fight(v, { tries: 4, rounds: 2 })
+  assert.equal(verify(DAY, encodeLog(best.log)), play(v, best.log).score)
+  assert.equal(verify(DAY, 'AKAUK'), null, 'old two-phase codes are refused')
 })
 
 test('frame job: checker agrees with the game', async () => {
@@ -123,8 +123,7 @@ test('every checker refuses junk and other days', async () => {
       let got
       assert.doesNotThrow(() => (got = verify(DAY, bad)), id + ' threw on ' + bad.slice(0, 8))
       assert.ok(got == null || Number.isFinite(got), id)
-      // An empty Firebreak code is a real run: the player dug nothing.
-      if (bad === 'x' || (bad === '' && id !== 'firebreak')) assert.equal(got ?? null, null, id + ' accepted ' + JSON.stringify(bad))
+      if (bad === 'x' || bad === '') assert.equal(got ?? null, null, id + ' accepted ' + JSON.stringify(bad))
     }
   }
 })

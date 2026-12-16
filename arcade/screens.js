@@ -116,11 +116,14 @@ function firebreak(g, t) {
       }
       R(g, x * 2, y * 2, 2, 2, col)
     }
-  // The pencil that dug the line.
-  if (u < 2) {
-    const py = Math.min(rows, u / 0.12) * 2
-    R(g, 23, py - 6, 2, 5, '#ffd36b')
-    P(g, 23, py - 1, '#6b4426')
+  // The crew digging the line, a cell at a time, as the fire comes on.
+  if (u < 2.2) {
+    const py = Math.round(Math.min(rows, u / 0.12) * 2)
+    const swing = Math.floor(t * 8) % 2
+    R(g, 25, py - 5, 2, 1, '#f6f3ea')
+    R(g, 25, py - 4, 2, 2, '#ffd36b')
+    R(g, 25, py - 2, 1, 2, '#3d5a3a')
+    R(g, 27, py - 4 + swing * 2, 1, 2, '#b4b4c2')
   }
   if (u > 6.4) band(g, 'SAVED 61%', 13, '#ffd36b')
 }

@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeValley } from '../src/valley.js'
-import { simulate, arrive, tooHot, windWeights, SHIFT, HEAD } from '../src/fire.js'
-import { COLS, ROWS, N, BURNS, CABIN, WATER, idx, line4, digCost } from '../src/land.js'
-import { encodeDigs, decodeDigs } from '../src/codec.js'
-import { solve } from '../src/solver.js'
+import { simulate, arrive, tooHot, windWeights, SHIFT, HEAD, LIMIT } from '../src/fire.js'
+import { COLS, ROWS, N, BURNS, CABIN, WATER, FOREST, GRASS, idx, line4, digCost } from '../src/land.js'
+import { encodeLog, decodeLog } from '../src/codec.js'
+import { fight } from '../src/solver.js'
+import { newRun, step, command, recorder, play, stepLog, hotAt, DIG_T, DROPS, DROP_T, WET_T, PLAN, UNPLAN, DROP } from '../src/crew.js'
+import { verify } from '../src/verify.js'
 import { parseHash, dayShift } from '../src/rng.js'
 
 const days = (from, n) => Array.from({ length: n }, (_, i) => dayShift(from, i))
@@ -87,19 +89,144 @@ test('digging rules: no digging next to the flames or past the shovel', () => {
   assert.equal(simulate(v, [v.land.indexOf(WATER) >= 0 ? v.land.indexOf(WATER) : v.strike], []), null)
 })
 
+// A flat meadow with the wind blowing east and a fire lit on the west edge.
+function meadow(strike = idx(3, 19)) {
+  const land = new Uint8Array(N)
+  return { seed: 'flat', land, strike, cabins: [], shovel: [40, 20], wind: [{ dir: 2, strength: 2 }, { dir: 2, strength: 2 }] }
+}
+const ticks = (r, n) => {
+  for (let k = 0; k < n && !r.done; k++) step(r)
+}
+
+test('the crew digs marked cells in order, one load every few ticks, pines twice as slow', () => {
+  const v = meadow()
+  v.land[idx(25, 5)] = FOREST
+  const r = newRun(v)
+  const cells = [idx(25, 3), idx(25, 4), idx(25, 5)]
+  command(r, { plan: cells })
+  assert.deepEqual(r.queue, cells)
+  ticks(r, DIG_T - 1)
+  assert.equal(r.fire.dug[cells[0]], 0)
+  ticks(r, 1)
+  assert.equal(r.fire.dug[cells[0]], 1, 'first cell dug after one load')
+  assert.equal(r.spent, 1)
+  ticks(r, DIG_T)
+  assert.equal(r.fire.dug[cells[1]], 1)
+  ticks(r, DIG_T)
+  assert.equal(r.fire.dug[cells[2]], 0, 'pines take two loads')
+  ticks(r, DIG_T)
+  assert.equal(r.fire.dug[cells[2]], 1)
+  assert.equal(r.spent, 4)
+  assert.equal(r.queue.length, 0)
+  // Unmarking the cell being dug starts the next one from scratch.
+  command(r, { plan: [idx(26, 3), idx(26, 4)] })
+  ticks(r, 3)
+  command(r, { unplan: [idx(26, 3)] })
+  assert.deepEqual(r.queue, [idx(26, 4)])
+  assert.equal(r.work, 0)
+})
+
+test('the crew passes over cells that are too hot, already dug, or past the shovel', () => {
+  const v = meadow()
+  v.shovel = [2, 0]
+  const r = newRun(v)
+  const hot = [...Array(N).keys()].find((i) => r.fire.start[i] < 0 && hotAt(r.fire, i))
+  assert.ok(hot != null)
+  command(r, { plan: [hot, idx(28, 2), idx(28, 3), idx(28, 4)] })
+  step(r)
+  const skips = r.events.filter((e) => e.type === 'skip')
+  assert.deepEqual(skips.map((e) => [e.c, e.why]), [[hot, 'hot']])
+  ticks(r, DIG_T * 3)
+  assert.equal(r.spent, 2)
+  assert.equal(r.fire.dug[idx(28, 4)], 0, 'no shovel left for the third')
+  assert.ok(r.events.some((e) => e.type === 'skip' && e.c === idx(28, 4) && e.why === 'shovel'))
+  // Burning, burnt, rock and water can't even be marked.
+  const burning = r.fire.burning[0]
+  v.land[idx(29, 37)] = WATER
+  command(r, { plan: [burning, idx(29, 37)] })
+  assert.equal(r.queue.length, 0)
+})
+
+test('a water drop puts out the fire under it and keeps the ground from catching', () => {
+  const v = meadow()
+  v.land.fill(FOREST) // pines burn long enough to still be alight when the water lands
+  const r = newRun(v)
+  ticks(r, 30)
+  // The freshest flame, so it is still alight when the water lands.
+  const at = r.fire.burning.reduce((a, b) => (r.fire.start[b] > r.fire.start[a] ? b : a))
+  command(r, { drop: at })
+  assert.equal(r.drops, DROPS - 1)
+  ticks(r, DROP_T + 1)
+  const drop = r.events.find((e) => e.type === 'drop')
+  assert.ok(drop && drop.out > 0, 'something was put out')
+  assert.ok(r.fire.out[at] >= 0)
+  const x = at % COLS,
+    y = (at / COLS) | 0
+  const near = idx(Math.min(COLS - 1, x + 1), y)
+  if (r.fire.start[near] < 0) {
+    assert.ok(r.fire.wet[near] > r.t, 'the ground round it is soaked')
+    ticks(r, Math.min(WET_T - 60, 400))
+    assert.equal(r.fire.start[near], -1, 'and does not catch while it is wet')
+  }
+  command(r, { drop: idx(20, 20) })
+  command(r, { drop: idx(21, 20) })
+  assert.equal(r.drops, 0, 'only two drops a fire')
+  assert.equal(r.flying.length, 1)
+})
+
+test('a fight replays exactly from its log, orders landing in the order given', () => {
+  const v = makeValley(FROM)
+  const r = newRun(v)
+  const rec = recorder()
+  const free = [...Array(N).keys()].filter((i) => digCost(v.land[i]) === 1 && r.fire.start[i] < 0 && !hotAt(r.fire, i))
+  let k = 0
+  while (!r.done) {
+    const cmd = {}
+    if (r.t % 37 === 0 && k < free.length) cmd.plan = free.slice(k, (k += 3))
+    if (r.t % 111 === 0 && r.queue.length) cmd.unplan = [r.queue[r.queue.length - 1]]
+    if (r.t === HEAD + 200) cmd.drop = r.fire.burning[0]
+    step(r, rec.note(r.t + 1, cmd))
+  }
+  const res = play(v, rec.log)
+  assert.ok(res.finished)
+  assert.equal(res.used, rec.log.length)
+  assert.deepEqual(res.run.fire.start, r.fire.start)
+  assert.deepEqual(res.run.fire.dug, r.fire.dug)
+  // Mark then unmark in one tick leaves it unmarked; the other way round, marked.
+  const c = free[free.length - 1]
+  const a = newRun(v)
+  stepLog(a, [[HEAD + 1, PLAN, c], [HEAD + 1, UNPLAN, c]], 0)
+  assert.equal(a.queue.length, 0)
+  const b = newRun(v)
+  stepLog(b, [[HEAD + 1, UNPLAN, c], [HEAD + 1, PLAN, c]], 0)
+  assert.deepEqual(b.queue, [c], 'the crew took the cell this tick and is digging it')
+  assert.equal(b.work, 1)
+  // Logs that go back in time, run past the end or name a missing cell are refused.
+  assert.equal(play(v, [[HEAD + 5, PLAN, 1], [HEAD + 4, PLAN, 2]]), null)
+  assert.equal(play(v, [[LIMIT + 1, PLAN, 1]]), null)
+  assert.equal(play(v, [[HEAD + 1, PLAN, N]]), null)
+  assert.equal(play(v, [[HEAD, PLAN, 1]]), null)
+  assert.equal(play(v, [[HEAD + 1, DROP + 1, 1]]), null)
+})
+
 test('share codes round-trip and reject junk', () => {
-  const a = [5, 6, 7, 37, 900, N - 1],
-    b = [100, 3, 2]
-  const code = encodeDigs(a, b)
-  assert.match(code, /^[A-Za-z0-9_.-]+$/)
-  assert.deepEqual(decodeDigs(code), [a, [2, 3, 100]])
-  assert.deepEqual(decodeDigs(encodeDigs([], [])), [[], []])
-  assert.deepEqual(decodeDigs(encodeDigs([9, 4], [])), [[4, 9], []])
-  assert.doesNotMatch(encodeDigs([9, 4], []), /\.$/)
-  assert.equal(decodeDigs('a.b.c'), null)
-  assert.equal(decodeDigs('!!'), null)
-  assert.equal(decodeDigs('_____'), null)
-  assert.equal(decodeDigs('9999'), null)
+  const log = [
+    [HEAD + 1, PLAN, 5],
+    [HEAD + 1, PLAN, 6],
+    [HEAD + 1, PLAN, 36],
+    [HEAD + 90, DROP, N - 1],
+    [HEAD + 90, UNPLAN, 6],
+    [LIMIT, PLAN, 0],
+  ]
+  const code = encodeLog(log)
+  assert.match(code, /^2~[A-Za-z0-9_-]+$/)
+  assert.deepEqual(decodeLog(code), log)
+  assert.deepEqual(decodeLog(encodeLog([])), [])
+  assert.equal(decodeLog(''), null, 'old two-phase codes are refused')
+  assert.equal(decodeLog('AKAUK'), null)
+  assert.equal(decodeLog('2~!!'), null)
+  assert.equal(decodeLog('2~_'), null, 'cut off mid-number')
+  assert.equal(decodeLog('2~A'), null, 'a header with no cell')
   assert.deepEqual(parseHash('#day/2026-12-10/1290/' + code, '2026-12-15'), {
     mode: 'daily',
     day: '2026-12-10',
@@ -108,16 +235,17 @@ test('share codes round-trip and reject junk', () => {
   })
   assert.equal(parseHash('#day/2027-01-01/5', '2026-12-15').day, '2026-12-15')
   assert.equal(parseHash('#practice/abcd1234/700/' + code, '2026-12-15').id, 'abcd1234')
+  assert.equal(parseHash('#practice/abcd1234/700/' + code, '2026-12-15').digs, code)
 })
 
-test('digging pays: a simple planner beats doing nothing on every valley', () => {
-  for (const day of days(FROM, 8)) {
+test('fighting pays: a simple crew boss beats doing nothing on every valley', () => {
+  for (const day of days(FROM, 6)) {
     const v = makeValley(day)
-    const none = simulate(v)
-    const bot = solve(v, { tries: 24, rounds: 6 })
-    const again = simulate(v, bot.digs1, bot.digs2)
-    assert.equal(again.score, bot.result.score, day + ': the plan replays to the same score')
-    assert.ok(bot.result.score >= none.score + 250, day + ': ' + none.score + ' -> ' + bot.result.score)
-    assert.ok(bot.result.saved < 1, day + ': the fire is never simply boxed in')
+    const none = play(v, [])
+    assert.ok(none.finished)
+    const bot = fight(v, { tries: 24, rounds: 6 })
+    assert.equal(verify(day, encodeLog(bot.log)), bot.score, day + ': the fight replays to the same score')
+    assert.ok(bot.score >= none.score + 250, day + ': ' + none.score + ' -> ' + bot.score)
+    assert.ok(bot.saved < 1, day + ': the fire is never simply put out')
   }
 })

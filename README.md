@@ -6,7 +6,7 @@ then watch it play out, and one story game: a rail shooter in a drowned city.
 | Game | Status |
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
-| **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
+| **Firebreak**: a daily wildfire, fought live. Mark breaks for your crew, call in water drops, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
 | **Herd**: a daily sheepdog trial. Work the dog live, bark to turn the flock, and bring them into the pen. | Playable |
 | **Downhill Line**: a daily ski race. Steer live through seven gates and race a friend's ghost. | Playable |
@@ -204,31 +204,42 @@ escaped.
 
 ## Firebreak
 
-Lightning has started a fire in the valley. Dig firebreaks with a limited shovel,
-then watch the wildfire spread on the wind. Everyone gets the same valley each day;
+Lightning has started a fire in the valley, and you run the crew fighting it. The
+fire spreads while you work: mark breaks for the crew to dig, call in water drops,
+and get ready for the wind to turn. Everyone gets the same valley each day;
 practice valleys are random.
 
 ### How to play
 
-- **Dig.** Drag across the map to dig a trench. Fire can't cross it. Start a drag on
-  a trench to fill it back in. Pines cost twice as much shovel as meadow or scrub.
+- **Mark the breaks.** Drag across the map to mark cells. Your crew digs them one
+  after another, in the order you marked them, a few cells a second, while the fire
+  burns. Fire can't cross a dug trench. Start a drag on a marked cell to unmark it.
+  You can mark the first breaks before you send the crew in.
+- **Shovel.** One shovel's worth of digging for the whole fire. Pines cost twice as
+  much as meadow or scrub and take twice as long. A cell that's next to the flames
+  when the crew reaches it is too hot to dig, and they pass it by. Marked cells the
+  crew won't reach in time turn red.
+- **Water drops.** Twice a fire, call in a drop (the button, right-click, or W on
+  the keyboard cursor). It lands a moment later, puts out what's burning under it
+  and soaks the ground round it so it can't catch for half a minute.
 - **Read the wind.** The arrow in the corner shows where the wind blows. Fire races
   downwind, creeps sideways and barely moves against the wind. A dotted orange line
-  shows where the fire will be 15 seconds from now, with your breaks as drawn.
+  shows where the fire will be in 15 seconds if you give no more orders.
 - **Fuel.** Meadow catches fast and burns out fast, scrub is slower, and pines are
   slow to catch but burn long and hot. Rock, water and dirt tracks don't burn.
 - **Embers.** In a strong wind, burning pines and cabins throw embers straight
   downwind over a one-cell gap. A two-cell break holds.
-- **The wind turns.** 15 seconds in, the run pauses and the wind swings round. You
-  get more shovel, but you can't dig right next to the flames.
+- **The wind turns** 15 seconds after you arrive, every time.
 - **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
-  for each cabin saved. Only your first run of the day counts.
-- **Keys.** Arrows move a cursor on the map, Space digs, Shift with an arrow digs as
-  you go, Ctrl+Z undoes, and Enter lets it burn.
+  for each cabin saved. Only your first fight of the day counts.
+- **Keys.** Arrows move a cursor on the map, Space marks, Shift with an arrow marks
+  as you go, W calls a drop, Ctrl+Z undoes a stroke, Enter sends the crew in, and
+  Esc or P pauses. Leaving the tab pauses too, and a reload picks up where you were.
 
-Share links look like `#day/2026-12-15/1118/hjBA…`: the same valley, your score to
-beat, and the cells you dug. A friend's game replays them to check the score, and
-can play your run back. The share text includes a 5 × 6 emoji map of what burned.
+Share links look like `#day/2026-12-15/1118/2~hjBA…`: the same valley, your score to
+beat, and every order you gave, tick by tick. A friend's game replays the fight to
+check the score and can play it back. The share text includes a 5 × 6 emoji map of
+what burned.
 
 ### How it works
 
@@ -238,15 +249,16 @@ Everything below lives in `games/firebreak/`.
 | --- | --- |
 | `src/land.js` | The 30 × 38 grid, the kinds of land, and a 4-connected line walk. A 4-connected break always stops a fire that spreads to all eight neighbours. |
 | `src/valley.js` | Builds a day's valley from its seed: two octaves of noise cut into meadow, scrub and pine, a river or pond, rock outcrops, the strike, the two winds, and cabins with dirt tracks. Cabins go where a trial burn of the bare valley reaches them, and a valley where the fire would fizzle or spare most cabins is redrawn. |
-| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. The fire has an 8-second head start before you dig. |
-| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best. The tests use it to check that digging pays on every valley. |
-| `src/codec.js` | Packs the dug cells into a share link: sorted, stored as gaps, about one character per cell. |
+| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. Ground soaked by a water drop takes no heat until it dries. The fire has an 8-second head start before you can act. |
+| `src/crew.js` | The live fight: the crew's queue of marked cells, digging one shovel-load every 6 ticks, passing over cells that are too hot or past the shovel, water drops that land 1.5 s after the call, and the order log (`[tick, kind, cell]`) that replays a fight exactly. |
+| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best, and `fight`, which hands that plan to the crew live and calls the drops. The tests use it to check that fighting pays on every valley. |
+| `src/codec.js` | Packs the order log into a share link after a `2~` version mark: each order is the ticks since the last one, its kind and the step to its cell, as varints. Codes from the old two-phase game are refused. |
 | `src/paint.js` | The ground, painted once per valley with nudged cell edges and shorelines, and the sprites: pines, snags, cabins, flames, scorch, trenches, glow and smoke. |
-| `src/render.js` | Composes each frame: scorch and trenches, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the planning overlays (forecast, too-hot ring, wind streaks, the wind rose). |
-| `src/main.js` | Game flow, digging, panels, saving and sharing. |
+| `src/render.js` | Composes each frame: scorch, trenches and soaked ground, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the overlays (forecast, too-hot ring, marked cells, the crew, incoming drops, wind streaks, the wind rose). |
+| `src/main.js` | Game flow, orders, pausing, panels, saving and sharing. |
 
-As in Frame Job, saves keep only the cells you dug, and the result is rebuilt by
-replaying them.
+Saves keep the order log and how far the fight got, and the fight is rebuilt by
+replaying it. A daily run finished on the old two-phase game keeps its score.
 
 ## Snowplow
 

@@ -1,8 +1,10 @@
 import { dayShift } from './rng.js'
-import { COLS, ROWS, N, BURNS, WATER, idx } from './land.js'
+import { COLS, ROWS, BURNS, WATER, idx } from './land.js'
+import { validLog } from './crew.js'
 
-// Saves keep only the cells you dug. Results are rebuilt by replaying them, so
-// a save can never disagree with the fire.
+// Saves keep only your orders to the crew and how far the fight got. Results
+// are rebuilt by replaying them, so a save can never disagree with the fire.
+// Saves from the old two-phase game keep their finished score but no orders.
 const PREFIX = 'firebreak:1:'
 export const keyFor = (day) => PREFIX + day
 
@@ -21,8 +23,8 @@ export function write(key, value) {
   }
 }
 
-const cells = (a) => Array.isArray(a) && a.length <= N && a.every((i) => Number.isInteger(i) && i >= 0 && i < N)
-export const validSave = (s) => !!s && cells(s.digs1) && (s.digs2 == null || cells(s.digs2))
+export const validSave = (s) =>
+  !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
 // Finished days, newest first, for the stats sheet.
 export function history() {

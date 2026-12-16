@@ -1,8 +1,10 @@
 // A greedy planner: try short straight breaks near where the fire will be soon,
-// keep whichever helps most, repeat while the shovel lasts. The tests use it
-// to check every valley rewards digging, and the game uses it for hints.
+// keep whichever helps most, repeat while the shovel lasts. Then `fight` plays
+// those breaks live through the crew, as you would. The tests use it to check
+// every valley rewards digging.
 import { COLS, ROWS, N, idx, line4, digCost, diggable } from './land.js'
 import { arrive, runTo, dig, tooHot, finish, cloneFire, HEAD, SHIFT, LIMIT } from './fire.js'
+import { newRun, step, recorder, resultOf } from './crew.js'
 import { rng } from './rng.js'
 
 const cost = (land, cells) => cells.reduce((n, i) => n + digCost(land[i]), 0)
@@ -101,4 +103,44 @@ export function solve(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
     }
   }
   return { digs1, digs2, result: best }
+}
+
+// The water drop: on whatever's burning closest to a cabin that's still standing.
+function dropSpot(r) {
+  const s = r.fire,
+    { cabins } = r.valley
+  let best = null,
+    bd = Infinity
+  for (const i of s.burning)
+    for (const c of cabins) {
+      if (s.start[c] >= 0) continue
+      const d = ((i % COLS) - (c % COLS)) ** 2 + (((i / COLS) | 0) - ((c / COLS) | 0)) ** 2
+      if (d < bd) {
+        bd = d
+        best = i
+      }
+    }
+  return best
+}
+
+// Fights a fire live: the planner's first breaks straight away, nearest the
+// fire first, its second ones when the wind turns, and a drop at each.
+export function fight(valley, opts = {}) {
+  const plan = solve(valley, opts)
+  // When the fire would reach each cell if nobody dug.
+  const bare = runTo(runTo(arrive(valley), SHIFT, valley.wind[0]), LIMIT, valley.wind[1])
+  const when = (i) => (bare.start[i] < 0 ? LIMIT * 2 : bare.start[i])
+  const order = (cells) => cells.slice().sort((a, b) => when(a) - when(b))
+  const r = newRun(valley)
+  const rec = recorder()
+  for (;;) {
+    const t = r.t + 1
+    const cmd = {}
+    if (t === HEAD + 1) cmd.plan = order(plan.digs1)
+    if (t === SHIFT + 1) cmd.plan = order(plan.digs2)
+    if (t === HEAD + 90 || t === SHIFT + 30) cmd.drop = dropSpot(r)
+    if (cmd.drop == null) delete cmd.drop
+    if (step(r, rec.note(t, cmd)) === 'done') break
+  }
+  return { log: rec.log, run: r, plan, ...resultOf(r) }
 }
