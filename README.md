@@ -45,9 +45,11 @@ The home page is a little arcade you walk along, not a menu.
   25 more. Every claw prize prints 5; new ones spill out of the counter's dispenser
   when you arrive (the ticket button top right walks you there). Tickets buy things
   for the arcade itself: a tuxedo, calico or grey cat, mint or sunset neon for the
-  big sign, a starry or checkerboard carpet, a mirror ball for the ceiling, and a
-  fourth jukebox song. Browsing a prize tries
-  it on, so the cat changes coat in a puff while you look.
+  big sign, a starry or checkerboard carpet, a mirror ball for the ceiling, a
+  fourth jukebox song, woodgrain or chrome finishes for every cabinet, and a
+  weekend visitor: a fluffy white cat who naps on the machines on Saturdays and
+  Sundays (poke her and she hops, like the house cat). Browsing a prize tries it
+  on, so the cat changes coat in a puff while you look.
 - **Jukebox** with three original chiptune songs (four, with the bonus one),
   synthesised in the browser.
 - **And** a cat who naps on the cabinets, a neon sign you can poke, an LED ticker
@@ -118,7 +120,7 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | --- | --- |
 | `arcade/games.js` | The cabinets: titles, marquees, colours, blurbs and which are playable. Also lays out the floor and the camera. Adding a game means adding its entry here and its folder under `games/`. |
 | `arcade/screens.js` | The attract demos, one per game, each a pure function of time on a 38 × 32 screen, and the high-score page each playable cabinet wipes to between demos: today's leader on the shared board with their initials, or else your best, today's score, or a nudge to play. |
-| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, cat and plush toys, in whichever coat, neon and carpet you've picked. Static parts are cached sprites. |
+| `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, the cats and plush toys, in whichever coat, neon, carpet and cabinet finish you've picked. Static parts are cached sprites. |
 | `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
 | `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
 | `arcade/tidy.js` | Storage housekeeping: once a day is 60 days old, its live-game save and its signed board entry shrink to the score, so a year of daily play stays well inside the browser's storage. |

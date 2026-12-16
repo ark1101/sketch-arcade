@@ -126,7 +126,7 @@ export const GAMES = [
   },
 ]
 
-const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [70, 104], jukebox: [50, 106] }
+const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [84, 104], jukebox: [50, 106] }
 const GAP = 20
 
 export const ATTRACTIONS = [

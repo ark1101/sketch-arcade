@@ -109,7 +109,7 @@ test('tickets add up, and prizes cost what they say', async () => {
 
 test('every prize has something to show for it', async () => {
   const { SHOP } = await import('../prizes.js')
-  const { COATS, NEON, paintCarpet, CEILINGS } = await import('../scene.js')
+  const { COATS, NEON, paintCarpet, CEILINGS, FINISHES } = await import('../scene.js')
   const { SONGS } = await import('../audio.js')
   for (const p of SHOP) {
     if (p.group === 'cat') assert.ok(COATS[p.id], p.id)
@@ -117,6 +117,8 @@ test('every prize has something to show for it', async () => {
     else if (p.group === 'carpet') assert.ok(paintCarpet(p.id), p.id)
     else if (p.group === 'song') assert.ok(SONGS.some((s) => s.prize === p.id), p.id)
     else if (p.group === 'ceiling') assert.ok(CEILINGS.includes(p.id), p.id)
+    else if (p.group === 'cabinet') assert.ok(FINISHES[p.id], p.id)
+    else if (p.group === 'visitor') assert.ok(COATS[p.id], p.id)
     else assert.fail('unknown group ' + p.group)
     assert.ok(p.price > 0 && p.price % 5 === 0, p.id + ' costs a round number')
   }
@@ -157,4 +159,18 @@ test('old saves shrink to their scores, and recent ones are left alone', async (
   assert.equal(tidy(store, '2026-12-16'), 0, 'tidying twice changes nothing')
   assert.equal(KEEP_DAYS, 60)
   assert.equal(tidy(null), 0, 'no storage, no fuss')
+})
+
+test('the weekend visitor and cabinet finishes are worn like any prize', async () => {
+  const { buy, toggle, cleanState, DEFAULT_LOOK } = await import('../prizes.js')
+  assert.equal(DEFAULT_LOOK.visitor, 'none')
+  assert.equal(DEFAULT_LOOK.cabinet, 'classic')
+  let state = { owned: [], spent: 0, look: DEFAULT_LOOK }
+  state = buy(state, 'snowball', 100)
+  assert.equal(state.look.visitor, 'snowball')
+  assert.equal(toggle(state.look, 'snowball').visitor, 'none', 'sent home')
+  state = buy(state, 'chrome', 100)
+  assert.equal(state.look.cabinet, 'chrome')
+  // A save from before these prizes existed loads with the default look.
+  assert.deepEqual(cleanState({ owned: ['grey'], spent: 20, look: { cat: 'grey' } }).look, { ...DEFAULT_LOOK, cat: 'grey' })
 })

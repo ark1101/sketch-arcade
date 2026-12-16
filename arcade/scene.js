@@ -25,12 +25,21 @@ function cached(key, w, h, paint) {
   return c
 }
 
+// Cabinet finishes from the prize counter: the body, its light and dark edges,
+// and what's laid over the lower body (wood grain, a chrome shine).
+export const FINISHES = {
+  classic: { body: BODY, hi: BODY_HI, lo: BODY_LO },
+  woodgrain: { body: '#5a3822', hi: '#7c5232', lo: '#3a2414', grain: '#45291a', knot: '#2e1b10' },
+  chrome: { body: '#7d879c', hi: '#b9c3d6', lo: '#4c5468', shine: '#e8eef8' },
+}
+
 // A cabinet without its moving parts, 4 px of overhang either side.
-function cabinetBody(item) {
+function cabinetBody(item, finish = 'classic') {
   const W = item.w,
     H = item.h,
     ox = 4
-  return cached('cab:' + item.id, W + 8, H, (g) => {
+  const F = FINISHES[finish] || FINISHES.classic
+  return cached('cab:' + finish + ':' + item.id, W + 8, H, (g) => {
     const col = item.color,
       dark = shade(col, -0.55)
     // Marquee box, lit from inside.
@@ -47,8 +56,8 @@ function cabinetBody(item) {
     })
     // Head and screen bezel.
     R(g, ox, 21, W, 43, INK)
-    R(g, ox + 1, 21, W - 2, 43, BODY)
-    R(g, ox + 1, 21, W - 2, 3, BODY_LO)
+    R(g, ox + 1, 21, W - 2, 43, F.body)
+    R(g, ox + 1, 21, W - 2, 3, F.lo)
     R(g, ox + 4, 24, W - 8, 37, '#0b0812')
     R(g, ox + 5, 25, W - 10, 35, '#1f1930')
     R(g, ox + 1, 22, 2, 40, dark)
@@ -57,19 +66,45 @@ function cabinetBody(item) {
     R(g, ox - 4, 63, W + 8, 18, INK)
     R(g, ox - 3, 64, W + 6, 7, shade(item.side, 0.15))
     R(g, ox - 3, 64, W + 6, 1, shade(item.side, 0.45))
-    R(g, ox - 3, 71, W + 6, 9, BODY_HI)
+    R(g, ox - 3, 71, W + 6, 9, F.hi)
     R(g, ox - 3, 74, W + 6, 2, col)
-    R(g, ox - 3, 79, W + 6, 1, BODY_LO)
+    R(g, ox - 3, 79, W + 6, 1, F.lo)
     // Joystick plate and button wells.
     R(g, ox + 10, 67, 9, 3, '#0b0812')
     for (const bx of [29, 35, 41]) R(g, ox + bx - 1, 66, 5, 4, '#0b0812')
     // Lower body with side stripes.
     R(g, ox, 81, W, H - 81, INK)
-    R(g, ox + 1, 81, W - 2, H - 82, BODY)
+    R(g, ox + 1, 81, W - 2, H - 82, F.body)
     R(g, ox + 1, 81, 3, H - 82, item.side)
     R(g, ox + W - 4, 81, 3, H - 82, item.side)
     R(g, ox + 2, 81, 1, H - 82, col)
     R(g, ox + W - 3, 81, 1, H - 82, col)
+    if (F.grain) {
+      // Walnut veneer: wavy grain down the lower body, and a knot or two.
+      for (let y = 82; y < H - 6; y++)
+        for (let x = ox + 5; x < ox + W - 5; x++) {
+          const wave = Math.round(Math.sin(y / 9 + x * 0.7) * 1.5)
+          if ((x + wave + (item.id.length % 3)) % 4 === 0 && dither(x, y) < 0.8) P(g, x, y, F.grain)
+        }
+      for (const [kx, ky] of [[W * 0.3, 96], [W * 0.7, H - 20]]) {
+        R(g, ox + Math.round(kx) - 1, ky, 3, 2, F.knot)
+        P(g, ox + Math.round(kx), ky - 1, F.grain)
+      }
+      // The head panel gets a few streaks too.
+      for (let y = 25; y < 60; y += 5) P(g, ox + 2, y, F.grain), P(g, ox + W - 3, y + 2, F.grain)
+    }
+    if (F.shine) {
+      // Polished steel: two soft streaks catching the light.
+      for (let y = 82; y < H - 6; y++) {
+        const x = ox + 6 + Math.floor((y - 82) / 9)
+        if (x < ox + W - 8) {
+          P(g, x, y, F.shine)
+          if (dither(x + 3, y) < 0.5) P(g, x + 3, y, F.hi)
+        }
+      }
+      R(g, ox + 1, 21, W - 2, 1, F.shine)
+      R(g, ox - 3, 71, W + 6, 1, F.shine)
+    }
     // Coin door.
     R(g, ox + 15, 86, 22, 20, INK)
     R(g, ox + 16, 87, 20, 18, '#4a4f63')
@@ -82,7 +117,7 @@ function cabinetBody(item) {
     R(g, ox + 23, 99, 6, 4, INK)
     R(g, ox + 24, 100, 4, 2, '#2a2030')
     // Kick plate.
-    R(g, ox + 1, H - 6, W - 2, 5, BODY_LO)
+    R(g, ox + 1, H - 6, W - 2, 5, F.lo)
     R(g, ox + 1, H - 6, W - 2, 1, '#2a2140')
   })
 }
@@ -342,6 +377,8 @@ export const COATS = {
   tuxedo: { c: '#2a2638', d: '#f6f3ea', eye: '#ffd36b' },
   calico: { c: '#f6f3ea', d: '#e08a3c', p: '#2a2638', eye: '#7cf5c4' },
   grey: { c: '#9aa6bf', d: '#5f6a80', eye: '#ffd36b' },
+  // The weekend visitor: long white fur and blue eyes.
+  snowball: { c: '#f6f3ea', d: '#c9c3b4', eye: '#6fb8ff', fluff: true },
 }
 
 function drawCat(g, x, y, cat, t, coat = COATS.ginger) {
@@ -362,6 +399,14 @@ function drawCat(g, x, y, cat, t, coat = COATS.ginger) {
     }
     const breathe = Math.sin(t * 2) > 0 ? 1 : 0
     if (breathe) R(g, x - 3, y - 5, 6, 1, shade(c, 0.15))
+    if (coat.fluff) {
+      // A fluffy ruff and a big brush of a tail.
+      R(g, x - 5, y - 3, 1, 3, c)
+      R(g, x - 8, y - 3, 3, 2, c)
+      P(g, x - 8, y - 4, c)
+      P(g, x + 2, y - 6, d)
+      P(g, x - 2, y - 5, shade(c, 0.15))
+    }
   } else {
     // Sitting up, or mid-leap.
     const air = cat.mode === 'jump'
@@ -373,6 +418,11 @@ function drawCat(g, x, y, cat, t, coat = COATS.ginger) {
     if (coat.p) {
       R(g, x + 1, y - 10, 2, 2, coat.p)
       R(g, x - 2, y - 5, 2, 2, coat.p)
+    }
+    if (coat.fluff) {
+      R(g, x - 3, y - 7, 1, 4, c)
+      R(g, x + 3, y - 7, 1, 4, c)
+      R(g, x - 4, y - 1, 9, 1, c)
     }
     P(g, x - 1, y - 8, coat.eye)
     P(g, x + 1, y - 8, coat.eye)
@@ -481,13 +531,17 @@ export function drawRoom(g, s) {
     }
   }
 
-  // The cat, asleep on a machine or leaping between them.
-  if (s.cat) {
-    const c = s.cat
-    drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t, COATS[s.look?.cat] || COATS.ginger)
+  // The cats, asleep on a machine or leaping between them: the arcade's own,
+  // and the weekend visitor if one's dropped in.
+  for (const [c, coat, phase] of [
+    [s.cat, COATS[s.look?.cat] || COATS.ginger, 0],
+    [s.visitor, COATS.snowball, 0.5],
+  ]) {
+    if (!c) continue
+    drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t, coat)
     if (c.mode === 'sleep')
       for (let k = 0; k < 3; k++) {
-        const u = (t * 0.5 + k / 3) % 1
+        const u = (t * 0.5 + k / 3 + phase) % 1
         g.globalAlpha = 1 - u
         drawText(g, 'Z', c.x - camX + 6 + u * 6 + Math.sin(u * 6) * 1.5, c.y - 12 - u * 12, '#c9cfe0')
         g.globalAlpha = 1
@@ -554,7 +608,7 @@ function bulbs(g, x0, x1, y, t, selected, color) {
 
 function drawCabinet(g, item, v) {
   const { sx, y0, t, selected, hovered } = v
-  g.drawImage(cabinetBody(item), sx - 4, y0)
+  g.drawImage(cabinetBody(item, v.look?.cabinet), sx - 4, y0)
   bulbs(g, sx - 2, sx + item.w + 1, y0, t, selected, item.color)
   bulbs(g, sx - 2, sx + item.w + 1, y0 + 20, t + 0.2, selected, item.color)
   if (hovered && !selected) R(g, sx - 2, y0 + 1, item.w + 4, 19, 'rgba(255,255,255,0.12)')
@@ -771,7 +825,7 @@ function drawChange(g, item, v) {
 // ---------- the prize counter ----------
 
 // Where each prize hangs on the pegboard, in the counter's own pixels.
-export const PEG = { x: 3, y: 15, w: 13, h: 18, cols: 5 }
+export const PEG = { x: 3, y: 15, w: 13, h: 18, cols: 6 }
 export const pegSlot = (i) => ({ x: PEG.x + (i % PEG.cols) * PEG.w, y: PEG.y + Math.floor(i / PEG.cols) * PEG.h })
 
 function counterBody(item) {
@@ -796,21 +850,21 @@ function counterBody(item) {
     R(g, 2, 70, W - 4, H - 75, '#16233a')
     R(g, 2, 85, W - 4, 1, '#3a4a68')
     const sweets = ['#ff6fae', '#ffd36b', '#7cf5c4', '#5fd4ff', '#b48cff']
-    for (let k = 0; k < 9; k++) {
+    for (let k = 0; k < Math.floor((W - 8) / 7); k++) {
       const x = 4 + k * 7
       R(g, x, 80, 5, 5, INK)
       R(g, x + 1, 81, 3, 3, sweets[k % 5])
       P(g, x + 1, 81, '#ffffff')
       if (k % 3 === 1) R(g, x - 1, 82, 7, 1, sweets[(k + 2) % 5])
     }
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < Math.floor((W - 8) / 16); k++) {
       const x = 5 + k * 16
       R(g, x, 89, 10, 8, '#ff8fb8')
       R(g, x, 89, 10, 1, '#ffd0e2')
       R(g, x + 3, 91, 4, 4, '#16233a')
       R(g, x + 10, 94, 4, 3, '#ff8fb8')
     }
-    for (let k = 0; k < 3; k++)
+    for (let k = 0; k < Math.floor((W - 4) / 22); k++)
       for (let y = 71; y < H - 6; y++) {
         const x = Math.round(8 + k * 22 + (y - 71) / 2)
         if (dither(x, y) < 0.5) P(g, x, y, 'rgba(255,255,255,0.14)')
@@ -820,7 +874,7 @@ function counterBody(item) {
 }
 
 function drawPrizeIcon(g, p, x, y, look) {
-  if (p.group === 'cat') {
+  if (p.group === 'cat' || p.group === 'visitor') {
     const coat = COATS[p.id]
     R(g, x + 2, y + 2, 7, 6, INK)
     R(g, x + 3, y + 3, 5, 4, coat.c)
@@ -832,6 +886,20 @@ function drawPrizeIcon(g, p, x, y, look) {
     P(g, x + 4, y + 4, coat.eye)
     P(g, x + 6, y + 4, coat.eye)
     P(g, x + 5, y + 6, coat.d)
+    if (coat.fluff) {
+      P(g, x + 1, y + 5, coat.c)
+      P(g, x + 9, y + 5, coat.c)
+    }
+  } else if (p.group === 'cabinet') {
+    // A little machine in its new finish.
+    const F = FINISHES[p.id]
+    R(g, x + 2, y, 7, 10, INK)
+    R(g, x + 3, y + 1, 5, 8, F.body)
+    R(g, x + 3, y + 1, 5, 2, '#ff4fa3')
+    R(g, x + 4, y + 3, 3, 2, '#3fe0ff')
+    R(g, x + 3, y + 6, 5, 1, F.hi)
+    if (F.grain) P(g, x + 4, y + 8, F.grain), P(g, x + 6, y + 7, F.grain)
+    if (F.shine) P(g, x + 3, y + 7, F.shine), P(g, x + 4, y + 8, F.shine)
   } else if (p.group === 'neon') {
     const [a, b] = NEON[p.id]
     R(g, x, y + 1, 11, 8, '#1a1030')

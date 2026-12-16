@@ -37,6 +37,9 @@
 - **Long codes fit:** the board's "same run twice" rule indexed whole share codes,
   and Postgres can't index a value over about 2.7 kB, so a busy live run (up to
   4,500 characters for Herd) was turned away with an error. It indexes a hash now.
+- **More prizes:** woodgrain and chrome cabinet finishes, and a weekend visitor (a
+  fluffy white cat who naps on the machines on Saturdays and Sundays and shows up
+  whenever you look at her on the counter). The counter grew a sixth column of hooks.
 - **Weekly board:** a *Week* tab on every hi-score sheet: each player's best five
   days of the Monday-to-Sunday week added up (Downhill: more days finished, then
   the lowest total time). A security-definer `weekly` function sums by player in
@@ -81,7 +84,8 @@ level is otherwise the one the day would have had.
 
 ## The arcade, later
 
-- **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
+- **Seasonal prizes:** snow on the marquees in winter, a pumpkin for the cat in
+  October, sold only in their month.
 
 ## Polish pass (researched 2026-12-16), shipped
 
