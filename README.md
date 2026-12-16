@@ -1,7 +1,13 @@
 # Sketch Arcade
 
-A small pixel-art web arcade. Eight daily puzzle games, where you sketch a plan and
-then watch it play out, and one story game: a rail shooter in a drowned city.
+A small pixel-art web arcade: eight daily games and one story game. Four of the
+dailies have you sketch a plan and watch it play out; the other four you play live.
+The story game is a rail shooter in a drowned city. Every daily has a shared
+hi-score board, and every run can be shared and watched.
+
+**Play it:** https://ark1101.github.io/sketch-arcade/
+
+![The arcade floor, and eight of its games](assets/preview/montage.png)
 
 | Game | Status |
 | --- | --- |
