@@ -391,7 +391,7 @@ function boardStrip(it) {
   const list = rows.length
     ? rows.map((r, i) => `<span><i>${place(i + 1)}</i>${esc(r.initials)} ${esc(fmtScore(it.id, r.score))}</span>`).join('')
     : '<span class="none">Nobody yet today. Be the first!</span>'
-  return `<button type="button" class="hs-strip" data-act="board" aria-label="Today’s hi-scores for ${esc(it.title)}"><b>Hi-scores</b>${list}<em aria-hidden="true">›</em></button>`
+  return `<button type="button" class="hs-strip" data-act="board"><b>Hi-scores</b><span class="sr-only"> for ${esc(it.title)} today:</span>${list}<em aria-hidden="true">›</em></button>`
 }
 
 const board = makeBoard({

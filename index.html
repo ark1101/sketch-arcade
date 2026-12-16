@@ -22,7 +22,7 @@
       if (/^#(night|practice|endless)(\/|$)/.test(location.hash)) location.replace('games/frame-job/' + location.hash)
     </script>
     <link rel="icon" href="./assets/arcade.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./arcade/hub.css?v=8311820171" />
+    <link rel="stylesheet" href="./arcade/hub.css?v=9ceb65e474" />
     <!-- stamp:start -->
     <script type="importmap">
     {
@@ -40,9 +40,10 @@
     }
     </script>
     <!-- stamp:end -->
-    <script type="module" src="./arcade/main.js?v=b08898f64c"></script>
+    <script type="module" src="./arcade/main.js?v=ca105d7517"></script>
   </head>
   <body>
+    <main>
     <h1 class="sr-only">Sketch Arcade</h1>
     <canvas
       id="room"
@@ -62,6 +63,7 @@
       </div>
     </header>
     <section id="card" aria-label="The machine in the spotlight"></section>
+    </main>
     <nav class="sr-only" aria-label="Games">
       <ul>
         <li><a href="games/frame-job/">Play Frame Job, a daily art heist</a></li>
@@ -71,7 +73,8 @@
         <li><a href="games/downhill/">Play Downhill Line, a daily ski race</a></li>
         <li><a href="games/ant-trail/">Play Ant Trail, a daily ant colony puzzle</a></li>
         <li><a href="games/tide-moat/">Play Tide Moat, a daily sandcastle puzzle</a></li>
-        <li><a href="games/minnow/">Play Minnow, a daily reef path puzzle</a></li>
+        <li><a href="games/minnow/">Play Minnow, a daily reef swim</a></li>
+        <li><a href="games/floodlight/">Play Floodlight, a story-mode rail shooter</a></li>
       </ul>
     </nav>
     <div id="toast" role="status" hidden></div>

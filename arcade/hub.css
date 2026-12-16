@@ -298,6 +298,14 @@ button {
 .dot.soon {
   filter: saturate(0.4) brightness(0.8);
 }
+/* A bigger target than it looks, for fingers. */
+@media (pointer: coarse) {
+  .dot::after {
+    content: '';
+    position: absolute;
+    inset: -11px -3px;
+  }
+}
 .dot:hover {
   transform: translateY(-2px);
 }
