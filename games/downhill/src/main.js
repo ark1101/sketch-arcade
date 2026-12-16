@@ -10,6 +10,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share, fmt } from './store.js'
 import { sound, setSound, unlock, whoosh, scrape, thud, cheer } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -37,6 +38,7 @@ const ICONS = {
   ghost: ['..#####..', '.#######.', '##.###.##', '##.###.##', '#########', '#########', '#########', '##.#.#.##', '#...#...#'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -525,7 +527,7 @@ function renderPanel() {
 <div class="ledger"><div><span>Run time${r.crashes ? ' · ' + r.crashes + (r.crashes === 1 ? ' fall' : ' falls') : ''}</span><span>${r.dnf ? 'DNF' : fmt(r.time)}</span></div><div><span>Missed gates · ${r.misses} × ${fmt(MISS)}</span><span>+${fmt(r.misses * MISS)}</span></div><div class="sum"><span>Your time</span><span>${r.dnf ? 'DNF' : fmt(r.score)}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${fmt(counted.score)}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${fmt(target)}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Ski again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Ski again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New run', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = mode === 'daily' ? `<span>A new run at midnight. ${retry ? 'Only your first run counts. ' : ''}Ski again to race your own ghost.</span>` : '<span>Ski again to race your own ghost.</span>'
@@ -537,6 +539,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['Downhill ', 'Line'],
+    accent: '#8fd3ff',
+    logo: 'downhill',
+    heading: (mode === 'daily' ? 'Race of ' + prettyDay(day) : 'Practice course'),
+    score: result.dnf ? 'DNF' : fmt(result.score),
+    unit: result.dnf ? '' : 'SEC',
+    detail: [course.gates.length - result.misses + ' of ' + course.gates.length + ' gates', result.crashes ? result.crashes + (result.crashes === 1 ? ' fall' : ' falls') : 'No falls'],
+    file: 'downhill-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The finish of your run' + (result.dnf ? '.' : ', in ' + fmt(result.score) + ' seconds.'),
+    text: 'Downhill Line · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>Your run, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -641,6 +666,8 @@ document.addEventListener('click', (e) => {
       return
     case 'skipintro':
       return toReady()
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

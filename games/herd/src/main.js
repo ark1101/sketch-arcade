@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -37,6 +38,7 @@ const ICONS = {
   paw: ['.#...#...', '.#...#...', '.........', '#..#..#..', '.........', '..###....', '.#####...', '.#####...', '..#.#....'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -474,7 +476,7 @@ function renderPanel() {
 <div class="ledger"><div><span>Sheep penned · ${r.penned} × ${PEN_POINTS}</span><span>${r.penned * PEN_POINTS}</span></div><div><span>${r.all ? 'Time to spare · ' + r.left + ' s × ' + TIME_POINTS : 'Time bonus · needs all ' + r.of}</span><span>${r.left * TIME_POINTS}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New field', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = mode === 'daily' ? `<span>A new flock at midnight. ${retry ? 'Only your first run counts.' : ''}</span>` : ''
@@ -486,6 +488,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['H', 'erd'],
+    accent: '#9be36b',
+    logo: 'herd',
+    heading: (mode === 'daily' ? 'Trial of ' + prettyDay(day) : 'Practice field'),
+    score: result.score,
+    unit: 'PTS',
+    detail: [result.penned + ' of ' + result.of + ' penned', result.all ? 'All in by ' + mmss(result.herd.tick) : 'Time ran out'],
+    file: 'herd-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The field with the flock where it ended, and ' + result.score + ' points.',
+    text: 'Herd · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The field, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -582,6 +607,8 @@ document.addEventListener('click', (e) => {
       return renderPanel()
     case 'skipintro':
       return toReady()
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, rain as rainSound, thunder } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -34,6 +35,7 @@ const ICONS = {
   ant: ['.#.....#.', '..#...#..', '...###...', '#..###..#', '.#######.', '#..###..#', '...###...', '.#.###.#.', '#..###..#'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -484,7 +486,7 @@ function renderPanel() {
 <div class="ledger"><div><span>Crumbs carried home</span><span>${r.crumbs}</span></div><div><span>Knocked away by the beetle</span><span>${r.lost}</span></div><div class="sum"><span>Score</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted afternoon</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New garden', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their ants', '', 'eye')
     note = mode === 'daily' ? `<span>A new garden at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
@@ -496,6 +498,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['Ant ', 'Trail'],
+    accent: '#ff9fb2',
+    logo: 'ant-trail',
+    heading: (mode === 'daily' ? 'Garden of ' + prettyDay(day) : 'Practice garden'),
+    score: result.score,
+    unit: 'CRUMBS',
+    detail: [result.crumbs + ' crumbs home', result.lost ? result.lost + ' lost to the beetle' : 'None lost'],
+    file: 'ant-trail-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The garden with your ant trail, and ' + result.score + ' crumbs home.',
+    text: 'Ant Trail · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The garden, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -591,6 +616,8 @@ document.addEventListener('click', (e) => {
       return skipToPause()
     case 'skipintro':
       return toPlan({ quiet: true })
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

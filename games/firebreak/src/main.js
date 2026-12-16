@@ -14,6 +14,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, dig as digSound, whoosh, thunder, crackle, splash } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -43,6 +44,7 @@ const ICONS = {
   drop: ['....#....', '...###...', '...###...', '..#####..', '.###.###.', '.##.####.', '.##.####.', '..#####..', '...###...'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -821,7 +823,7 @@ function renderPanel() {
       retry && counted?.done ? `<div><span>Your counted fight</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     if (!r.paused) html += `<p class="tip"><b>Boxed in.</b> The fire burnt out before the wind even turned.</p>`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New valley', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their fight', '', 'eye')
     note = mode === 'daily' ? `<span>A new valley burns at midnight. ${retry ? 'Only your first fight counts.' : ''}</span>` : ''
@@ -833,6 +835,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['Fire', 'break'],
+    accent: '#ff7a3c',
+    logo: 'firebreak',
+    heading: (mode === 'daily' ? 'Fire of ' + prettyDay(day) : 'Practice valley') + ' · ' + valley.name,
+    score: result.score,
+    unit: 'PTS',
+    detail: [Math.round(result.saved * 100) + '% of the valley green', result.cabinsSaved + ' of ' + valley.cabins.length + ' cabins saved'],
+    file: 'firebreak-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The burnt valley with your firebreaks, and ' + result.score + ' points.',
+    text: 'Firebreak · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The valley, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -947,6 +972,8 @@ document.addEventListener('click', (e) => {
       return
     case 'skipintro':
       return toReady()
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':

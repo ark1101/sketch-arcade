@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, swoosh, bubble } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -36,6 +37,7 @@ const ICONS = {
   fish: ['.........', '.........', '...####.#', '..######.', '.#.#####.', '..######.', '...####.#', '.........', '.........'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
   iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
@@ -465,7 +467,7 @@ function renderPanel() {
 <div class="ledger"><div><span>Fish home</span><span>${r.home} of ${TOTAL}</span></div><div><span>Eaten on the way</span><span>${r.eaten}</span></div><div><span>Seconds to spare</span><span>${bonus}</span></div><div class="sum"><span>Score</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted swim</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
-    controls = btn('share', 'Share', 'primary', 'share') + `<div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
+    controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New reef', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their swim', '', 'eye')
     note = mode === 'daily' ? `<span>A new reef at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
@@ -477,6 +479,29 @@ function renderPanel() {
 }
 
 // ---------- sharing, sheets, toasts ----------
+
+// The run as a picture, to save or share: the map as it ended, framed.
+let picturing = false
+async function showPicture() {
+  if (picturing || !result) return
+  picturing = true
+  const pic = await makePicture({
+    source: canvas,
+    title: ['', 'Minnow'],
+    accent: '#5fd4ff',
+    logo: 'minnow',
+    heading: (mode === 'daily' ? 'Swim of ' + prettyDay(day) : 'Practice reef'),
+    score: result.score,
+    unit: 'PTS',
+    detail: [result.home + ' of ' + TOTAL + ' home', result.eaten ? result.eaten + ' eaten' : 'None eaten'],
+    file: 'minnow-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
+    alt: 'The reef as the swim ended, and ' + result.score + ' points.',
+    text: 'Minnow · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
+  }).catch(() => null)
+  picturing = false
+  if (!pic) return toast('Could not draw the picture.')
+  open(`<h2 id="sheet-title" tabindex="-1" autofocus>The reef, framed</h2>${pic.img}`, pic.buttons(btn('close', 'Close')))
+}
 
 function shareRun() {
   const base = location.origin + location.pathname
@@ -571,6 +596,8 @@ document.addEventListener('click', (e) => {
       return
     case 'skipintro':
       return toReady()
+    case 'picture':
+      return showPicture()
     case 'share':
       return shareRun()
     case 'watchmine':
