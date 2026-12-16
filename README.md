@@ -6,13 +6,13 @@ then watch it play out, and one story game: a rail shooter in a drowned city.
 | Game | Status |
 | --- | --- |
 | **Frame Job**: a daily art heist. Draw the thief's route past the guards' flashlights. | Playable |
-| **Firebreak**: a daily wildfire. Dig firebreaks, read the wind, save the cabins. | Playable |
+| **Firebreak**: a daily wildfire, fought live. Mark breaks for your crew, call in water drops, save the cabins. | Playable |
 | **Snowplow**: a daily snowstorm. Route the plow, dig out the town, get the school bus through. | Playable |
-| **Herd**: a daily sheepdog trial. Draw only the dog's runs and bring the flock into the pen. | Playable |
-| **Downhill Line**: a daily ski race. Draw the line through seven gates and race a friend's ghost. | Playable |
+| **Herd**: a daily sheepdog trial. Work the dog live, bark to turn the flock, and bring them into the pen. | Playable |
+| **Downhill Line**: a daily ski race. Steer live through seven gates and race a friend's ghost. | Playable |
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
-| **Minnow**: a daily reef. Draw a little fish's path home and gather its lost family past barracudas and morays. | Playable |
+| **Minnow**: a daily reef. Steer a little fish home live, gather its lost family, and dart past barracudas and morays. | Playable |
 | **Floodlight**: a story-mode rail shooter. Duck, shoot and loot your way through a drowned neon city, and choose when to get out. Four missions and a finale. | Playable |
 
 ## The arcade floor
@@ -204,31 +204,42 @@ escaped.
 
 ## Firebreak
 
-Lightning has started a fire in the valley. Dig firebreaks with a limited shovel,
-then watch the wildfire spread on the wind. Everyone gets the same valley each day;
+Lightning has started a fire in the valley, and you run the crew fighting it. The
+fire spreads while you work: mark breaks for the crew to dig, call in water drops,
+and get ready for the wind to turn. Everyone gets the same valley each day;
 practice valleys are random.
 
 ### How to play
 
-- **Dig.** Drag across the map to dig a trench. Fire can't cross it. Start a drag on
-  a trench to fill it back in. Pines cost twice as much shovel as meadow or scrub.
+- **Mark the breaks.** Drag across the map to mark cells. Your crew digs them one
+  after another, in the order you marked them, a few cells a second, while the fire
+  burns. Fire can't cross a dug trench. Start a drag on a marked cell to unmark it.
+  You can mark the first breaks before you send the crew in.
+- **Shovel.** One shovel's worth of digging for the whole fire. Pines cost twice as
+  much as meadow or scrub and take twice as long. A cell that's next to the flames
+  when the crew reaches it is too hot to dig, and they pass it by. Marked cells the
+  crew won't reach in time turn red.
+- **Water drops.** Twice a fire, call in a drop (the button, right-click, or W on
+  the keyboard cursor). It lands a moment later, puts out what's burning under it
+  and soaks the ground round it so it can't catch for half a minute.
 - **Read the wind.** The arrow in the corner shows where the wind blows. Fire races
   downwind, creeps sideways and barely moves against the wind. A dotted orange line
-  shows where the fire will be 15 seconds from now, with your breaks as drawn.
+  shows where the fire will be in 15 seconds if you give no more orders.
 - **Fuel.** Meadow catches fast and burns out fast, scrub is slower, and pines are
   slow to catch but burn long and hot. Rock, water and dirt tracks don't burn.
 - **Embers.** In a strong wind, burning pines and cabins throw embers straight
   downwind over a one-cell gap. A two-cell break holds.
-- **The wind turns.** 15 seconds in, the run pauses and the wind swings round. You
-  get more shovel, but you can't dig right next to the flames.
+- **The wind turns** 15 seconds after you arrive, every time.
 - **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
-  for each cabin saved. Only your first run of the day counts.
-- **Keys.** Arrows move a cursor on the map, Space digs, Shift with an arrow digs as
-  you go, Ctrl+Z undoes, and Enter lets it burn.
+  for each cabin saved. Only your first fight of the day counts.
+- **Keys.** Arrows move a cursor on the map, Space marks, Shift with an arrow marks
+  as you go, W calls a drop, Ctrl+Z undoes a stroke, Enter sends the crew in, and
+  Esc or P pauses. Leaving the tab pauses too, and a reload picks up where you were.
 
-Share links look like `#day/2026-12-15/1118/hjBA…`: the same valley, your score to
-beat, and the cells you dug. A friend's game replays them to check the score, and
-can play your run back. The share text includes a 5 × 6 emoji map of what burned.
+Share links look like `#day/2026-12-15/1118/2~hjBA…`: the same valley, your score to
+beat, and every order you gave, tick by tick. A friend's game replays the fight to
+check the score and can play it back. The share text includes a 5 × 6 emoji map of
+what burned.
 
 ### How it works
 
@@ -238,15 +249,16 @@ Everything below lives in `games/firebreak/`.
 | --- | --- |
 | `src/land.js` | The 30 × 38 grid, the kinds of land, and a 4-connected line walk. A 4-connected break always stops a fire that spreads to all eight neighbours. |
 | `src/valley.js` | Builds a day's valley from its seed: two octaves of noise cut into meadow, scrub and pine, a river or pond, rock outcrops, the strike, the two winds, and cabins with dirt tracks. Cabins go where a trial burn of the bare valley reaches them, and a valley where the fire would fizzle or spare most cabins is redrawn. |
-| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. The fire has an 8-second head start before you dig. |
-| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best. The tests use it to check that digging pays on every valley. |
-| `src/codec.js` | Packs the dug cells into a share link: sorted, stored as gaps, about one character per cell. |
+| `src/fire.js` | The fire, in whole numbers at 30 ticks a second. Each burning cell sends heat to its neighbours, weighted by the wind; a cell catches when its heat passes what its fuel needs, burns for a while, then goes out. Ground soaked by a water drop takes no heat until it dries. The fire has an 8-second head start before you can act. |
+| `src/crew.js` | The live fight: the crew's queue of marked cells, digging one shovel-load every 6 ticks, passing over cells that are too hot or past the shovel, water drops that land 1.5 s after the call, and the order log (`[tick, kind, cell]`) that replays a fight exactly. |
+| `src/solver.js` | A greedy planner that tries short straight breaks near where the fire is heading and keeps the best, and `fight`, which hands that plan to the crew live and calls the drops. The tests use it to check that fighting pays on every valley. |
+| `src/codec.js` | Packs the order log into a share link after a `2~` version mark: each order is the ticks since the last one, its kind and the step to its cell, as varints. Codes from the old two-phase game are refused. |
 | `src/paint.js` | The ground, painted once per valley with nudged cell edges and shorelines, and the sprites: pines, snags, cabins, flames, scorch, trenches, glow and smoke. |
-| `src/render.js` | Composes each frame: scorch and trenches, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the planning overlays (forecast, too-hot ring, wind streaks, the wind rose). |
-| `src/main.js` | Game flow, digging, panels, saving and sharing. |
+| `src/render.js` | Composes each frame: scorch, trenches and soaked ground, then trees, cabins and flames row by row, smoke and embers, evening light and the fire's glow, and the overlays (forecast, too-hot ring, marked cells, the crew, incoming drops, wind streaks, the wind rose). |
+| `src/main.js` | Game flow, orders, pausing, panels, saving and sharing. |
 
-As in Frame Job, saves keep only the cells you dug, and the result is rebuilt by
-replaying them.
+Saves keep the order log and how far the fight got, and the fight is rebuilt by
+replaying it. A daily run finished on the old two-phase game keeps its score.
 
 ## Snowplow
 
@@ -300,21 +312,26 @@ each day; practice fields are random.
 
 ### How to play
 
-- **Draw the dog's run.** Drag from the dog to draw where she runs, then whistle.
-  Tap to add a straight line, and Undo takes back a stroke.
+- **Work the dog live.** Hold the mouse button or a finger on the field and the dog
+  runs to it; let go and she lies down. Arrows or WASD steer her too. The clock
+  starts when she does.
+- **Bark.** Space, the right mouse button or the Bark button pushes away every sheep
+  near her and puts the wind up them. She needs 2½ seconds between barks.
 - **The flock.** Sheep run from the dog once she's inside the dotted circle, try to
   stay together, and match each other's pace. Come at them from behind to drive
   them on, from the side to turn them. Alarm spreads through the flock, so a scare
   at the back moves the front.
-- **Pauses.** The field stops for your next run when the whole flock is through a
-  gate, or when the dog has finished her run and sat for a moment.
+- **Pause** with Esc or P. A daily run that's interrupted (a reload, a closed tab)
+  picks up where it stopped.
 - **Scoring.** 100 points for every sheep in the pen. Pen all twelve and every
   second left of the 2½ minutes is worth 5 more. Only your first try of the day
   counts.
-- **Keys.** Ctrl+Z undoes a stroke, Enter whistles.
+- **Keys.** Arrows or WASD run, Space barks, Esc or P pauses.
 
-Share links carry every run of the dog (`#day/2026-12-15/1610/C0Ek…`), so a friend's
-game replays them to check the score and can play your trial back. The share text is
+Share links carry the input log of the whole run (`#day/2026-12-15/1610/2~C0Ek…`),
+so a friend's game replays it to check the score and can play your trial back.
+Herd used to be a draw-the-path game; links and board entries from that version
+start without `2~` and are no longer replayed. The share text is
 a row of sheep: one for each penned, a cloud for each stray.
 
 ### How it works
@@ -324,41 +341,46 @@ Everything below lives in `games/herd/`.
 | File | Job |
 | --- | --- |
 | `src/field.js` | Builds a day's field from its seed: the pen, two tilted fences with gates on opposite sides, the flock's start, and a pond, trees, rocks and bushes kept clear of the gates. Uses squared distances only, so every browser builds the same field. |
-| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from the dog's paths. Also the pause rules and the score. |
-| `src/solver.js` | A plain sheepdog that circles behind the flock and walks it toward the next gate. The tests use it to check that every field can be penned. |
-| `src/codec.js` | Packs the dog's paths into a share link (first point in full, then small zigzag-coded steps), and simplifies a drawn path to the points that matter. |
+| `src/flock.js` | The flock at 30 ticks a second: running from the dog, separation, cohesion and alignment, alarm that spreads and fades, grazing wander, and collisions with fences and obstacles. Only `+ - * /` and `sqrt`, so a run replays exactly from its input log. Also the dog's commands and bark, the recorder that keeps the log small, gates, and the score. |
+| `src/solver.js` | A plain sheepdog bot that plays live through the same recorder as you: it circles behind the flock, walks it toward the next gate, settles and re-plans. The tests use it to check that every field can be penned. |
+| `src/codec.js` | Packs the input log into a share link: a `2~` version mark, then per entry the tick gap and kind in one varint and zigzag-coded steps for each new target. |
 | `src/paint.js` | The field, painted once per day: mown grass, flowers, the pen with its straw and trough, the pond, fences with open gates, trees, rocks and bushes, and the sheep and dog sprites in four directions. |
-| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, the dog's run and reach, the next gate's chevrons, and sheep names on hover. |
-| `src/main.js` | Game flow, drawing, the live simulation, panels, saving and sharing. |
+| `src/render.js` | Composes each frame: everything sorted by depth, running legs and bobbing wool, dust, drifting cloud shadows, where the dog's heading, her reach and bark, the next gate's chevrons, and sheep names on hover. |
+| `src/main.js` | Game flow, live input (pointer, keys, bark), pause and resume, replays, panels, saving and sharing. |
 
 ## Downhill Line
 
-A ski race against the clock. Draw the skier's line from the start hut through seven
+A live ski race against the clock. Steer the skier from the start hut through seven
 gates to the finish, and the lowest time wins. Everyone gets the same mountain each
 day; practice runs are random.
 
 ### How to play
 
-- **Draw the line.** Drag from the skier down the hill, then drop in. A countdown
-  starts the clock. Tap to add a straight line, and Undo takes back a stroke.
+- **Steer live.** Hold the mouse button or a finger where you want the skier to go,
+  or use ← and →: there are seventeen headings, from straight across the hill to
+  straight down it. A countdown starts the clock.
+- **Tuck and brake.** Hold ↓ (or Tuck) to tuck: faster, but the edges hold less.
+  Hold ↑ (or Brake) to snowplough. On a touch screen a finger held well ahead of
+  the skier tucks too.
 - **Speed.** The skier speeds up pointing down the fall line and slows going across
   it. Steep pitches have tightly packed contour lines and darker snow; flats have
   none, so carry your speed into them.
-- **Turning.** The faster you go, the wider you turn. Ask for a turn too sharp for
-  your speed and the skier skids: they slide wide of your line, spray snow, and
-  scrub off speed. Ice barely holds an edge, and deep powder slows you right down.
-- **Pauses.** The clock stops at each of the two timing splits so you can draw the
-  next part; the rest of your line is kept, so you can just carry on. A fall into a
-  tree, a rock or the safety net costs about two seconds and a new line.
+- **Turning.** The faster you go, the wider you turn. Ask for a sharp change of
+  heading and the skis come round in a skid that sprays snow and scrubs off speed.
+  Ice barely holds an edge, and deep powder slows you right down.
+- **Falls.** A tree, a rock or the safety net puts you down for about two seconds.
+  Two timing splits show how you're doing against a ghost. Esc or P pauses, and a
+  daily run that's interrupted picks up where it stopped.
 - **Gates.** Pass between the two flags, in order. A missed gate adds 10 seconds,
   which is more than any shortcut can save.
-- **Keys.** Ctrl+Z undoes a stroke, Enter drops in.
+- **Keys.** ← → steer, ↓ tucks, ↑ brakes, Enter drops in, Esc or P pauses.
 
-Share links carry every line (`#day/2026-12-15/1281/C0Ek…`), so a friend's game
-replays them to check the time, and then **races your ghost**: a faint skier going
+Share links carry the run's input log (`#day/2026-12-15/1281/2~C0Ek…`), so a
+friend's game replays it to check the time, and then **races your ghost**: a faint skier going
 down beside theirs, with split times showing how far ahead or behind they are. Ski
 again and you race your own ghost. The share text is a row of gates: a flag for each
-one made, a white square for a miss.
+one made, a white square for a miss. Downhill used to be a draw-the-line game; links
+and board entries from that version have no `2~` mark and are no longer replayed.
 
 ### How it works
 
@@ -367,12 +389,12 @@ Everything below lives in `games/downhill/`.
 | File | Job |
 | --- | --- |
 | `src/course.js` | Builds a day's mountain from its seed: the piste and its nets, the slope profile with steep pitches and a flat, seven gates that swap sides, two splits, ice near the gates, powder by the edges, and trees and rocks kept off the fair line and out of the gates. |
-| `src/ski.js` | The skier at 30 ticks a second: follows a point a little way along the line, turns as hard as the snow's grip allows at that speed (skidding past it), gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Only `+ - * /` and `sqrt`, so a run replays exactly from its lines. |
-| `src/solver.js` | A plain racer that tries smooth lines through the gates ahead at each pause and keeps the quickest clean one. The tests use it to check that every course can be skied. |
-| `src/codec.js` | Packs the lines into a share link, and simplifies a drawn line to the points that matter. |
+| `src/ski.js` | The skier at 30 ticks a second: turns toward the heading you ask for as hard as the snow's grip allows at that speed (a sharp change skids), tuck and snowplough, gravity along the skis, snow friction and air drag, falls, gates, splits and the finish time to a fraction of a tick. Also the input recorder and log replay. Only `+ - * /` and `sqrt`, so a run replays exactly from its log. |
+| `src/solver.js` | A plain racer that plays live through the same recorder: it points at the next gate, looks a second ahead for a fall or a miss and turns away from trouble, tucks on the straights. The tests use it to check that every course can be skied. |
+| `src/codec.js` | Packs the input log into a share link: a `2~` version mark, then each entry's tick gap and command as one varint. |
 | `src/paint.js` | The mountain, painted once per day: groomed corduroy, contour lines, the forest beyond the orange nets, ice and powder, the start hut, the timing posts and the finish line. |
 | `src/render.js` | Composes each frame: tracks cut into the snow (wider where you skidded), gates with flapping flags, trees, the skier leaning into turns, the ghost, the chairlift going up and down, the crowd cheering at the finish arch, snow spray and falling snow. |
-| `src/main.js` | Game flow, drawing, the countdown, the live run and the ghost, panels, saving and sharing. |
+| `src/main.js` | Game flow, live input (pointer, keys, hold buttons), the countdown, pause and resume, the ghost, replays, panels, saving and sharing. |
 
 ## Ant Trail
 
@@ -462,31 +484,33 @@ Everything below lives in `games/tide-moat/`.
 
 A little fish a long way from home. Its anemone is at the top of the reef, two coral
 ridges stand in the way, and five of its brothers and sisters are lost along the
-route. Draw the way home and bring back as many as you can. Everyone gets the same
+route. Steer it home live and bring back as many as you can. Everyone gets the same
 reef each day; practice reefs are random.
 
 ### How to play
 
-- **Draw the path.** Drag from the minnow. It swims along your path at a steady
-  pace, a little slower through kelp, and can't swim through coral: each ridge has
-  three gaps, narrow to wide. A path has to reach the next ridge (or home), so the
-  school is never stranded mid-reef.
+- **Steer live.** Hold the mouse button or a finger on the reef and the minnow
+  swims to it; let go and it hovers. Arrows or WASD work too. It's a little slower
+  through kelp and slides along coral it can't pass: each ridge has three gaps,
+  narrow to wide.
+- **Dart.** Space, the right mouse button, a second finger or the Dart button gives
+  a quick burst that takes the whole line with it. Then it needs three seconds.
 - **Gather the family.** Swim close to a lost fish and it joins the line, following
-  exactly where the minnow went. A long line takes a while to get past danger.
+  exactly where the minnow went, evenly spaced. A long line takes a while to get
+  past danger.
 - **The barracuda** patrols a beat. It sees fish out in the open ahead of it (the
   pink half-ring), tenses for half a second with a **!**, then lunges. Kelp and the
   silver shoals that loop slowly round the reef hide you from it.
 - **Morays** live in holes by the gaps, and snap at any fish that passes inside the
   dotted ring. A long line is in the ring for longer.
-- **Ridges.** The reef pauses each time the minnow crosses a ridge. The rest of the
-  path is still there: carry on, extend it, or start a new stroke at the minnow to
-  replace it.
+- **Pause** with Esc or P. A daily swim that's interrupted picks up where it stopped.
 - **Score.** A hundred for each fish home, and a point for each second to spare.
-- **Keys.** Ctrl+Z undoes a stroke, Enter swims.
+- **Keys.** Arrows or WASD swim, Space darts, Esc or P pauses.
 
-Share links carry the path set at each ridge (`#day/2026-12-13/442/CWEe…~~`, where
-an empty part means carry on), so a friend's swim replays exactly to check the
-score and can be watched. The share text is a fish for each one home, a bone for
+Share links carry the swim's input log (`#day/2026-12-13/442/2~CWEe…`), so a
+friend's swim replays exactly to check the score and can be watched. Minnow used to
+be a draw-the-path game; links and board entries from that version have no `2~`
+mark and are no longer replayed. The share text is a fish for each one home, a bone for
 each one eaten.
 
 ### How it works
@@ -496,12 +520,12 @@ Everything below lives in `games/minnow/`.
 | File | Job |
 | --- | --- |
 | `src/reef.js` | Builds a day's reef from its seed: two ridges of coral heads with three gaps each, boulders, the start and the anemone, moray holes beside a gap in each ridge, kelp beds, the barracudas' beats, shoals looping on fixed tracks, and the five lost fish, two or one to a section. Also the coral collision test. |
-| `src/swim.js` | The swim at 30 ticks a second. The minnow follows the path; every fish in the line replays the minnow's trail a few ticks behind the one in front. Lost fish join when the minnow passes close. Barracudas patrol, spot, wind up and lunge in a straight line; morays wait, wind up and strike. Only `+ - * /` and `sqrt`, so a swim replays exactly from its paths. |
-| `src/solver.js` | A* across the reef with extra cost near morays and barracuda beats and less in kelp, tried for every subset of the lost fish. The tests use it to check that every reef can bring most of the family home. |
-| `src/codec.js` | Packs the path at each ridge into a share link. |
+| `src/swim.js` | The swim at 30 ticks a second. The minnow swims to where you point, slides along coral and darts; its wake is marked every 1.1 px and every fish in the line sits eight marks behind the one in front. Lost fish join when the line passes close. Barracudas patrol, spot, wind up and lunge in a straight line; morays wait, wind up and strike. Also the input recorder and log replay. Only `+ - * /` and `sqrt`, so a swim replays exactly from its log. |
+| `src/solver.js` | A* across the reef with extra cost near morays and barracuda beats and less in kelp, tried for every subset of the lost fish, then swum live through the same recorder as you. The tests use it to check that every reef can bring most of the family home. |
+| `src/codec.js` | Packs the input log into a share link behind a `2~` version mark. |
 | `src/paint.js` | The reef, painted once per day: sand tinted by the water, ripples, seagrass, brain coral, staghorn, plate coral and sea fans, boulders, shells and the anemone's rock. |
-| `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, the path, and the planning overlays (what the barracuda sees, moray reach, shoal tracks). |
-| `src/main.js` | Game flow, drawing and keeping the path at each ridge, panels, saving and sharing. |
+| `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, where you're steering, the dart and its cooldown, and the overlays (what the barracuda sees, moray reach, shoal tracks). |
+| `src/main.js` | Game flow, live input (pointer, keys, dart), pause and resume, replays, panels, saving and sharing. |
 
 ## Floodlight
 

@@ -3,10 +3,10 @@
 // No DOM here, so the hi-score server can run it too.
 import { makeField } from './field.js'
 import { play } from './flock.js'
-import { decodePaths } from './codec.js'
+import { decodeLog } from './codec.js'
 
 export function verify(day, code) {
-  const paths = decodePaths(code)
-  const res = paths && play(makeField(day), paths)
-  return res?.finished ? res.score : null
+  const log = decodeLog(code)
+  const res = log && play(makeField(day), log)
+  return res?.finished && res.used === log.length ? res.score : null
 }

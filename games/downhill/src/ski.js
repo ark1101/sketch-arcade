@@ -1,20 +1,21 @@
-// The skier. Each tick they steer toward a point a little way along your line,
-// turn as hard as the snow lets them at their speed, and pick up speed going
-// down the fall line. Turn harder than the edges can hold and they skid wide,
-// scrubbing speed. Only + - * / and sqrt, so every browser skis the same run.
+// The skier, at 30 ticks a second. You set the way they point, one of
+// seventeen headings from straight across the hill to the fall line and back,
+// and they turn toward it as hard as the edges hold at their speed. Ask for a
+// sharp change and they throw the skis round in a skid that scrubs speed.
+// Tuck for speed (but the edges hold less), or snowplough to slow down. Only
+// + - * / and sqrt, so every browser skis the same run from its input log.
 import { AW, slopeAt, surfaceAt, leftAt, rightAt } from './course.js'
 
 export const TPS = 30
 export const LIMIT = 90 * TPS // did not finish after a minute and a half
-export const MAX_POINTS = 160
-export const MAX_LINES = 30
 export const MISS = 1000 // hundredths of a second added for each missed gate
 export const DOWN = 45 // ticks lying in the snow after a fall
+export const SAMPLE = 3 // the log keeps a change at most every 3 ticks
 
 const G = 0.02 // pull down the fall line on an ordinary slope, px/tick²
 const DRAG = 0.0035
-// grip: how hard the edges can turn, in px/tick² of sideways pull; mu and drag:
-// how much the snow itself holds you back.
+// grip: how hard the edges can turn, in radians a tick at unit speed; mu and
+// drag: how much the snow itself holds you back.
 export const SNOW = {
   snow: { grip: 0.08, mu: 0.0015, drag: 0 },
   ice: { grip: 0.03, mu: 0.0003, drag: 0 },
@@ -22,9 +23,42 @@ export const SNOW = {
 }
 export const MIN_SPEED = 0.3 // skating along
 export const MAX_SPEED = 2.6
+export const TUCK_SPEED = 3.0
 const CARVE = 0.1 // share of speed lost per radian of carved turn
 const SKID = 0.035 // share of speed scrubbed each tick of a skid
+const PLOUGH = 0.045 // and each tick of a snowplough
+const SKID_DOT = 0.82 // a change of heading sharper than about 35° skids
 const BODY = 2
+
+// The headings, left to right: across the hill, down it, across the other way.
+const DIRS = [[-1, 0], [-4, 1], [-4, 2], [-4, 3], [-1, 1], [-3, 4], [-2, 4], [-1, 4], [0, 1], [1, 4], [2, 4], [3, 4], [1, 1], [4, 3], [4, 2], [4, 1], [1, 0]]
+export const HEADINGS = DIRS.map(([x, y]) => {
+  const L = Math.sqrt(x * x + y * y)
+  return [x / L, y / L]
+})
+export const DOWNHILL = 8
+// Stances.
+export const NORMAL = 0,
+  TUCK = 1,
+  BRAKE = 2
+
+// The heading nearest a direction (dx, dy). Pointing back up the hill picks
+// straight across.
+export function headingToward(dx, dy) {
+  if (dy <= 0 && Math.abs(dx) < 0.001) return DOWNHILL
+  if (dy < 0) return dx < 0 ? 0 : HEADINGS.length - 1
+  const L = Math.sqrt(dx * dx + dy * dy)
+  let best = DOWNHILL,
+    bd = -2
+  HEADINGS.forEach(([hx, hy], i) => {
+    const d = (hx * dx + hy * dy) / L
+    if (d > bd) {
+      bd = d
+      best = i
+    }
+  })
+  return best
+}
 
 export function newRun(course) {
   return {
@@ -34,10 +68,8 @@ export function newRun(course) {
     hy: 1,
     s: 0.4,
     tick: 0,
-    path: null,
-    si: 0,
-    st: 0,
-    lineDone: true,
+    want: DOWNHILL, // the heading you've asked for
+    stance: NORMAL,
     gates: course.gates.map(() => null),
     split: 0,
     splits: [],
@@ -52,73 +84,10 @@ export function newRun(course) {
   }
 }
 
-export function setPath(run, path) {
-  // A single tap is a straight line from where the skier is.
-  run.path = path.length === 1 ? [[Math.round(run.x), Math.round(run.y)], path[0]] : path
-  run.si = 0
-  run.st = 0
-  run.lineDone = !path.length
-}
-
-// Where the line goes from here: the point a speed-dependent distance ahead of
-// the skier's spot on the line. Never looks back along the line.
-function follow(run) {
-  const p = run.path
-  if (!p || run.lineDone) return null
-  const n = p.length
-  let best = Infinity,
-    bs = run.si,
-    bt = run.st
-  const end = Math.min(n - 1, run.si + 8)
-  for (let k = run.si; k < end; k++) {
-    const ax = p[k][0],
-      ay = p[k][1],
-      ex = p[k + 1][0] - ax,
-      ey = p[k + 1][1] - ay
-    const L2 = ex * ex + ey * ey
-    let t = L2 ? ((run.x - ax) * ex + (run.y - ay) * ey) / L2 : 1
-    t = t < 0 ? 0 : t > 1 ? 1 : t
-    if (k === run.si && t < run.st) t = run.st
-    const qx = ax + ex * t - run.x,
-      qy = ay + ey * t - run.y
-    const d = qx * qx + qy * qy
-    if (d < best) {
-      best = d
-      bs = k
-      bt = t
-    }
-  }
-  run.si = bs
-  run.st = bt
-  if (bs >= n - 2 && bt >= 1) {
-    run.lineDone = true
-    return null
-  }
-  let look = 3 + 3 * run.s,
-    k = bs
-  let cx = p[k][0] + (p[k + 1][0] - p[k][0]) * bt,
-    cy = p[k][1] + (p[k + 1][1] - p[k][1]) * bt
-  for (;;) {
-    const ex = p[k + 1][0] - cx,
-      ey = p[k + 1][1] - cy
-    const L = Math.sqrt(ex * ex + ey * ey)
-    if (L >= look) return [cx + (ex * look) / L, cy + (ey * look) / L]
-    look -= L
-    k++
-    cx = p[k][0]
-    cy = p[k][1]
-    if (k >= n - 1) return [cx, cy]
-  }
-}
-
-// What's left of the line ahead of the skier, to draw again after a split.
-export function lineLeft(run) {
-  const p = run.path
-  if (!p || run.lineDone) return []
-  const k = run.si,
-    t = run.st
-  const q = [Math.round(p[k][0] + (p[k + 1][0] - p[k][0]) * t), Math.round(p[k][1] + (p[k + 1][1] - p[k][1]) * t)]
-  return [q, ...p.slice(k + 1).map((v) => v.slice())]
+// What you tell the skier this tick: { h } a heading, { st } a stance.
+export function command(run, cmd) {
+  if (cmd.h != null) run.want = cmd.h
+  if (cmd.st != null) run.stance = cmd.st
 }
 
 function obstacleAt(course, x, y) {
@@ -138,9 +107,10 @@ function obstacleAt(course, x, y) {
   return null
 }
 
-// One tick. Returns why the run paused, if it did: 'split', 'crash' or 'done'.
-export function step(course, run) {
+// One tick. Returns 'split', 'crash' (back on their feet), 'done', or null.
+export function step(course, run, cmd = null) {
   if (run.done) return null
+  if (cmd) command(run, cmd)
   run.tick++
   if (run.down > 0) {
     run.down--
@@ -148,31 +118,21 @@ export function step(course, run) {
     return run.down ? null : 'crash'
   }
   const S = SNOW[surfaceAt(course, run.x, run.y)]
-  const target = follow(run)
-  let dx = 0,
-    dy = 1
-  if (target) {
-    dx = target[0] - run.x
-    dy = target[1] - run.y
-    const L = Math.sqrt(dx * dx + dy * dy)
-    if (L > 0.001) {
-      dx /= L
-      dy /= L
-    } else {
-      dx = run.hx
-      dy = run.hy
-    }
-  }
-  // Turn toward it, as hard as the edges hold. With no line, drift slowly
-  // round to the fall line.
+  const [dx, dy] = HEADINGS[run.want]
+  const tuck = run.stance === TUCK,
+    brake = run.stance === BRAKE
+  // Turn toward it, as hard as the edges hold. A sharp change throws the
+  // skis round in a skid instead: quicker, but it scrubs speed.
   const s = run.s
   let lim = S.grip / (s < 0.5 ? 0.5 : s)
-  if (!target) lim *= 0.5
+  if (tuck) lim *= 0.6
+  if (brake) lim *= 1.25
   if (lim > 0.5) lim = 0.5
   const cross = run.hx * dy - run.hy * dx,
     dot = run.hx * dx + run.hy * dy
-  let turned = 0,
-    skid = false
+  const skid = dot < SKID_DOT
+  if (skid) lim *= 2
+  let turned = 0
   if (dot > 0 && (cross < 0 ? -cross : cross) <= lim) {
     turned = cross < 0 ? -cross : cross
     run.hx = dx
@@ -186,17 +146,19 @@ export function step(course, run) {
     run.hx = hx / L
     run.hy = hy / L
     turned = lim
-    skid = !!target
   }
   run.lean = cross >= 0 ? turned : -turned
 
   // Speed: the hill pulls along the skis, the snow and the air hold you back,
-  // carving costs a little and skidding costs a lot.
-  let v = s + G * slopeAt(course, run.y) * run.hy - S.mu - (DRAG + S.drag) * s * s
-  v -= CARVE * turned * v
-  if (skid) v -= SKID * v
-  run.s = v < MIN_SPEED ? MIN_SPEED : v > MAX_SPEED ? MAX_SPEED : v
-  run.skid = skid ? (run.skid > 0.66 ? 1 : run.skid + 0.34) : run.skid < 0.2 ? 0 : run.skid - 0.2
+  // carving costs a little, skidding and ploughing a lot.
+  let v = s + G * slopeAt(course, run.y) * run.hy - S.mu - (DRAG + S.drag) * (tuck ? 0.4 : 1) * s * s
+  if (!skid) v -= CARVE * turned * v
+  else v -= SKID * v
+  if (brake) v -= PLOUGH * v
+  const top = tuck ? TUCK_SPEED : MAX_SPEED
+  run.s = v < MIN_SPEED ? MIN_SPEED : v > top ? top : v
+  const scrub = skid || (brake && run.s > 0.5)
+  run.skid = scrub ? (run.skid > 0.66 ? 1 : run.skid + 0.34) : run.skid < 0.2 ? 0 : run.skid - 0.2
 
   const px = run.x,
     py = run.y,
@@ -224,14 +186,12 @@ export function step(course, run) {
     run.hx = 0
     run.hy = 1
     run.s = MIN_SPEED
-    run.path = null
-    run.lineDone = true
     run.trail.push([run.x, run.y, run.hx, run.hy, 2])
     return null
   }
   run.x = nx
   run.y = ny
-  run.trail.push([nx, ny, run.hx, run.hy, skid ? 1 : 0])
+  run.trail.push([nx, ny, run.hx, run.hy, scrub ? 1 : 0])
 
   let why = null
   // Gates count the first time you cross their line going down.
@@ -272,25 +232,68 @@ export function scoreOf(run) {
   return { ok, of, misses, time, crashes: run.crashes, dnf, score: (dnf ? hundredths(LIMIT) : time) + misses * MISS }
 }
 
-export function validPath(p) {
-  return Array.isArray(p) && p.length >= 1 && p.length <= MAX_POINTS && p.every((q) => Array.isArray(q) && Number.isInteger(q[0]) && Number.isInteger(q[1]) && q[0] >= 0 && q[0] <= 240 && q[1] >= 0 && q[1] <= 304)
+// The input log: [tick, c] in tick order, where c is a heading (0 to 16) or
+// 17 + a stance. A recorder keeps it small: a change at most every SAMPLE
+// ticks, and only when it is one.
+export const STANCE = HEADINGS.length
+export function recorder(from = []) {
+  const log = from.slice()
+  let lastH = -SAMPLE,
+    lastS = -SAMPLE
+  for (const [t, c] of log) {
+    if (c < STANCE) lastH = t
+    else lastS = t
+  }
+  return {
+    log,
+    // `h` and `st` are the heading and stance you want (null: no change).
+    // Returns the command to apply this tick.
+    note(tick, run, h, st) {
+      const cmd = {}
+      if (h != null && h !== run.want && tick - lastH >= SAMPLE) {
+        log.push([tick, h])
+        lastH = tick
+        cmd.h = h
+      }
+      if (st != null && st !== run.stance && tick - lastS >= SAMPLE) {
+        log.push([tick, STANCE + st])
+        lastS = tick
+        cmd.st = st
+      }
+      return cmd
+    },
+  }
 }
 
-// Ski a whole run from the lines, one line per stretch between pauses.
-export function play(course, paths) {
-  if (!Array.isArray(paths) || paths.length > MAX_LINES || !paths.every(validPath)) return null
-  const run = newRun(course)
-  const stops = []
-  if (!paths.length) return { run, stops, finished: false, ...scoreOf(run) }
-  let k = 0
-  setPath(run, paths[0])
-  while (!run.done) {
-    const why = step(course, run)
-    if (!why) continue
-    stops.push({ why, tick: run.tick })
-    if (why === 'done') break
-    if (++k >= paths.length) break
-    setPath(run, paths[k])
+// One tick, with whatever the log says for it.
+export function stepLog(course, run, log, i) {
+  const t = run.tick + 1
+  const cmd = {}
+  while (i < log.length && log[i][0] === t) {
+    const c = log[i++][1]
+    if (c < STANCE) cmd.h = c
+    else cmd.st = c - STANCE
   }
-  return { run, stops, finished: run.done, ...scoreOf(run) }
+  return [i, step(course, run, cmd)]
+}
+
+export function validLog(log) {
+  if (!Array.isArray(log) || log.length > 4000) return false
+  let t = 1
+  for (const e of log) {
+    if (!Array.isArray(e) || e.length !== 2 || !Number.isInteger(e[0]) || !Number.isInteger(e[1])) return false
+    if (e[0] < t || e[0] > LIMIT || e[1] < 0 || e[1] > STANCE + BRAKE) return false
+    t = e[0]
+  }
+  return true
+}
+
+// Skis a whole run from its log, up to `until` ticks. Null if the log is
+// malformed. `used` counts the log entries it got through.
+export function play(course, log, until = LIMIT) {
+  if (!validLog(log)) return null
+  const run = newRun(course)
+  let i = 0
+  while (!run.done && run.tick < until) [i] = stepLog(course, run, log, i)
+  return { run, used: i, finished: run.done, ...scoreOf(run) }
 }

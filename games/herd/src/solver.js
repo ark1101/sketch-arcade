@@ -1,7 +1,7 @@
 // A plain sheepdog for the tests: circle round behind the flock, then walk it
 // toward the next gate, and repeat. It checks that every field can be herded.
 import { AW, AH, fenceY } from './field.js'
-import { newHerd, cloneHerd, runPath, scoreOf, beyond } from './flock.js'
+import { newHerd, step, progress, recorder, scoreOf, beyond } from './flock.js'
 import { rng } from './rng.js'
 
 const clampX = (x) => Math.max(6, Math.min(AW - 6, Math.round(x)))
@@ -57,20 +57,52 @@ export function planStep(field, h, r = () => 0.5) {
   return pts
 }
 
-export function solve(field, { tries = 6, seed = 'bot' } = {}) {
+// A live dog for the tests: every half second it looks again at the flock and
+// runs the plan's points one after another, as a player would with the pointer.
+export function makeBot(field, { seed = 'bot', every = 15 } = {}) {
   const r = rng(seed + ':' + field.seed)
-  let best = null
-  for (let t = 0; t < tries; t++) {
-    const h = newHerd(field)
-    const paths = []
-    let why = null
-    for (let k = 0; k < 40 && why !== 'done' && why !== 'time'; k++) {
-      const p = planStep(field, h, r)
-      paths.push(p)
-      why = runPath(field, h, p)
+  let plan = [],
+    k = 0,
+    gate = -1,
+    done = -999,
+    at = -999
+  return (h) => {
+    // Done with a plan: lie down a moment and let the flock settle, then look
+    // again. Also look again when a gate's passed.
+    if (k >= plan.length && h.gate === gate && h.tick - done < 40) return { to: null, bark: false }
+    if (k >= plan.length || h.gate !== gate) {
+      plan = planStep(field, h, r)
+      k = 0
+      gate = h.gate
+      at = h.tick
     }
-    const res = { ...scoreOf(h), paths, herd: h }
+    while (k < plan.length && Math.abs(plan[k][0] - h.dog.x) + Math.abs(plan[k][1] - h.dog.y) < 3) k++
+    if (k >= plan.length) done = h.tick
+    const bark = h.dog.cool === 0 && h.sheep.some((s) => !s.penned && (s.x - h.dog.x) ** 2 + (s.y - h.dog.y) ** 2 < 30 * 30) && r() < 0.02
+    return { to: plan[k] || null, bark }
+  }
+}
+
+// Plays a whole field with the bot, through the recorder, as the page would.
+export function solve(field, { seed = 'bot', tries = 6 } = {}) {
+  let best = null
+  for (let t = 0; t < tries && !(best && best.all); t++) {
+    const res = solveOnce(field, seed + ':' + t)
     if (!best || res.score > best.score) best = res
   }
   return best
+}
+
+function solveOnce(field, seed) {
+  const h = newHerd(field)
+  const bot = makeBot(field, { seed })
+  const rec = recorder()
+  for (;;) {
+    const want = bot(h)
+    const cmd = rec.note(h.tick + 1, want.to, want.bark)
+    step(field, h, cmd)
+    const why = progress(field, h)
+    if (why === 'done' || why === 'time') break
+  }
+  return { ...scoreOf(h), log: rec.log, herd: h }
 }

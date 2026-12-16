@@ -42,6 +42,7 @@ export function newFire(valley) {
     out: new Int16Array(N).fill(-1),
     dug: new Uint8Array(N),
     seen: new Int16Array(N).fill(-1),
+    wet: new Int16Array(N), // a water drop keeps a cell from heating until this tick
     burning: [valley.strike],
   }
   s.start[valley.strike] = 0
@@ -57,6 +58,7 @@ export function cloneFire(s) {
     out: s.out.slice(),
     dug: s.dug.slice(),
     seen: s.seen.slice(),
+    wet: s.wet.slice(),
     burning: s.burning.slice(),
   }
 }
@@ -83,7 +85,7 @@ export function step(s, wind, weights = windWeights(wind)) {
         y = cy + DIRS[k][1]
       if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue
       const n = y * COLS + x
-      if (s.start[n] >= 0 || !burnable(s, n)) continue
+      if (s.start[n] >= 0 || !burnable(s, n) || s.wet[n] > s.t) continue
       if (s.seen[n] !== s.t) {
         s.seen[n] = s.t
         touched.push(n)
@@ -98,7 +100,7 @@ export function step(s, wind, weights = windWeights(wind)) {
       if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue
       const m = my * COLS + mx,
         n = y * COLS + x
-      if (burnable(s, m) || s.start[n] >= 0 || !burnable(s, n)) continue
+      if (burnable(s, m) || s.start[n] >= 0 || !burnable(s, n) || s.wet[n] > s.t) continue
       if (s.seen[n] !== s.t) {
         s.seen[n] = s.t
         touched.push(n)

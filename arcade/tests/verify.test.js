@@ -23,22 +23,27 @@ test('downhill: checker agrees with the game', async () => {
   const { verify, LOWER_WINS } = await load('downhill')
   const { makeCourse } = await import('../../games/downhill/src/course.js')
   const { solve } = await import('../../games/downhill/src/solver.js')
-  const { encodePaths } = await import('../../games/downhill/src/codec.js')
+  const { encodeLog } = await import('../../games/downhill/src/codec.js')
   const best = solve(makeCourse(DAY))
   assert.equal(LOWER_WINS, true)
-  assert.equal(verify(DAY, encodePaths(best.paths)), best.score)
+  assert.equal(verify(DAY, encodeLog(best.log)), best.score)
+  // A code from the old drawn-line game doesn't count; one cut short is a
+  // real run, just a slower one.
+  assert.equal(verify(DAY, 'AKAUK'), null)
+  const cut = verify(DAY, encodeLog(best.log.slice(0, 10)))
+  assert.ok(cut == null || cut > best.score)
 })
 
 test('firebreak: checker agrees with the game', async () => {
   const { verify } = await load('firebreak')
   const { makeValley } = await import('../../games/firebreak/src/valley.js')
-  const { simulate } = await import('../../games/firebreak/src/fire.js')
-  const { solve } = await import('../../games/firebreak/src/solver.js')
-  const { encodeDigs } = await import('../../games/firebreak/src/codec.js')
+  const { play } = await import('../../games/firebreak/src/crew.js')
+  const { fight } = await import('../../games/firebreak/src/solver.js')
+  const { encodeLog } = await import('../../games/firebreak/src/codec.js')
   const v = makeValley(DAY)
-  const { digs1, digs2 } = solve(v, { tries: 4, rounds: 2 })
-  const want = simulate(v, digs1, digs2).score
-  assert.equal(verify(DAY, encodeDigs(digs1, digs2)), want)
+  const best = fight(v, { tries: 4, rounds: 2 })
+  assert.equal(verify(DAY, encodeLog(best.log)), play(v, best.log).score)
+  assert.equal(verify(DAY, 'AKAUK'), null, 'old two-phase codes are refused')
 })
 
 test('frame job: checker agrees with the game', async () => {
@@ -69,20 +74,27 @@ test('herd: checker agrees with the game', async () => {
   const { verify } = await load('herd')
   const { makeField } = await import('../../games/herd/src/field.js')
   const { solve } = await import('../../games/herd/src/solver.js')
-  const { encodePaths, decodePaths } = await import('../../games/herd/src/codec.js')
+  const { encodeLog, decodeLog } = await import('../../games/herd/src/codec.js')
   const { play } = await import('../../games/herd/src/flock.js')
   const f = makeField(DAY)
-  const code = encodePaths(solve(f, { tries: 1 }).paths)
-  assert.equal(verify(DAY, code), play(f, decodePaths(code)).score)
+  const code = encodeLog(solve(f, { tries: 1 }).log)
+  assert.equal(verify(DAY, code), play(f, decodeLog(code)).score)
+  // A code from the old drawn-path Herd doesn't count; a log cut short plays
+  // on to the time limit and scores no more than the whole run.
+  assert.equal(verify(DAY, 'AKAUK'), null)
+  const cut = verify(DAY, code.slice(0, 40))
+  assert.ok(cut == null || cut <= verify(DAY, code))
 })
 
 test('minnow: checker agrees with the game', async () => {
   const { verify } = await load('minnow')
   const { makeReef } = await import('../../games/minnow/src/reef.js')
   const { solve } = await import('../../games/minnow/src/solver.js')
-  const { encodeSteps } = await import('../../games/minnow/src/codec.js')
+  const { encodeLog } = await import('../../games/minnow/src/codec.js')
   const best = solve(makeReef(DAY))
-  assert.equal(verify(DAY, encodeSteps(best.steps)), best.score)
+  assert.equal(verify(DAY, encodeLog(best.log)), best.score)
+  // A code from the old drawn-path game doesn't count.
+  assert.equal(verify(DAY, 'AKAUK~~'), null)
 })
 
 test('snowplow: checker agrees with the game', async () => {
@@ -111,8 +123,7 @@ test('every checker refuses junk and other days', async () => {
       let got
       assert.doesNotThrow(() => (got = verify(DAY, bad)), id + ' threw on ' + bad.slice(0, 8))
       assert.ok(got == null || Number.isFinite(got), id)
-      // An empty Firebreak code is a real run: the player dug nothing.
-      if (bad === 'x' || (bad === '' && id !== 'firebreak')) assert.equal(got ?? null, null, id + ' accepted ' + JSON.stringify(bad))
+      if (bad === 'x' || bad === '') assert.equal(got ?? null, null, id + ' accepted ' + JSON.stringify(bad))
     }
   }
 })

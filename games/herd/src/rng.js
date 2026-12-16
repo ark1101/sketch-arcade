@@ -46,7 +46,7 @@ export function parseHash(hash, today) {
   const [name, day, target, code] = String(hash || '')
     .replace(/^#/, '')
     .split('/')
-  const digs = /^[A-Za-z0-9_.-]{1,3000}$/.test(code || '') ? code : null
+  const digs = /^[A-Za-z0-9_.~-]{1,4000}$/.test(code || "") ? code : null
   if (name === 'practice') {
     const shared = /^[a-z0-9]{4,12}$/.test(day || '')
     return {

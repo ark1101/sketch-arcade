@@ -1,9 +1,9 @@
 // Draws one frame of the field: ground, obstacles and fences, the flock and
-// the dog sorted by depth, dust and cloud shadows, and the planning overlays.
+// the dog sorted by depth, dust and cloud shadows, and the live overlays.
 import { R, drawText, textWidth, clamp } from './pixel.js'
 import { PAL, tree, rock, bush, sheep as sheepSprite, dog as dogSprite, shadowBlob, cloud } from './paint.js'
 import { AW, AH, GATE, fenceY } from './field.js'
-import { FLEE } from './flock.js'
+import { FLEE, BARK, BARK_COOL } from './flock.js'
 
 let dust = [],
   floats = [],
@@ -30,7 +30,7 @@ export function updateEffects(dt, view) {
       if (sp > 1 && Math.random() < dt * 8) dust.push({ x: s.x - s.vx * 3, y: s.y + 2, life: 0.5 })
     }
     const d = view.herd.dog
-    if (d.path && d.seg < d.path.length && Math.random() < dt * 10) dust.push({ x: d.x, y: d.y + 2, life: 0.4 })
+    if (d.tx != null && Math.random() < dt * 10) dust.push({ x: d.x, y: d.y + 2, life: 0.4 })
   }
   for (const p of dust) {
     p.life -= dt
@@ -81,7 +81,7 @@ export function draw(g, view) {
     })
   })
   const d = herd.dog
-  const dogRun = d.path && d.seg < d.path.length
+  const dogRun = d.tx != null
   d.face = dogRun ? d.dir : d.face ?? d.dir
   const dimg = dogSprite(d.face, dogRun ? step : 0)
   items.push({
@@ -167,22 +167,31 @@ function overlays(g, view) {
       R(g, Math.round(gx) + 2, y, 1, 1, col)
     }
   }
-  // The path being run, the path being drawn, and the dog's reach.
-  if (view.running && herd.dog.path && herd.dog.seg < herd.dog.path.length) {
-    const p = herd.dog.path
-    dashes(g, [[herd.dog.x, herd.dog.y], ...p.slice(herd.dog.seg)], 'rgba(255,248,220,0.6)', phase)
+  // Where she's heading, and how far she reaches.
+  const d = herd.dog
+  if (view.running && d.tx != null) {
+    dashes(g, [[d.x, d.y], [d.tx, d.ty]], 'rgba(255,248,220,0.6)', phase)
+    R(g, Math.round(d.tx) - 1, Math.round(d.ty) - 1, 3, 3, '#fff4c8')
+    R(g, Math.round(d.tx), Math.round(d.ty), 1, 1, '#2a2228')
   }
-  if (view.draft && view.draft.length) {
-    dashes(g, [[herd.dog.x, herd.dog.y], ...view.draft], '#fff4c8', phase, 4, 2)
-    const [ex, ey] = view.draft[view.draft.length - 1]
-    ring(g, ex, ey, FLEE, 'rgba(255,240,200,0.45)', 2)
-    R(g, Math.round(ex) - 1, Math.round(ey) - 1, 3, 3, '#fff4c8')
-    R(g, Math.round(ex), Math.round(ey), 1, 1, '#2a2228')
-  }
-  if (view.planning) ring(g, herd.dog.x, herd.dog.y, FLEE, 'rgba(255,255,255,0.5)', 3)
-  if (view.planning && (!view.draft || !view.draft.length)) {
+  if (view.live) ring(g, d.x, d.y, FLEE, 'rgba(255,255,255,0.35)', 3)
+  if (view.planning) {
     const r = 7 + (Math.sin(now * 5) + 1)
-    ring(g, herd.dog.x, herd.dog.y, r, '#ffd25c', 1)
+    ring(g, d.x, d.y, r, '#ffd25c', 1)
+  }
+  // A bark spreads out to its full reach.
+  if (view.bark) {
+    const t = Math.min(1, view.bark.age / 0.35)
+    g.globalAlpha = 1 - view.bark.age / 0.6
+    ring(g, view.bark.x, view.bark.y, 6 + (BARK - 6) * t, '#ffe9a8', 2)
+    ring(g, view.bark.x, view.bark.y, 3 + (BARK - 10) * t, '#ffffff', 1)
+    g.globalAlpha = 1
+  }
+  // Her cooldown, as a small bar under her while she gets her breath back.
+  if (view.live && d.cool > 0) {
+    const w = Math.round((d.cool / BARK_COOL) * 10)
+    R(g, Math.round(d.x) - 5, Math.round(d.y) + 5, 10, 1, 'rgba(26,36,20,0.6)')
+    R(g, Math.round(d.x) - 5, Math.round(d.y) + 5, w, 1, '#ffe9a8')
   }
   // Each sheep's name when hovered.
   if (view.hover != null) {

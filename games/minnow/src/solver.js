@@ -1,14 +1,51 @@
 // A plain swimmer used by the tests to check every reef can be crossed: it
 // finds paths on a coarse grid that keep clear of coral and morays and shy
 // away from the barracuda's beat, tries gathering different sets of the lost
-// fish on the way, and keeps whichever swim brings most of them home.
+// fish on the way, swims each one live through the same recorder as you, and
+// keeps whichever swim brings most of them home.
 import { AW, AH, FISH_R, MORAY_R, SENSE_R, blocked, crash, inKelp } from './reef.js'
-import { play } from './swim.js'
-import { simplify } from './codec.js'
+import { newSwim, step, recorder, scoreOf } from './swim.js'
 
 const C = 4,
   GW = AW / C,
   GH = AH / C
+
+// Ramer-Douglas-Peucker: keep only the points that bend the path, on whole pixels.
+function simplify(points, eps = 1.5) {
+  if (points.length < 3) return points.map(([x, y]) => [Math.round(x), Math.round(y)])
+  const keep = new Uint8Array(points.length)
+  keep[0] = keep[points.length - 1] = 1
+  const stack = [[0, points.length - 1]]
+  while (stack.length) {
+    const [a, b] = stack.pop()
+    let best = -1,
+      far = eps
+    const [ax, ay] = points[a],
+      [bx, by] = points[b]
+    const dx = bx - ax,
+      dy = by - ay
+    const len = Math.sqrt(dx * dx + dy * dy) || 1
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((points[i][0] - ax) * dy - (points[i][1] - ay) * dx) / len
+      if (d > far) {
+        far = d
+        best = i
+      }
+    }
+    if (best > 0) {
+      keep[best] = 1
+      stack.push([a, best], [best, b])
+    }
+  }
+  const out = []
+  for (let i = 0; i < points.length; i++) {
+    if (!keep[i]) continue
+    const q = [Math.round(points[i][0]), Math.round(points[i][1])]
+    const last = out[out.length - 1]
+    if (!last || last[0] !== q[0] || last[1] !== q[1]) out.push(q)
+  }
+  return out
+}
 
 function segD2(px, py, ax, ay, bx, by) {
   const dx = bx - ax,
@@ -105,6 +142,26 @@ export function route(f, picks, cost = costs(f)) {
   return p.slice(0, 200)
 }
 
+// Swims along a path, point by point, as if you were holding the pointer there.
+export function makeBot(path) {
+  let k = 1
+  return (s) => {
+    while (k < path.length && (path[k][0] - s.x) ** 2 + (path[k][1] - s.y) ** 2 < 4) k++
+    return { to: k < path.length ? path[k] : null, dart: false }
+  }
+}
+
+export function swimPath(f, path) {
+  const s = newSwim(f)
+  const bot = makeBot(path)
+  const rec = recorder()
+  for (;;) {
+    const w = bot(s)
+    if (step(f, s, rec.note(s.tick + 1, w.to, w.dart)) === 'done') break
+  }
+  return { log: rec.log, swim: s, score: scoreOf(s), home: s.home, eaten: s.eaten }
+}
+
 export function solve(f) {
   const cost = costs(f)
   const n = f.siblings.length
@@ -113,8 +170,8 @@ export function solve(f) {
     const picks = f.siblings.filter((_, i) => mask & (1 << i))
     const p = route(f, picks, cost)
     if (!p) continue
-    const res = play(f, [p, null, null])
-    if (res?.finished && (!best || res.score > best.score)) best = { steps: [p, null, null], score: res.score, home: res.home, res }
+    const res = swimPath(f, p)
+    if (!best || res.score > best.score) best = { ...res, path: p }
   }
   return best
 }

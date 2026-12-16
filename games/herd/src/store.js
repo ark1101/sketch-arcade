@@ -1,8 +1,8 @@
 import { dayShift } from './rng.js'
-import { AW, AH } from './field.js'
+import { validLog } from './flock.js'
 
-// Saves keep only the dog’s paths. Results are rebuilt by running them again, so a
-// save can never disagree with the flock.
+// Saves keep only what you told the dog. Results are rebuilt by running it
+// again, so a save can never disagree with the flock.
 const PREFIX = 'herd:1:'
 export const keyFor = (day) => PREFIX + day
 
@@ -21,9 +21,9 @@ export function write(key, value) {
   }
 }
 
-const point = (q) => Array.isArray(q) && Number.isInteger(q[0]) && Number.isInteger(q[1]) && q[0] >= 0 && q[0] <= AW && q[1] >= 0 && q[1] <= AH
-const paths = (a) => Array.isArray(a) && a.length <= 60 && a.every((p) => Array.isArray(p) && p.length >= 1 && p.length <= 120 && p.every(point))
-export const validSave = (s) => !!s && paths(s.paths)
+// A save is today's input log (and how far it got), or a day finished on the
+// old drawn-path Herd, which keeps its score but can't be replayed.
+export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
 // Finished days, newest first, for the stats sheet.
 export function history() {

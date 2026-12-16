@@ -897,3 +897,10 @@ textarea.copy {
     font-size: 28px;
   }
 }
+
+/* Tuck and Brake work while held. */
+.holds .btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

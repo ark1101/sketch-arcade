@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeField, fenceY, SHEEP, AW, AH, inPen } from '../src/field.js'
-import { newHerd, step, setPath, runPath, pauseReason, play, scoreOf, beyond, IDLE, LIMIT, TPS } from '../src/flock.js'
-import { encodePaths, decodePaths, simplify } from '../src/codec.js'
+import { newHerd, step, progress, play, scoreOf, beyond, recorder, LIMIT, TPS, BARK, BARK_COOL, STOP, BARK_CMD } from '../src/flock.js'
+import { encodeLog, decodeLog } from '../src/codec.js'
+import { verify } from '../src/verify.js'
 import { dayShift, parseHash } from '../src/rng.js'
 import { solve } from '../src/solver.js'
 
@@ -29,13 +30,14 @@ test('every field is fair', () => {
   }
 })
 
-test('a run replays exactly from its paths', () => {
+test('a run replays exactly from its input log', () => {
   const f = makeField('2026-12-15')
   const best = solve(f, { tries: 1 })
-  const a = play(f, best.paths),
-    b = play(f, best.paths)
+  const a = play(f, best.log),
+    b = play(f, best.log)
   assert.equal(JSON.stringify(a.herd.sheep), JSON.stringify(b.herd.sheep))
   assert.equal(a.score, best.score)
+  assert.equal(verify('2026-12-15', encodeLog(best.log)), best.score)
 })
 
 test('sheep cannot get through a fence except at the gate', () => {
@@ -44,7 +46,9 @@ test('sheep cannot get through a fence except at the gate', () => {
   const h = newHerd(f)
   // Drive the flock straight up into the fence, far from the gate.
   const x = fence.gx < AW / 2 ? AW - 40 : 40
-  setPath(h, [[x, 290], [x, Math.round(fenceY(fence, x)) + 30]])
+  step(f, h, { to: [x, 290] })
+  for (let t = 0; t < 80; t++) step(f, h)
+  step(f, h, { to: [x, Math.round(fenceY(fence, x)) + 30] })
   for (let t = 0; t < 600; t++) step(f, h)
   for (const s of h.sheep) {
     if (Math.abs(s.x - fence.gx) < 20) continue
@@ -52,57 +56,80 @@ test('sheep cannot get through a fence except at the gate', () => {
   }
 })
 
-test('the run pauses at each gate, when the dog stops, and at the time limit', () => {
+test('the dog runs where you point and lies down there; a bark scatters the sheep near her', () => {
   const f = makeField('2026-12-15')
-  // The dog runs a short way and sits: an idle pause after IDLE ticks.
   const h = newHerd(f)
-  const why = runPath(f, h, [[f.dog[0], f.dog[1] - 4]])
-  assert.equal(why, 'idle')
-  assert.equal(h.dog.idle, IDLE)
-  // Every sheep past the first fence: a gate pause, and the next fence is the target.
+  step(f, h, { to: [f.dog[0], f.dog[1] - 20] })
+  for (let t = 0; t < 30; t++) step(f, h)
+  assert.deepEqual([h.dog.x, h.dog.y], [f.dog[0], f.dog[1] - 20])
+  assert.equal(h.dog.tx, null)
+  // Put a sheep beside her and bark.
+  const s = h.sheep[0]
+  s.x = h.dog.x + 10
+  s.y = h.dog.y
+  s.vx = s.vy = 0
+  s.alarm = 0
+  step(f, h, { bark: true })
+  assert.equal(s.alarm > 0.9, true)
+  assert.ok(s.vx > 0, 'pushed away from the dog')
+  assert.equal(h.dog.cool, BARK_COOL - 1)
+  // Too soon to bark again.
+  const before = h.dog.barked
+  step(f, h, { bark: true })
+  assert.equal(h.dog.barked, before)
+})
+
+test('progress: each gate, the time limit, and everyone home', () => {
+  const f = makeField('2026-12-15')
   const g = newHerd(f)
   for (const s of g.sheep) s.y = fenceY(f.fences[0], s.x) - 10
-  assert.equal(pauseReason(f, g), 'gate')
+  assert.equal(progress(f, g), 'gate')
   assert.equal(g.gate, 1)
-  // The clock runs out.
   const t = newHerd(f)
   t.tick = LIMIT
-  assert.equal(pauseReason(f, t), 'time')
-  // Everyone home.
+  assert.equal(progress(f, t), 'time')
   const p = newHerd(f)
   for (const s of p.sheep) s.penned = 1
-  assert.equal(pauseReason(f, p), 'done')
-  const sc = scoreOf(p)
-  assert.equal(sc.score, SHEEP * 100 + Math.floor(LIMIT / TPS) * 5)
+  assert.equal(progress(f, p), 'done')
+  assert.equal(scoreOf(p).score, SHEEP * 100 + Math.floor(LIMIT / TPS) * 5)
 })
 
-test('paths survive a share link, and junk does not', () => {
-  const paths = [
-    [[10, 20], [14, 25], [200, 3], [0, 304]],
-    [[240, 0]],
-    [[120, 150], [121, 149]],
+test('the input log survives a share link, and junk does not', () => {
+  const log = [
+    [1, 120, 280],
+    [6, 124, 270],
+    [40, STOP],
+    [41, BARK_CMD],
+    [90, 0, 304],
+    [95, 240, 0],
   ]
-  assert.deepEqual(decodePaths(encodePaths(paths)), paths)
-  assert.match(encodePaths(paths), /^[A-Za-z0-9_.-]+$/)
-  assert.equal(decodePaths(''), null)
-  assert.equal(decodePaths('AB'), null)
-  assert.equal(decodePaths('AKAU!'), null)
-  assert.equal(decodePaths('AKAUK'), null) // half a step
-  // Simplifying keeps the corners and drops points on straight lines.
-  const line = Array.from({ length: 30 }, (_, i) => [i * 2, 100])
-  assert.deepEqual(simplify(line), [[0, 100], [58, 100]])
-  const corner = [...line, ...Array.from({ length: 10 }, (_, i) => [58, 100 + (i + 1) * 3])]
-  assert.deepEqual(simplify(corner), [[0, 100], [58, 100], [58, 130]])
-  const h = parseHash('#day/2026-12-10/1500/' + encodePaths(paths), '2026-12-15')
-  assert.deepEqual(decodePaths(h.digs), paths)
+  const code = encodeLog(log)
+  assert.match(code, /^[A-Za-z0-9_~-]+$/)
+  assert.deepEqual(decodeLog(code), log)
+  assert.equal(decodeLog(''), null)
+  assert.equal(decodeLog('AKAU'), null, 'an old-style code is not a run')
+  assert.equal(decodeLog('2~!'), null)
+  assert.equal(decodeLog('2~A'), null, 'a run point with no coordinates')
+  assert.equal(play(makeField('2026-12-15'), [[5, 1, 1], [2, 1, 1]]), null, 'ticks must not go backwards')
+  // The recorder only notes changes, and not too often.
+  const rec = recorder()
+  rec.note(1, [100, 100], false)
+  rec.note(2, [101, 100], false)
+  rec.note(3, [140, 100], false)
+  rec.note(6, [140, 100], false)
+  rec.note(7, null, true)
+  assert.deepEqual(rec.log, [[1, 100, 100], [6, 140, 100], [7, STOP], [7, BARK_CMD]])
+  const h = parseHash('#day/2026-12-10/1500/' + code, '2026-12-15')
+  assert.deepEqual(decodeLog(h.digs), log)
 })
 
-test('a plain sheepdog can pen the flock on every field', () => {
+test('a plain sheepdog can pen the flock on every field, live', () => {
   for (const day of days(6, '2026-12-10')) {
     const f = makeField(day)
-    const best = solve(f, { tries: 2 })
+    const best = solve(f, { tries: 3 })
     assert.ok(best.penned >= 11, day + ': the bot only penned ' + best.penned)
-    assert.equal(play(f, best.paths).score, best.score)
+    assert.equal(play(f, best.log).score, best.score)
+    assert.ok(encodeLog(best.log).length < 4000, 'the share code fits the board')
     for (const s of best.herd.sheep) if (s.penned) assert.ok(inPen(f.pen, s.x, s.y))
   }
 })
