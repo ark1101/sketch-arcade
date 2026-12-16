@@ -13,6 +13,7 @@ import { verify as floodlight } from 'https://raw.githubusercontent.com/ark1101/
 import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/firebreak/src/verify.js'
 import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/frame-job/src/verify.js'
 import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/herd/src/verify.js'
+import { verify as lamplighter } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/lamplighter/src/verify.js'
 import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/minnow/src/verify.js'
 import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/snowplow/src/verify.js'
 import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/b10e125986d363f37fe87f728f2afb2fb4ebfba6/games/tide-moat/src/verify.js'
@@ -27,6 +28,7 @@ const GAMES: Record<string, Verify> = {
   floodlight,
   'frame-job': frameJob,
   herd,
+  lamplighter,
   minnow,
   snowplow,
   'tide-moat': tideMoat,

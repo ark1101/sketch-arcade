@@ -8,6 +8,3 @@ export { INK, makeCanvas, ctx2d, R, h3, hashStr, rgb, shade, ellipsePoints, text
 export const T = 8
 export const AW = COLS * T
 export const AH = ROWS * T
-
-// ---------- 3x5 font ----------
-

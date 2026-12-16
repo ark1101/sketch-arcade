@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" fill="#141a3a"/>
+  <rect x="2" y="2" width="1" height="1" fill="#8a94c8"/>
+  <rect x="13" y="4" width="1" height="1" fill="#8a94c8"/>
+  <rect x="11" y="1" width="1" height="1" fill="#f4f1e4"/>
+  <rect x="0" y="13" width="16" height="3" fill="#4a5068"/>
+  <rect x="0" y="13" width="16" height="1" fill="#5a617c"/>
+  <rect x="2" y="9" width="12" height="7" fill="#ffd36b" opacity="0.18"/>
+  <rect x="7" y="7" width="2" height="7" fill="#2a2e40"/>
+  <rect x="6" y="13" width="4" height="1" fill="#1c1f2c"/>
+  <rect x="5" y="2" width="6" height="1" fill="#1c1f2c"/>
+  <rect x="5" y="3" width="6" height="5" fill="#07060d"/>
+  <rect x="6" y="4" width="4" height="3" fill="#ffcf6a"/>
+  <rect x="7" y="4" width="2" height="2" fill="#fff2b8"/>
+  <rect x="6" y="8" width="4" height="1" fill="#1c1f2c"/>
+  <rect x="4" y="4" width="1" height="1" fill="#ffd36b" opacity="0.5"/>
+  <rect x="11" y="4" width="1" height="1" fill="#ffd36b" opacity="0.5"/>
+</svg>

@@ -5,6 +5,3 @@ import { INK, makeCanvas, ctx2d, R, h3, hashStr, rgb, shade, ellipsePoints, text
 export { INK, makeCanvas, ctx2d, R, h3, hashStr, rgb, shade, ellipsePoints, textWidth, textImage, drawText, clamp, lerp, easeOut, dither }
 
 export { AW, AH } from './town.js'
-
-// ---------- 3x5 font ----------
-

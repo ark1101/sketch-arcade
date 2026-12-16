@@ -115,8 +115,21 @@ test('tide moat: checker agrees with the game', async () => {
   assert.equal(verify(DAY, encodeSteps(best.steps)), best.score)
 })
 
+test('lamplighter: checker agrees with the game', async () => {
+  const { verify } = await load('lamplighter')
+  const { makeTown } = await import('../../games/lamplighter/src/town.js')
+  const { solve } = await import('../../games/lamplighter/src/solver.js')
+  const { encodeLog } = await import('../../games/lamplighter/src/codec.js')
+  const best = solve(makeTown(DAY))
+  assert.equal(verify(DAY, encodeLog(best.log)), best.score)
+  // Half a night isn't a finished run.
+  assert.equal(verify(DAY, encodeLog(best.log.slice(0, 20))), null)
+})
+
 test('every checker refuses junk and other days', async () => {
-  const ids = ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'minnow', 'snowplow', 'tide-moat']
+  const { GAMES } = await import('../games.js')
+  const ids = GAMES.filter((g) => g.status === 'play' && !g.story).map((g) => g.id)
+  assert.ok(ids.includes('lamplighter'))
   for (const id of ids) {
     const { verify } = await load(id)
     for (const bad of ['', 'x', '~~~~', 'A'.repeat(3000)]) {

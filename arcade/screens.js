@@ -128,6 +128,77 @@ function firebreak(g, t) {
   if (u > 6.4) band(g, 'SAVED 61%', 13, '#ffd36b')
 }
 
+// ---------- Lamplighter: three lamps, a gust, and her in its way ----------
+
+const LAMPS = [8, 19, 30]
+// Where she is at time u in the 9.5-second loop.
+function lamplighterAt(u) {
+  if (u < 4.2) return mix(2, 33, u / 4.2)
+  if (u < 5.6) return mix(33, 14, seg(u, 4.2, 5.6))
+  if (u < 7.8) return 14
+  if (u < 8.6) return mix(14, 9, seg(u, 7.8, 8.6))
+  return 9
+}
+function lamplighterDemo(g, t) {
+  const u = t % 9.5
+  // Sky, roofs and the street.
+  R(g, 0, 0, SW, SH, '#0b0f26')
+  P(g, 31, 3, '#f4f1e4')
+  P(g, 6, 2, '#5a6290')
+  P(g, 20, 4, '#5a6290')
+  for (let k = 0; k < 5; k++) {
+    const x = k * 8 - 1
+    R(g, x, 7 + (k % 2), 8, 6 - (k % 2), ['#5a3328', '#3a4058', '#3a4a36'][k % 3])
+    R(g, x, 7 + (k % 2), 8, 1, ['#7a4a3a', '#4e5674', '#4e6248'][k % 3])
+    if (k % 2) R(g, x + 3, 10, 2, 2, '#ffcf6a')
+  }
+  R(g, 0, 13, SW, SH - 13, '#262a3c')
+  for (let y = 14; y < SH; y += 3) for (let x = (y % 2) * 2; x < SW; x += 4) R(g, x, y, 3, 2, '#30354a')
+  const me = Math.round(lamplighterAt(u))
+  // Which lamps are lit: each catches as she first passes, the first goes
+  // out in the gust and catches again on her way back.
+  const lit = LAMPS.map((x) => u >= (x - 2) / 31 * 4.2)
+  const out = u >= 6.6 && u < 8.4
+  if (out) lit[0] = false
+  // Light pools on the cobbles.
+  LAMPS.forEach((x, k) => {
+    if (!lit[k]) return
+    for (let y = 13; y < SH; y++)
+      for (let dx = -8; dx <= 8; dx++) {
+        const d = Math.hypot(dx, (y - 22) * 1.3) / 9
+        if (d < 1 && dither(x + dx, y) < 0.55 * (1 - d)) P(g, x + dx, y, '#6a5a48')
+      }
+  })
+  // The posts and lanterns.
+  LAMPS.forEach((x, k) => {
+    R(g, x, 15, 1, 9, '#14182a')
+    R(g, x - 1, 24, 3, 1, '#14182a')
+    R(g, x - 1, 12, 3, 3, lit[k] ? '#ffd36b' : '#2e3550')
+    if (lit[k]) P(g, x, 13, '#fff2b8')
+  })
+  // Her, with the pole and its little flame.
+  const face = u >= 4.2 && u < 8.6 ? -1 : 1
+  R(g, me - 1, 18, 3, 5, '#2f5a4a')
+  R(g, me - 1, 16, 3, 2, '#e8c49a')
+  R(g, me - 1, 15, 3, 1, '#2b2a3e')
+  P(g, me - 1, 23, '#1e1d2a')
+  P(g, me + 1, 23, '#1e1d2a')
+  for (let k = 1; k <= 4; k++) P(g, me + face * k, 18 - k, '#9a7a52')
+  P(g, me + face * 5, 12 + (Math.floor(t * 8) % 2), '#ffcf6a')
+  // The wind: arrows at the edge, then the gust, which stops at her.
+  if (u >= 5.6 && u < 6.4 && Math.floor(t * 6) % 2 === 0)
+    for (let k = 0; k < 2; k++) {
+      P(g, 1 + k * 3, 12, '#bfe6ff')
+      P(g, 2 + k * 3, 13, '#bfe6ff')
+      P(g, 1 + k * 3, 14, '#bfe6ff')
+    }
+  if (u >= 6.3 && u < 7.1) {
+    const head = Math.min(me - 2, Math.round(mix(0, me - 2, seg(u, 6.3, 6.75))))
+    for (let x = Math.max(0, head - 7); x <= head; x++) P(g, x, 13 + (x % 3 === 0 ? -1 : 0), x === head ? '#ffffff' : '#bfe6ff')
+  }
+  if (u >= 7 && u < 7.9) band(g, 'SAVED 2', 3, '#bfe6ff')
+}
+
 // ---------- Minnow: a small fish, a big one, and weed to hide in ----------
 
 function minnow(g, t) {
@@ -393,6 +464,7 @@ function floodlight(g, t) {
 
 const DEMOS = {
   floodlight,
+  lamplighter: lamplighterDemo,
   'frame-job': frameJob,
   firebreak,
   minnow,
@@ -490,10 +562,19 @@ export function drawScreen(g, id, t, { label = null, title = null, score = null,
     hiScore(g, u, score, color)
     g.restore()
     if (h > 0 && h < SH) R(g, 0, h, SW, 1, '#f6f3ea')
-  } else if (title && t % 9 < 1.4) band(g, title, 2, '#f6f3ea')
+  } else if (title && t % 9 < 1.4) titleBand(g, title, t % 9 / 1.4)
   // Today's special day, flashed between the title and the scores.
   else if (special && t % 9 >= 3 && t % 9 < 5.5 && Math.floor(t * 3) % 3) band(g, fitsScreen(special) ? special : 'TODAY!', 2, '#7fe0ff')
   if (label && Math.floor(t * 2.5) % 2 === 0) band(g, label, SH - 7, '#f6f3ea', 'rgba(7,6,13,0.8)')
 }
 
 export const fitsScreen = (text) => textWidth(text) <= SW - 2
+
+// The cabinet's name: on one line if it fits, else a word at a time.
+// `words` is the marquee's lines (or one string); `u` runs 0 to 1.
+function titleBand(g, words, u) {
+  const list = [words].flat()
+  const whole = list.join(' ')
+  const k = Math.min(list.length - 1, Math.floor(u * list.length))
+  band(g, fitsScreen(whole) ? whole : list[k], 2, '#f6f3ea')
+}

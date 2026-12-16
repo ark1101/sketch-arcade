@@ -10,16 +10,19 @@ const firstFor = (game) => {
   for (let k = 0; k < 7; k++) if (specialOn(game, addDays(START, k))) return addDays(START, k)
 }
 
-test('one special a day from the start, each for a daily game, none before it', () => {
-  const days = new Set(SPECIALS.map((s) => s.dow))
-  assert.equal(days.size, SPECIALS.length, 'no two specials share a day of the week')
+test('a special for each daily game from the start, every day has one, none before it', () => {
+  const games = new Set(SPECIALS.map((s) => s.game))
+  assert.equal(games.size, SPECIALS.length, 'one special per game')
+  assert.equal(new Set(SPECIALS.map((s) => s.dow)).size, 7, 'every day of the week has one')
   for (const s of SPECIALS) {
     assert.ok(GAMES.some((g) => g.id === s.game && g.status === 'play'), s.game + ' has a cabinet')
     assert.ok(s.name && s.tag && s.blurb)
+    assert.ok(s.dow >= 0 && s.dow <= 6)
   }
   for (let k = 0; k < 14; k++) {
     const day = addDays(START, k)
-    assert.equal(specialsOn(day).length, days.has(weekday(day)) ? 1 : 0, day)
+    assert.equal(specialsOn(day).length, SPECIALS.filter((s) => s.dow === weekday(day)).length, day)
+    assert.ok(specialsOn(day).length <= 2, 'at most two on ' + day)
     assert.deepEqual(specialsOn(addDays(START, -1 - k)), [], 'nothing before ' + START)
   }
   assert.equal(specialOn('herd', 'practice:12'), null, 'practice levels never have one')
@@ -52,6 +55,12 @@ const CASES = {
     const { solve } = await import('../../games/tide-moat/src/solver.js')
     const { encodeSteps } = await import('../../games/tide-moat/src/codec.js')
     return { make: makeBeach, has: (b) => !!b.storm, run: (b) => { const r = solve(b); return [r.score, encodeSteps(r.steps)] } }
+  },
+  lamplighter: async () => {
+    const { makeTown } = await import('../../games/lamplighter/src/town.js')
+    const { solve } = await import('../../games/lamplighter/src/solver.js')
+    const { encodeLog } = await import('../../games/lamplighter/src/codec.js')
+    return { make: makeTown, has: (t) => t.showers.length > 0, run: (t) => { const r = solve(t); return [r.score, encodeLog(r.log)] } }
   },
   minnow: async () => {
     const { makeReef } = await import('../../games/minnow/src/reef.js')

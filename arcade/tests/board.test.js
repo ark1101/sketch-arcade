@@ -4,8 +4,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { place, fmtScore, fmtWeek, runHash, LOWER_WINS, myBoards, weekStart } from '../board.js'
 import { cleanInitials, okInitials } from '../initials.js'
+import { GAMES as CABINETS } from '../games.js'
 
-const GAMES = ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'minnow', 'snowplow', 'tide-moat']
+// Every daily puzzle in the arcade.
+const GAMES = CABINETS.filter((g) => g.status === 'play' && !g.story)
+  .map((g) => g.id)
+  .sort()
+
+test('the daily puzzles are the ones the board knows', () => {
+  assert.deepEqual(GAMES, ['ant-trail', 'downhill', 'firebreak', 'frame-job', 'herd', 'lamplighter', 'minnow', 'snowplow', 'tide-moat'])
+})
 
 test('ranks read like an arcade', () => {
   const got = [1, 2, 3, 4, 10, 11, 12, 13, 21, 22, 23, 101, 111, 112].map(place)
@@ -65,7 +73,7 @@ test('every game loads the watch links the board makes', async () => {
     assert.equal(h.mode, 'daily', game)
     assert.equal(h.day, '2026-12-14', game)
     assert.equal(h.target, 412, game)
-    assert.equal(h.digs ?? h.runs, row.code, game)
+    assert.equal(h.digs ?? h.runs ?? h.moves, row.code, game)
   }
   assert.equal(runHash('firebreak', { day: '2026-12-14', score: 3, code: '' }), null)
   // A Floodlight arcade run has no page to be watched on.

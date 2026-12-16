@@ -111,6 +111,22 @@ export const GAMES = [
     twist: 'Lost fish follow exactly where you swam',
   },
   {
+    id: 'lamplighter',
+    title: 'Lamplighter',
+    marquee: ['LAMP', 'LIGHTER'],
+    status: 'play',
+    href: 'games/lamplighter/',
+    color: '#f4a640',
+    side: '#14324a',
+    tagline: 'One step, then the wind',
+    daily: 'Daily night',
+    blurb: 'Walk the town one step at a time, lighting lamps, while the wind takes its turn after yours. Every gust shows up before it blows; stand in its way and the street behind you stays lit.',
+    draw: 'Nothing: you take one step a turn',
+    twist: 'You can see every gust coming',
+    // The first day it counts towards a full day's ticket bonus.
+    since: '2026-12-17',
+  },
+  {
     id: 'floodlight',
     title: 'Floodlight',
     marquee: ['FLOOD', 'LIGHT'],
