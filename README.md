@@ -65,6 +65,7 @@ No build step and no dependencies. Serve the folder with any static server:
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
 npm test             # node --test: determinism, level sanity, solvability, arcade layout
 npm run stamp        # after changing any page, script or stylesheet (see below)
+node scripts/smoke.mjs  # every page in a real browser (needs Playwright and npm start)
 ```
 
 **Stamps.** Browsers keep the site's files for ten minutes, so each page pins every

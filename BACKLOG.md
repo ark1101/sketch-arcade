@@ -91,8 +91,6 @@ Later:
 - **Shared modules.** `pixel.js`, `rng.js`, `audio.js` and `store.js` exist in all
   nine games and have drifted apart. Folding the common parts into `arcade/` would
   make the next fix a one-place fix.
-- **A browser smoke test in CI** that loads every page in Playwright and fails on a
-  console error.
 - **A licence.** The repo has none, so by default nobody else may reuse it. That's
   the owner's call.
 
