@@ -2,6 +2,7 @@
   "name": "sketch-arcade",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A little pixel web arcade: daily puzzle games, some planned and some played live, and a story-mode rail shooter.",
   "type": "module",
   "scripts": {

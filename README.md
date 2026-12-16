@@ -736,4 +736,11 @@ Everything below lives in `games/floodlight/`.
 | `src/verify.js` | The hi-score server's check: replays every attempt in a code and returns the score the run earns. |
 | `tests/` | A bot that plays like a person (reaction time, misses, late ducks) clears every area with time to spare, every raid replays exactly, and a whole arcade run, through its share code, scores the same on the server. |
 
-Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).
+## Licence
+
+The code, pixel art, music and words are under the [MIT License](LICENSE): use,
+change and share them as you like, as long as the copyright notice comes along.
+
+The fonts are the exception: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans)
+and [Silkscreen](https://github.com/googlefonts/silkscreen) are each under the SIL
+Open Font License (see `assets/fonts/`).
