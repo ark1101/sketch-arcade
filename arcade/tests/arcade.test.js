@@ -121,3 +121,40 @@ test('every prize has something to show for it', async () => {
     assert.ok(p.price > 0 && p.price % 5 === 0, p.id + ' costs a round number')
   }
 })
+
+test('old saves shrink to their scores, and recent ones are left alone', async () => {
+  const { tidy, KEEP_DAYS } = await import('../tidy.js')
+  const data = new Map(
+    Object.entries({
+      'herd:1:2026-01-01': JSON.stringify({ log: [[1, 2]], tick: 90, done: true, score: 210, penned: 9 }),
+      'herd:1:2026-01-02': JSON.stringify({ log: [[1, 2]], tick: 40 }),
+      'herd:1:2026-12-01': JSON.stringify({ log: [[1, 2]], tick: 90, done: true, score: 260 }),
+      'frame-job:1:2026-01-01': JSON.stringify({ routes: [[1]], done: true, total: 500 }),
+      'arcade:hs:herd:2026-01-01': JSON.stringify({ code: '2~abc', rank: 2, score: 210, initials: 'ABC' }),
+      'arcade:hs:minnow:2026-01-01': JSON.stringify({ code: '2~def' }),
+      'arcade:hs:herd:2026-12-01': JSON.stringify({ code: '2~ghi', rank: 1, score: 260, initials: 'ABC' }),
+      'arcade:initials': JSON.stringify('ABC'),
+    }),
+  )
+  const store = {
+    get length() {
+      return data.size
+    },
+    key: (i) => [...data.keys()][i] ?? null,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, String(v)),
+    removeItem: (k) => data.delete(k),
+  }
+  const get = (k) => JSON.parse(data.get(k))
+  assert.equal(tidy(store, '2026-12-16'), 4)
+  assert.deepEqual(get('herd:1:2026-01-01'), { done: true, score: 210, penned: 9 }, 'the replay goes, the score stays')
+  assert.ok(!data.has('herd:1:2026-01-02'), 'an old unfinished run is dropped')
+  assert.ok(get('herd:1:2026-12-01').log, 'recent runs keep their replay')
+  assert.ok(get('frame-job:1:2026-01-01').routes, 'plan games are small and left alone')
+  assert.deepEqual(get('arcade:hs:herd:2026-01-01'), { rank: 2, score: 210, initials: 'ABC' })
+  assert.ok(!data.has('arcade:hs:minnow:2026-01-01'))
+  assert.equal(get('arcade:hs:herd:2026-12-01').code, '2~ghi')
+  assert.equal(tidy(store, '2026-12-16'), 0, 'tidying twice changes nothing')
+  assert.equal(KEEP_DAYS, 60)
+  assert.equal(tidy(null), 0, 'no storage, no fuss')
+})

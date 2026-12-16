@@ -82,7 +82,8 @@ let counted = null, // daily: the save of the first finished run
 let cursor = null,
   ghost = null,
   drawing = null
-let soundOn = read('snowplow:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('snowplow:sound') ?? true
 let lastFrame = performance.now()
 
 // Each lot's street, for lighting houses as their street is cleared.
@@ -908,7 +909,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('snowplow:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return

@@ -8,6 +8,7 @@ import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE,
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
 import { makeBoard, fetchLeaders, fmtScore, place, flagWatch, sentRun } from './board.js'
+import { tidy } from './tidy.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -390,7 +391,7 @@ function boardStrip(it) {
   const list = rows.length
     ? rows.map((r, i) => `<span><i>${place(i + 1)}</i>${esc(r.initials)} ${esc(fmtScore(it.id, r.score))}</span>`).join('')
     : '<span class="none">Nobody yet today. Be the first!</span>'
-  return `<button type="button" class="hs-strip" data-act="board" aria-label="Today’s hi-scores for ${esc(it.title)}"><b>Hi-scores</b>${list}<em aria-hidden="true">›</em></button>`
+  return `<button type="button" class="hs-strip" data-act="board"><b>Hi-scores</b><span class="sr-only"> for ${esc(it.title)} today:</span>${list}<em aria-hidden="true">›</em></button>`
 }
 
 const board = makeBoard({
@@ -1284,3 +1285,6 @@ requestAnimationFrame((now) => {
 
 // For the browser checks.
 window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
+
+// Shrink saves from long ago once the floor is up (see tidy.js).
+setTimeout(() => tidy(), 4000)

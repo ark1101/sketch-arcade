@@ -52,7 +52,8 @@ let raid = null,
 let paused = false
 let acc = 0,
   last = performance.now()
-let soundOn = read('floodlight:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('floodlight:sound') ?? true
 let toggleDuck = read('floodlight:toggle') ?? false
 // Light-gun mode: the mouse is locked to the screen and moves the sight, which
 // gets knocked off line when you're hit.
@@ -1019,7 +1020,7 @@ document.addEventListener('click', (e) => {
       return openSheet(statsHTML())
     case 'sound':
       soundOn = !soundOn
-      write('floodlight:sound', soundOn)
+      write('arcade:sound', soundOn)
       setSound(soundOn)
       if (soundOn && screen === 'raid' && !paused) startMusic('raid')
       paintNav()

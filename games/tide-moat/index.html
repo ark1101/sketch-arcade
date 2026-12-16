@@ -11,9 +11,49 @@
     />
     <meta property="og:title" content="Tide Moat · Save the sandcastle" />
     <meta property="og:description" content="Dig the moat. Beat the tide. A new beach every day." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/tide-moat/" />
+    <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/tide-moat.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/tide-moat.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=1" />
-    <script type="module" src="./src/main.js?v=3"></script>
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png" />
+    <script>
+      // Lets the arcade be installed and played offline (see sw.js).
+      if ('serviceWorker' in navigator && location.protocol !== 'file:')
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('../../sw.js', { scope: '../../' })
+            .then(() => navigator.serviceWorker.ready)
+            // Hand over what this page already loaded, so it works offline from the first visit.
+            .then((reg) => reg.active?.postMessage({ keep: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+            .catch(() => {}),
+        )
+    </script>
+    <link rel="stylesheet" href="./style.css?v=f9693a95f8" />
+    <!-- stamp:start -->
+    <script type="importmap">
+    {
+      "imports": {
+        "../../arcade/board.js": "../../arcade/board.js?v=31a5f263b8",
+        "../../arcade/card.js": "../../arcade/card.js?v=84ea752efd",
+        "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "./src/audio.js": "./src/audio.js?v=bd65c2b5b1",
+        "./src/beach.js": "./src/beach.js?v=d1c6662935",
+        "./src/codec.js": "./src/codec.js?v=c3aaa11835",
+        "./src/paint.js": "./src/paint.js?v=16e71c3612",
+        "./src/pixel.js": "./src/pixel.js?v=4f3e0aa286",
+        "./src/render.js": "./src/render.js?v=7b26d5b925",
+        "./src/rng.js": "./src/rng.js?v=de5e56c698",
+        "./src/store.js": "./src/store.js?v=fc8aeead84",
+        "./src/tide.js": "./src/tide.js?v=fd78c5c794"
+      }
+    }
+    </script>
+    <!-- stamp:end -->
+    <script type="module" src="./src/main.js?v=a141b9f810"></script>
   </head>
   <body>
     <script>

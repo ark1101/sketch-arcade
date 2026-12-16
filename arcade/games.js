@@ -67,7 +67,7 @@ export const GAMES = [
     tagline: 'Live downhill racing',
     daily: 'Daily race',
     blurb: 'Steer the skier live through seven gates. Tuck for speed, ease into the turns, and the ice never forgives.',
-    draw: 'A ski line down a mountain',
+    draw: 'Nothing: you steer the skier live',
     twist: 'Race a friend’s ghost run from their link',
   },
   {
@@ -107,8 +107,8 @@ export const GAMES = [
     tagline: 'Little fish, big reef',
     daily: 'Daily swim',
     blurb: 'Steer a little fish home across the reef, gathering its lost family on the way. Barracudas lunge, morays snap; dart clear, or hide in kelp and silver shoals.',
-    draw: 'A minnow’s path home across a reef',
-    twist: 'It pauses at each ridge you cross',
+    draw: 'Nothing: you steer the fish live',
+    twist: 'Lost fish follow exactly where you swam',
   },
   {
     id: 'floodlight',

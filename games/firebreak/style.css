@@ -551,6 +551,13 @@ footer {
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
+/* The footer links are short; give fingers more to hit without moving them. */
+@media (pointer: coarse) {
+  footer .link {
+    padding: 12px 4px;
+    margin: -12px -4px;
+  }
+}
 dialog {
   width: min(580px, calc(100vw - 24px));
   max-height: calc(100vh - 48px);

@@ -1,7 +1,13 @@
 # Sketch Arcade
 
-A small pixel-art web arcade. Eight daily puzzle games, where you sketch a plan and
-then watch it play out, and one story game: a rail shooter in a drowned city.
+A small pixel-art web arcade: eight daily games and one story game. Four of the
+dailies have you sketch a plan and watch it play out; the other four you play live.
+The story game is a rail shooter in a drowned city. Every daily has a shared
+hi-score board, and every run can be shared and watched.
+
+**Play it:** https://ark1101.github.io/sketch-arcade/
+
+![The arcade floor, and eight of its games](assets/preview/montage.png)
 
 | Game | Status |
 | --- | --- |
@@ -58,7 +64,22 @@ No build step and no dependencies. Serve the folder with any static server:
 ```sh
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
 npm test             # node --test: determinism, level sanity, solvability, arcade layout
+npm run stamp        # after changing any page, script or stylesheet (see below)
+node scripts/smoke.mjs  # every page in a real browser (needs Playwright and npm start)
 ```
+
+**Stamps.** Browsers keep the site's files for ten minutes, so each page pins every
+file it loads to a hash of that file's contents: `?v=<hash>` on its script and
+stylesheet, and an import map for every module the script pulls in. Change a file
+and its URL changes with it, so nobody gets half old code and half new right after a
+deploy. `npm run stamp` rewrites the pages (it's quick and changes nothing if
+nothing changed); a test fails while any stamp is stale.
+
+**Install and offline.** `manifest.webmanifest` lets the arcade be added to a home
+screen, and `sw.js`, a small service worker, keeps a copy of every file a visitor
+has loaded. It always asks the network first, so online visitors get the latest
+version; offline, any game played before on that device still works (only the
+hi-score board needs a connection), and one that hasn't says so.
 
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
 a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
@@ -84,6 +105,7 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | `arcade/scene.js` | Paints the room in low-res pixel art: wallpaper, track lights, neon, carpet, cabinets, claw machine, prize counter, jukebox, change machine, cat and plush toys, in whichever coat, neon and carpet you've picked. Static parts are cached sprites. |
 | `arcade/pixel.js` | Canvas helpers, easing, an 8 × 8 ordered dither, and two bitmap fonts (3 × 5 and 5 × 7). |
 | `arcade/audio.js` | Sound effects and the jukebox sequencer, all synthesised with Web Audio. |
+| `arcade/tidy.js` | Storage housekeeping: once a day is 60 days old, its live-game save and its signed board entry shrink to the score, so a year of daily play stays well inside the browser's storage. |
 | `arcade/prizes.js` | The prize counter's catalogue and sums: tickets earned and spent, buying, wearing and trying on. Pure functions, tested. |
 | `arcade/main.js` | The loop, camera and input, coins and the zoom into a cabinet, the claw game, tokens and tickets, the prize counter, the cat, and the info card. Saves tokens, prizes and purchases in `localStorage` under `arcade:`. |
 | `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |

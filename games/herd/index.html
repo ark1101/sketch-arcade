@@ -7,13 +7,54 @@
     <title>Herd · You only steer the dog</title>
     <meta
       name="description"
-      content="Draw the sheepdog’s runs and bring the flock through two gates and into the pen. You only steer the dog. A new field every day."
+      content="Work the sheepdog live and bark to turn the flock through two gates and into the pen. You only steer the dog. A new field every day."
     />
     <meta property="og:title" content="Herd · You only steer the dog" />
-    <meta property="og:description" content="Draw the dog. Move the flock. A new field every day." />
+    <meta property="og:description" content="Work the dog. Move the flock. A new field every day." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/herd/" />
+    <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/herd.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/herd.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=1" />
-    <script type="module" src="./src/main.js?v=4"></script>
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png" />
+    <script>
+      // Lets the arcade be installed and played offline (see sw.js).
+      if ('serviceWorker' in navigator && location.protocol !== 'file:')
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('../../sw.js', { scope: '../../' })
+            .then(() => navigator.serviceWorker.ready)
+            // Hand over what this page already loaded, so it works offline from the first visit.
+            .then((reg) => reg.active?.postMessage({ keep: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+            .catch(() => {}),
+        )
+    </script>
+    <link rel="stylesheet" href="./style.css?v=48c89914ae" />
+    <!-- stamp:start -->
+    <script type="importmap">
+    {
+      "imports": {
+        "../../arcade/board.js": "../../arcade/board.js?v=31a5f263b8",
+        "../../arcade/card.js": "../../arcade/card.js?v=84ea752efd",
+        "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "../../arcade/tidy.js": "../../arcade/tidy.js?v=de4adf1a9b",
+        "./src/audio.js": "./src/audio.js?v=8f6b52f36b",
+        "./src/codec.js": "./src/codec.js?v=45bd69b025",
+        "./src/field.js": "./src/field.js?v=e9de62d9d0",
+        "./src/flock.js": "./src/flock.js?v=e66e3732fd",
+        "./src/paint.js": "./src/paint.js?v=8d5906915e",
+        "./src/pixel.js": "./src/pixel.js?v=6c5becb1c0",
+        "./src/render.js": "./src/render.js?v=d8711c22be",
+        "./src/rng.js": "./src/rng.js?v=05e46a7676",
+        "./src/store.js": "./src/store.js?v=68415f7a66"
+      }
+    }
+    </script>
+    <!-- stamp:end -->
+    <script type="module" src="./src/main.js?v=eb3009f6e7"></script>
   </head>
   <body>
     <script>

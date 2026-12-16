@@ -72,7 +72,8 @@ let watching = null // { tide, steps, k, label, back }
 let counted = null,
   retry = false
 let drawing = null // { id, points, warned }
-let soundOn = read('tide-moat:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('tide-moat:sound') ?? true
 let lastFrame = performance.now()
 let lastSlump = 0
 
@@ -645,7 +646,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('tide-moat:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return

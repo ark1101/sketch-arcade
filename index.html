@@ -4,22 +4,60 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#0c0716" />
-    <title>Sketch Arcade · Daily draw-and-watch games</title>
+    <title>Sketch Arcade · Daily pixel games</title>
     <meta
       name="description"
-      content="A little pixel arcade of daily puzzle games. Draw a plan, watch it play out, and share your score."
+      content="A little pixel arcade with a new puzzle in every machine each day: plan some and watch them play out, play others live. Plus a story-mode rail shooter. Share your score and sign the hi-score board."
     />
     <meta property="og:title" content="Sketch Arcade" />
-    <meta property="og:description" content="Draw your plan. Watch it play out. A new puzzle every night." />
+    <meta property="og:description" content="Eight daily games and a rail shooter. A new puzzle in every machine, every day." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/" />
+    <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/arcade.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       // Frame Job's old share links pointed at the site root.
       if (/^#(night|practice|endless)(\/|$)/.test(location.hash)) location.replace('games/frame-job/' + location.hash)
     </script>
     <link rel="icon" href="./assets/arcade.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./arcade/hub.css?v=15" />
-    <script type="module" src="./arcade/main.js?v=17"></script>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <script>
+      // Lets the arcade be installed and played offline (see sw.js).
+      if ('serviceWorker' in navigator && location.protocol !== 'file:')
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('sw.js', { scope: './' })
+            .then(() => navigator.serviceWorker.ready)
+            // Hand over what this page already loaded, so it works offline from the first visit.
+            .then((reg) => reg.active?.postMessage({ keep: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+            .catch(() => {}),
+        )
+    </script>
+    <link rel="stylesheet" href="./arcade/hub.css?v=9ceb65e474" />
+    <!-- stamp:start -->
+    <script type="importmap">
+    {
+      "imports": {
+        "./arcade/audio.js": "./arcade/audio.js?v=a16818cb53",
+        "./arcade/board.js": "./arcade/board.js?v=31a5f263b8",
+        "./arcade/games.js": "./arcade/games.js?v=e52552d962",
+        "./arcade/initials.js": "./arcade/initials.js?v=a36da452f3",
+        "./arcade/pixel.js": "./arcade/pixel.js?v=d086028a59",
+        "./arcade/prizes.js": "./arcade/prizes.js?v=1610432560",
+        "./arcade/scene.js": "./arcade/scene.js?v=d446add46f",
+        "./arcade/screens.js": "./arcade/screens.js?v=328b51ecd0",
+        "./arcade/tidy.js": "./arcade/tidy.js?v=de4adf1a9b"
+      }
+    }
+    </script>
+    <!-- stamp:end -->
+    <script type="module" src="./arcade/main.js?v=ca105d7517"></script>
   </head>
   <body>
+    <main>
     <h1 class="sr-only">Sketch Arcade</h1>
     <canvas
       id="room"
@@ -39,6 +77,7 @@
       </div>
     </header>
     <section id="card" aria-label="The machine in the spotlight"></section>
+    </main>
     <nav class="sr-only" aria-label="Games">
       <ul>
         <li><a href="games/frame-job/">Play Frame Job, a daily art heist</a></li>
@@ -48,7 +87,8 @@
         <li><a href="games/downhill/">Play Downhill Line, a daily ski race</a></li>
         <li><a href="games/ant-trail/">Play Ant Trail, a daily ant colony puzzle</a></li>
         <li><a href="games/tide-moat/">Play Tide Moat, a daily sandcastle puzzle</a></li>
-        <li><a href="games/minnow/">Play Minnow, a daily reef path puzzle</a></li>
+        <li><a href="games/minnow/">Play Minnow, a daily reef swim</a></li>
+        <li><a href="games/floodlight/">Play Floodlight, a story-mode rail shooter</a></li>
       </ul>
     </nav>
     <div id="toast" role="status" hidden></div>

@@ -11,9 +11,59 @@
     />
     <meta property="og:title" content="Frame Job · A daily art heist" />
     <meta property="og:description" content="Draw your route. Dodge the beams. Lift the art. A new museum every night." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/frame-job/" />
+    <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/frame-job.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=11" />
-    <script type="module" src="./src/main.js?v=11"></script>
+    <link rel="manifest" href="../../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png" />
+    <script>
+      // Lets the arcade be installed and played offline (see sw.js).
+      if ('serviceWorker' in navigator && location.protocol !== 'file:')
+        addEventListener('load', () =>
+          navigator.serviceWorker
+            .register('../../sw.js', { scope: '../../' })
+            .then(() => navigator.serviceWorker.ready)
+            // Hand over what this page already loaded, so it works offline from the first visit.
+            .then((reg) => reg.active?.postMessage({ keep: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)] }))
+            .catch(() => {}),
+        )
+    </script>
+    <link rel="stylesheet" href="./style.css?v=d7392c2865" />
+    <!-- stamp:start -->
+    <script type="importmap">
+    {
+      "imports": {
+        "../../arcade/board.js": "../../arcade/board.js?v=31a5f263b8",
+        "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "./src/audio.js": "./src/audio.js?v=97f7c2cce1",
+        "./src/building.js": "./src/building.js?v=722d78afe8",
+        "./src/card.js": "./src/card.js?v=f933fa6c41",
+        "./src/clip.js": "./src/clip.js?v=8c372a9f2b",
+        "./src/codec.js": "./src/codec.js?v=b5fc2f9cc2",
+        "./src/editor.js": "./src/editor.js?v=742ef245cd",
+        "./src/geom.js": "./src/geom.js?v=950a2fb4aa",
+        "./src/gif.js": "./src/gif.js?v=6f97d7bb87",
+        "./src/grid.js": "./src/grid.js?v=1f20866e4c",
+        "./src/guards.js": "./src/guards.js?v=eea09e3877",
+        "./src/level.js": "./src/level.js?v=293bd3127d",
+        "./src/pixel.js": "./src/pixel.js?v=c6dd192279",
+        "./src/render.js": "./src/render.js?v=4e054adbeb",
+        "./src/rng.js": "./src/rng.js?v=e4d53e7f19",
+        "./src/share.js": "./src/share.js?v=8175b76b54",
+        "./src/sim.js": "./src/sim.js?v=5c2aa295c5",
+        "./src/solver.js": "./src/solver.js?v=3154c0e624",
+        "./src/sprites.js": "./src/sprites.js?v=a3b887f9eb",
+        "./src/store.js": "./src/store.js?v=c5a3b8057b",
+        "./src/thief.js": "./src/thief.js?v=7d93324a2e"
+      }
+    }
+    </script>
+    <!-- stamp:end -->
+    <script type="module" src="./src/main.js?v=ff6269ee75"></script>
   </head>
   <body>
     <script>

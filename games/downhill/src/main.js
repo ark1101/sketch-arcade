@@ -10,6 +10,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share, fmt } from './store.js'
 import { sound, setSound, unlock, whoosh, scrape, thud, cheer } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -71,7 +72,8 @@ let watching = null // { run, log, i, label, back }
 let ghost = null // { run, label }: a run to race against
 let counted = null,
   retry = false
-let soundOn = read('downhill:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('downhill:sound') ?? true
 let lastFrame = performance.now()
 let lastScrape = 0,
   savedAt = 0
@@ -702,7 +704,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('downhill:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return
@@ -791,3 +793,6 @@ window.__downhill = {
   course: () => course,
   run: () => run,
 }
+
+// Shrink saves from long ago (see arcade/tidy.js).
+setTimeout(() => tidy(), 5000)

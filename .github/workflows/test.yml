@@ -1,0 +1,43 @@
+# Runs the tests on every pull request and every push to main.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The hi-score test compares the game rules with the commit the
+          # server runs, so it needs the history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: npm test
+      - name: Stamps are current
+        run: npm run stamp -- check
+
+  smoke:
+    # Every page in a real browser, desktop and phone: fails on any script error.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install a browser
+        run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - name: Load every page
+        run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 &
+          sleep 1
+          node scripts/smoke.mjs http://localhost:8000/

@@ -14,6 +14,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, dig as digSound, whoosh, thunder, crackle, splash } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 import { fight } from './solver.js'
 
@@ -95,7 +96,8 @@ let fresh = new Float32Array(N),
   marks = [], // short-lived map marks: { c, kind, age }
   warned = new Set(),
   driver = null
-let soundOn = read('firebreak:sound') ?? true
+// One sound switch for the whole arcade (each game used to keep its own).
+let soundOn = read('arcade:sound') ?? read('firebreak:sound') ?? true
 let lastFrame = performance.now()
 
 const live = () => phase === 'ready' || phase === 'run' || phase === 'paused'
@@ -1033,7 +1035,7 @@ document.addEventListener('click', (e) => {
       return sheet.close()
     case 'sound':
       soundOn = !soundOn
-      write('firebreak:sound', soundOn)
+      write('arcade:sound', soundOn)
       updateSoundButton()
       if (soundOn) sound('tick')
       return
@@ -1121,3 +1123,6 @@ window.__firebreak = {
   order: (cmd) => order(cmd),
   go: () => begin(),
 }
+
+// Shrink saves from long ago (see arcade/tidy.js).
+setTimeout(() => tidy(), 5000)

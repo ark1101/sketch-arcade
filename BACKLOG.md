@@ -48,6 +48,47 @@
   days of seven, say).
 - **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
 
+## Polish pass (researched 2026-12-16), shipped
+
+An audit of the whole repo: every page loaded on a desktop and a phone with
+console errors, overflow, tap-target sizes and axe accessibility checks, plus a
+read through the metadata, saves, deploys and docs. Pages already loaded clean. What
+it found, and what was done:
+
+1. **Fresh code after every deploy.** Only each page's entry script carried a
+   hand-bumped `?v=`, so right after a deploy a visitor could get a new `main.js`
+   with an old `board.js`. Now `npm run stamp` pins every file a page loads to a
+   hash of its contents (an import map for the modules), and a test fails while a
+   stamp is stale.
+2. **Tests on every pull request.** A GitHub Actions workflow runs the unit tests,
+   checks the stamps, and loads every page in a browser (`scripts/smoke.mjs`),
+   desktop and phone, failing on any script error.
+3. **Link previews.** Every page has an `og:image` (a 1200×630 picture of the page,
+   from `scripts/previews.mjs`) and a large Twitter card.
+4. **Copy that still said "draw".** The hub's title and description,
+   `package.json`, the README's opening, three games' page descriptions and the
+   hub's "You draw" lines now match games that are played live.
+5. **One sound switch** for the whole arcade, set from anywhere.
+6. **Storage housekeeping** (`arcade/tidy.js`): after 60 days a live game's save
+   and a signed board entry shrink to the score, so a year of daily play fits.
+7. **A 404 page**: an out-of-order cabinet and a way back to the arcade.
+8. **Accessibility.** A main landmark on the hub, a hi-score label that matches
+   its text, Floodlight in the hidden list of games, and bigger tap targets for
+   the hub's dots and every game's *How to play* link.
+9. **Install and offline.** A web manifest and home-screen icons, and a
+   network-first service worker: online nothing changes, offline every game played
+   before still works.
+10. **README picture.** The README opens with a link to play and a picture of the
+    floor and eight games.
+
+## Polish, later
+
+- **Shared modules.** `pixel.js`, `rng.js`, `audio.js` and `store.js` exist in all
+  nine games and have drifted apart. Folding the common parts into `arcade/` would
+  make the next fix a one-place fix.
+- **A licence.** The repo has none, so by default nobody else may reuse it. That's
+  the owner's call.
+
 ## Other games to explore
 
 Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
