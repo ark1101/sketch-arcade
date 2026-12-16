@@ -14,6 +14,7 @@ test('the import map covers every module a page pulls in', () => {
   for (const page of pages()) {
     const html = readFileSync(join(ROOT, page), 'utf8')
     const entry = html.match(/<script type="module" src="(\.[^"?]+)/)?.[1]
+    if (page === '404.html') continue // no scripts to stamp
     assert.ok(entry, page + ' has an entry script')
     const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports
     const mods = graph(join(ROOT, page, '..', entry))
