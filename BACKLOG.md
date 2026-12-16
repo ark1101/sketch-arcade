@@ -30,6 +30,10 @@
   screen and ticker.
 - **Your boards:** a *Yours* tab on every hi-score sheet lists the days this browser
   signed, with the place each run took and a button to watch it.
+- **Weekly board:** a *Week* tab on every hi-score sheet: each player's best five
+  days of the Monday-to-Sunday week added up (Downhill: more days finished, then
+  the lowest total time). A security-definer `weekly` function sums by player in
+  the database, so ids stay private; the hub's ticker names each week's leaders.
 - **Top spot:** hold today's first place and the game's cabinet wears a gold crown,
   its screen says YOU #1, its card says so and the ticker brags about it.
 - **Full-day bonus:** finish every daily puzzle on the same day for 25 more tickets.
@@ -70,10 +74,6 @@ level is otherwise the one the day would have had.
 
 ## The arcade, later
 
-- **Weekly board:** each player's best total across the week. Player ids are
-  private, so it needs a security-definer function that sums by player and hands
-  back only initials and totals, and a fair rule for Downhill's times (best five
-  days of seven, say).
 - **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
 
 ## Polish pass (researched 2026-12-16), shipped

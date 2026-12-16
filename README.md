@@ -142,6 +142,12 @@ climb.
   HI SCORE page shows today's leader, and the ticker names each game's champ.
 - **Watching:** every entry can be replayed, straight from its share code. Today's
   runs stay hidden in the hub until you've played that puzzle yourself.
+- **The week:** the sheet's *Week* tab adds up each player's best five days of the
+  Monday-to-Sunday week, so a steady week can beat one lucky day. Downhill Line
+  ranks more days finished first, then the lowest total time. The hub's ticker
+  names each game's leader for the week. Player ids never leave the database: the
+  `weekly` function sums them there and hands back initials, totals and places,
+  marking only your own row.
 - **Your boards:** the sheet's *Yours* tab lists every day this browser signed for
   that game, with the place each run took. Hold today's top spot and the game's
   cabinet wears a gold crown and its screen says YOU #1.
