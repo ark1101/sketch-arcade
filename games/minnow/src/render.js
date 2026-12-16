@@ -6,6 +6,7 @@
 import { R, drawText, textWidth, makeCanvas, ctx2d, h3 } from './pixel.js'
 import { PAL } from './paint.js'
 import { AW, AH, MORAY_R, SENSE_R, SHOAL_R, shoalAt } from './reef.js'
+import { DART_COOL } from './swim.js'
 
 let floats = [],
   bits = [],
@@ -252,9 +253,10 @@ export function draw(g, view) {
   for (const k of f.kelp) kelpBed(g, k, now, true)
   anemone(g, f.home, now)
 
-  // Overlays to plan with: the barracuda's beat, what it can see, the morays'
-  // reach and the shoals' loops.
-  if (view.planning) {
+  // Overlays to play by: the barracuda's beat, what it can see, the morays'
+  // reach and the shoals' loops. Fainter once you're swimming.
+  if (view.planning || view.live) {
+    g.globalAlpha = view.planning ? 1 : 0.55
     for (let b = 0; b < f.barracudas.length; b++) {
       const beat = f.barracudas[b],
         c = s.cudas[b]
@@ -263,9 +265,11 @@ export function draw(g, view) {
       ring(g, c.x, c.y, SENSE_R, 'rgba(255, 150, 140, 0.7)', 2, a - Math.PI / 2, a + Math.PI / 2)
     }
     for (const m of f.morays) ring(g, m.x, m.y, MORAY_R, 'rgba(200, 255, 140, 0.75)', 1)
-    for (const sh of f.shoals) {
-      dashes(g, sh.loop.concat([sh.loop[0]]), 'rgba(230, 240, 255, 0.35)', 0, 1, 4)
-    }
+    if (view.planning)
+      for (const sh of f.shoals) {
+        dashes(g, sh.loop.concat([sh.loop[0]]), 'rgba(230, 240, 255, 0.35)', 0, 1, 4)
+      }
+    g.globalAlpha = 1
   }
 
   // Lost fish waiting to be found.
@@ -281,27 +285,26 @@ export function draw(g, view) {
   }
   for (const sh of f.shoals) shoal(g, sh, s.tick, now)
 
-  // Paths.
+  // Where you're steering.
   const phase = Math.floor(now * 12)
-  if (view.draft?.length > 1) dashes(g, view.draft, '#ffe08a', phase, 3, 2)
-  else if (s.path && !s.lineDone) dashes(g, [[s.x, s.y], ...s.path.slice(s.si + 1)], 'rgba(255, 224, 138, 0.55)', phase, 2, 3)
-  if (view.crash) {
-    const [x, y] = view.crash
-    for (let k = -2; k <= 2; k++) {
-      R(g, x + k, y + k, 1, 1, '#ff4f5e')
-      R(g, x + k, y - k, 1, 1, '#ff4f5e')
-    }
+  if (view.live && s.tx != null && s.fish[0].state !== 'home') {
+    dashes(g, [[s.x, s.y], [s.tx, s.ty]], 'rgba(255, 224, 138, 0.55)', phase, 2, 3)
+    R(g, Math.round(s.tx) - 1, Math.round(s.ty) - 1, 3, 3, '#ffe08a')
+    R(g, Math.round(s.tx), Math.round(s.ty), 1, 1, '#0a2238')
   }
 
   // The line of minnows, tail first so the leader is on top.
   const tr = s.trail
-  const T = s.tick
+  const last = tr.length / 2 - 1
   const line = s.fish.filter((m) => m.state === 'swim' || m.state === 'join').sort((a, b) => b.delay - a.delay)
   for (const m of line) {
-    const k = Math.max(0, T - m.delay)
+    const k = Math.max(0, last - m.delay)
     let dx = 0,
       dy = -1
-    if (m.state === 'swim' && k >= 3) {
+    if (m.id === 0 && m.state === 'swim' && k >= 2) {
+      dx = s.x - tr[(k - 2) * 2]
+      dy = s.y - tr[(k - 2) * 2 + 1]
+    } else if (m.state === 'swim' && k >= 3) {
       dx = tr[k * 2] - tr[(k - 3) * 2]
       dy = tr[k * 2 + 1] - tr[(k - 3) * 2 + 1]
     }
@@ -334,9 +337,18 @@ export function draw(g, view) {
   }
 
   for (const b of bits) R(g, Math.round(b.x), Math.round(b.y), 1, 1, b.color)
+  // A dart: a ring of water pushed out behind, then the wait to dart again.
+  if (view.live && s.fish[0].state === 'swim') {
+    const since = s.tick - s.darted
+    if (since < 8) ring(g, s.x, s.y, 3 + since * 1.5, 'rgba(220, 250, 255, 0.8)', 1)
+    if (s.cool > 0) {
+      R(g, Math.round(s.x) - 5, Math.round(s.y) + 6, 10, 1, 'rgba(10, 34, 56, 0.7)')
+      R(g, Math.round(s.x) - 5, Math.round(s.y) + 6, Math.round((s.cool / DART_COOL) * 10), 1, '#ffe08a')
+    }
+  }
   if (view.planning) {
     // Where you start from.
-    if (!(view.draft?.length > 1)) ring(g, s.x, s.y, 9 + Math.round(Math.sin(now * 5) + 1), '#ffe08a', 2)
+    ring(g, s.x, s.y, 9 + Math.round(Math.sin(now * 5) + 1), '#ffe08a', 2)
     tag(g, 'HOME', f.home.x, f.home.y + 12, '#ffb3f0')
   }
   for (const fl of floats) {

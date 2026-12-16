@@ -1,21 +1,25 @@
-// The swim at 30 ticks a second. The minnow swims along your path at a steady
-// speed (slower through kelp); every brother or sister it gathers swims in its
-// wake, a few ticks behind the one in front. The barracuda patrols its beat,
-// and when it spots a fish out in the open ahead of it, it tenses and lunges.
-// Morays snap at anything that passes their holes. Kelp and the silver shoals
-// hide a fish from the barracuda, never from a moray.
+// The swim at 30 ticks a second. You steer the minnow live: it swims toward
+// wherever you point (slower through kelp), slides along coral it can't pass,
+// and darts in a quick burst when you need it. Every brother or sister it
+// gathers swims in its wake, spaced out along the way it came. The barracuda
+// patrols its beat, and when it spots a fish out in the open ahead of it, it
+// tenses and lunges. Morays snap at anything that passes their holes. Kelp and
+// the silver shoals hide a fish from the barracuda, never from a moray.
 //
-// Only + - * / and sqrt, so a swim replays exactly from its paths.
-import { RIDGES, MORAY_R, SENSE_R, SHOAL_R, HOME_R, inKelp, shoalAt, crash, ridgeY } from './reef.js'
+// Only + - * / and sqrt, so a swim replays exactly from its input log.
+import { AW, AH, RIDGES, MORAY_R, SENSE_R, SHOAL_R, HOME_R, inKelp, shoalAt, blocked, ridgeY } from './reef.js'
 
 export const TPS = 30
 export const LIMIT = 60 * TPS
 export const SPEED = 1.1
 export const KELP_SPEED = 0.7
-export const GAP = 8 // ticks between fish in the line
+export const DART_SPEED = 2.4
+export const DART_TICKS = 10
+export const DART_COOL = 90 // ticks before it can dart again
+export const STEP = 1.1 // the wake is marked every 1.1 px the minnow swims
+export const GAP = 8 // marks between fish in the line
 export const JOIN_R = 12
-export const MAX_POINTS = 200
-export const REACH = 20 // a path has to start this close to the minnow
+export const SAMPLE = 3 // the log keeps where you point at most every 3 ticks
 
 const PATROL = 0.55,
   WINDUP = 14,
@@ -31,12 +35,13 @@ export function newSwim(f) {
     tick: 0,
     x: f.start.x,
     y: f.start.y,
-    path: null,
-    si: 0,
-    st: 0, // distance along segment si
-    lineDone: true,
-    doneAt: 0,
-    trail: [f.start.x, f.start.y], // where the head has been, two numbers a tick
+    tx: null, // where you're steering, or null to hover
+    ty: null,
+    dart: 0,
+    cool: 0,
+    darted: -999,
+    carry: 0, // how far it has swum since the last mark in its wake
+    trail: [f.start.x, f.start.y], // the wake: a mark every STEP pixels, two numbers each
     fish: [{ id: 0, delay: 0, x: f.start.x, y: f.start.y, state: 'swim', at: 0 }],
     lost: f.siblings.map((s) => ({ x: s.x, y: s.y, found: false })),
     cudas: f.barracudas.map((b) => ({ x: b.ax, y: b.ay, tx: b.bx, ty: b.by, dx: 1, dy: 0, state: 'patrol', t: 0, aimX: 0, aimY: 0, prey: -1 })),
@@ -49,61 +54,59 @@ export function newSwim(f) {
   }
 }
 
-// Start a new path from where the minnow is. A path that starts a little way
-// off gets a straight bit from the minnow to its start.
-export function setPath(s, path) {
-  const p = path.map((q) => q.slice())
-  if (p.length && (p[0][0] - s.x) * (p[0][0] - s.x) + (p[0][1] - s.y) * (p[0][1] - s.y) > 0.25) p.unshift([s.x, s.y])
-  s.path = p
-  s.si = 0
-  s.st = 0
-  s.lineDone = p.length < 2
-  if (s.lineDone) s.doneAt = s.tick
+// What you tell it this tick: { to: [x, y] } to swim somewhere, { stop: true }
+// to hover, { dart: true } to dart.
+export function command(s, input) {
+  if (input.stop) s.tx = s.ty = null
+  else if (input.to) {
+    s.tx = input.to[0] < 2 ? 2 : input.to[0] > AW - 2 ? AW - 2 : input.to[0]
+    s.ty = input.to[1] < 2 ? 2 : input.to[1] > AH - 2 ? AH - 2 : input.to[1]
+  }
+  if (input.dart && s.cool === 0) {
+    s.dart = DART_TICKS
+    s.cool = DART_COOL
+    s.darted = s.tick
+    s.events.push({ type: 'dart', x: s.x, y: s.y })
+  }
 }
 
-// The rest of the current path, from the minnow on.
-export function pathLeft(s) {
-  if (!s.path || s.lineDone) return []
-  const p = s.path
-  return [[Math.round(s.x), Math.round(s.y)], ...p.slice(s.si + 1).map((q) => q.slice())]
-}
+const swimmingHead = (s) => s.fish[0].state !== 'home'
 
-export function checkPath(f, s, path) {
-  if (path.length < 2) return { error: 'Draw a path first: drag from the minnow.' }
-  const dx = path[0][0] - s.x,
-    dy = path[0][1] - s.y
-  if (dx * dx + dy * dy > REACH * REACH) return { error: 'Start the path at the minnow.' }
-  const hit = crash(f, [[s.x, s.y], ...path])
-  if (hit) return { error: 'That path runs into the coral. Swim through a gap.', at: hit }
-  return { ok: true }
-}
-
+// Toward the target, sliding along coral it can't swim through. Returns how
+// far it went.
 function moveHead(f, s) {
-  if (s.lineDone) return
-  let left = inKelp(f, s.x, s.y) ? KELP_SPEED : SPEED
-  const p = s.path
-  while (left > 0 && s.si < p.length - 1) {
-    const [ax, ay] = p[s.si],
-      [bx, by] = p[s.si + 1]
-    const len = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
-    const room = len - s.st
-    if (left < room) {
-      s.st += left
-      left = 0
-      s.x = ax + ((bx - ax) * s.st) / len
-      s.y = ay + ((by - ay) * s.st) / len
-    } else {
-      left -= room
-      s.si++
-      s.st = 0
-      s.x = bx
-      s.y = by
+  if (s.tx == null || !swimmingHead(s)) return 0
+  const speed = s.dart > 0 ? DART_SPEED : inKelp(f, s.x, s.y) ? KELP_SPEED : SPEED
+  const dx = s.tx - s.x,
+    dy = s.ty - s.y
+  const d = Math.sqrt(dx * dx + dy * dy)
+  let nx = s.tx,
+    ny = s.ty
+  const arrive = d <= speed
+  if (!arrive) {
+    nx = s.x + (dx / d) * speed
+    ny = s.y + (dy / d) * speed
+  }
+  if (blocked(f, nx, ny)) {
+    if (!blocked(f, nx, s.y)) ny = s.y
+    else if (!blocked(f, s.x, ny)) nx = s.x
+    else return 0
+  } else if (arrive) s.tx = s.ty = null
+  const mx = nx - s.x,
+    my = ny - s.y
+  const went = Math.sqrt(mx * mx + my * my)
+  if (went > 0) {
+    // Mark the wake every STEP pixels along the way.
+    let along = STEP - s.carry
+    while (along <= went) {
+      s.trail.push(s.x + (mx * along) / went, s.y + (my * along) / went)
+      along += STEP
     }
+    s.carry = went - (along - STEP)
   }
-  if (s.si >= p.length - 1) {
-    s.lineDone = true
-    s.doneAt = s.tick
-  }
+  s.x = nx
+  s.y = ny
+  return went
 }
 
 const near2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)
@@ -126,22 +129,29 @@ function eat(s, m, by) {
   s.events.push({ type: 'eaten', x: m.x, y: m.y, by, id: m.id })
 }
 
-// One tick. Returns 'ridge' when the minnow crosses a ridge (a pause), or
-// 'done' when every fish is home or gone, or time's up.
-export function step(f, s) {
+// One tick. Returns 'ridge' when the minnow crosses a ridge, or 'done' when
+// every fish is home or gone, or time's up.
+export function step(f, s, input = null) {
+  if (input) command(s, input)
+  if (s.cool > 0) s.cool--
+  if (s.dart > 0) s.dart--
   moveHead(f, s)
   s.tick++
-  s.trail.push(s.x, s.y)
   const T = s.tick
+  // Once the minnow is home, the wake keeps leading in, so the rest follow.
+  if (!swimmingHead(s)) s.trail.push(s.x, s.y)
+  const last = s.trail.length / 2 - 1
 
-  // The line of fish, each in the minnow's wake.
+  // The line of fish, each GAP marks behind the one in front.
   for (const m of s.fish) {
-    if (m.state === 'swim') {
-      const k = T - m.delay > 0 ? T - m.delay : 0
+    const k = last - m.delay > 0 ? last - m.delay : 0
+    if (m.id === 0 && m.state === 'swim') {
+      m.x = s.x
+      m.y = s.y
+    } else if (m.state === 'swim') {
       m.x = s.trail[k * 2]
       m.y = s.trail[k * 2 + 1]
     } else if (m.state === 'join') {
-      const k = T - m.delay > 0 ? T - m.delay : 0
       const gx = s.trail[k * 2],
         gy = s.trail[k * 2 + 1]
       const dx = gx - m.x,
@@ -304,17 +314,14 @@ export function step(f, s) {
     }
   }
 
-  // Crossing a ridge pauses the reef.
+  // Crossing a ridge.
+  let why = null
   if (s.ridge < RIDGES && s.y < ridgeY(f, s.ridge, s.x) - 10) {
     s.ridge++
-    return 'ridge'
+    why = 'ridge'
   }
-  const left = swimming(s)
-  if (!left.length || T >= LIMIT) return 'done'
-  // The path's run out and the line has caught up: whoever isn't home is stranded.
-  const tail = left.reduce((n, m) => (m.delay > n ? m.delay : n), 0)
-  if (s.lineDone && T - s.doneAt > tail + 45) return 'done'
-  return null
+  if (!swimming(s).length || T >= LIMIT) return 'done'
+  return why
 }
 
 // Score: a hundred for every fish home, and a second for each second to spare.
@@ -323,38 +330,95 @@ export function scoreOf(s) {
   return s.home * 100 + Math.floor((LIMIT - s.lastHome) / TPS)
 }
 
-export function validStep(p) {
-  return (
-    p === null ||
-    (Array.isArray(p) &&
-      p.length >= 1 &&
-      p.length <= MAX_POINTS &&
-      p.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => Number.isInteger(v) && v >= 0 && v <= 304)))
-  )
+// The input log: [tick, x, y] to swim somewhere, [tick, STOP] to hover and
+// [tick, DART] to dart, in tick order. A recorder keeps it small: a new target
+// at most every SAMPLE ticks, and only when it has moved.
+export const STOP = -1,
+  DART = -2
+export function recorder(from = []) {
+  const log = from.slice()
+  let last = null,
+    lastT = -SAMPLE,
+    going = false
+  for (const e of log) {
+    if (e[1] === STOP) going = false
+    else if (e[1] !== DART) {
+      last = [e[1], e[2]]
+      lastT = e[0]
+      going = true
+    }
+  }
+  return {
+    log,
+    // `to` is where you're pointing (or null), `dart` a dart this tick.
+    // Returns the command to apply this tick.
+    note(tick, to, dart) {
+      const cmd = {}
+      if (to) {
+        const x = Math.round(to[0]),
+          y = Math.round(to[1])
+        const moved = !last || Math.abs(x - last[0]) + Math.abs(y - last[1]) >= 2
+        if (!going || (moved && tick - lastT >= SAMPLE)) {
+          log.push([tick, x, y])
+          last = [x, y]
+          lastT = tick
+          going = true
+          cmd.to = [x, y]
+        }
+      } else if (going) {
+        log.push([tick, STOP])
+        going = false
+        cmd.stop = true
+      }
+      if (dart) {
+        log.push([tick, DART])
+        cmd.dart = true
+      }
+      return cmd
+    },
+  }
 }
 
-// Play a whole swim from the path set at each pause; a missing one means carry
-// on. Returns null if a path runs into coral.
-export function play(f, steps) {
-  if (!Array.isArray(steps) || steps.length > RIDGES + 1 || !steps.every(validStep) || !steps[0]) return null
+// One tick, with whatever the log says for it. Returns [next index, why].
+export function stepLog(f, s, log, i) {
+  const t = s.tick + 1
+  const cmd = {}
+  while (i < log.length && log[i][0] === t) {
+    const e = log[i++]
+    if (e[1] === STOP) {
+      cmd.stop = true
+      delete cmd.to
+    } else if (e[1] === DART) cmd.dart = true
+    else {
+      cmd.to = [e[1], e[2]]
+      delete cmd.stop
+    }
+  }
+  return [i, step(f, s, cmd)]
+}
+
+export function validLog(log) {
+  if (!Array.isArray(log) || log.length > 4000) return false
+  let t = 1
+  for (const e of log) {
+    if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] < t || e[0] > LIMIT) return false
+    t = e[0]
+    if (e.length === 2 && (e[1] === STOP || e[1] === DART)) continue
+    if (e.length !== 3 || !Number.isInteger(e[1]) || !Number.isInteger(e[2]) || e[1] < 0 || e[1] > AW || e[2] < 0 || e[2] > AH) return false
+  }
+  return true
+}
+
+// Swims a whole run from its log, up to `until` ticks. Null if the log is
+// malformed. `used` counts the log entries it got through.
+export function play(f, log, until = LIMIT) {
+  if (!validLog(log)) return null
   const s = newSwim(f)
-  const stops = []
-  let k = 0
-  const use = (p) => {
-    if (!p) return true
-    if (!checkPath(f, s, p).ok) return false
-    setPath(s, p)
-    return true
-  }
-  if (!use(steps[0])) return null
-  for (;;) {
-    const why = step(f, s)
-    if (!why) continue
-    stops.push({ tick: s.tick, why })
+  let i = 0,
+    why = null
+  while (s.tick < until) {
+    ;[i, why] = stepLog(f, s, log, i)
     if (why === 'done') break
-    k++
-    if (k >= steps.length) return { swim: s, stops, finished: false, score: scoreOf(s) }
-    if (!use(steps[k])) return null
   }
-  return { swim: s, stops, finished: true, score: scoreOf(s), home: s.home, eaten: s.eaten }
+  return { swim: s, used: i, finished: why === 'done', score: scoreOf(s), home: s.home, eaten: s.eaten }
 }

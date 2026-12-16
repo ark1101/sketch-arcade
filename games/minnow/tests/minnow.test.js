@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeReef, blocked, ridgeY, AH, SIBLINGS, RIDGES } from '../src/reef.js'
-import { newSwim, setPath, pathLeft, checkPath, step, play, scoreOf, validStep, LIMIT } from '../src/swim.js'
-import { encodeSteps, decodeSteps } from '../src/codec.js'
+import { newSwim, step, stepLog, play, scoreOf, recorder, validLog, LIMIT, STOP, DART, DART_COOL, SPEED, GAP, STEP } from '../src/swim.js'
+import { encodeLog, decodeLog } from '../src/codec.js'
 import { dayShift, parseHash } from '../src/rng.js'
-import { solve, route } from '../src/solver.js'
-import { shareText, fishLine } from '../src/store.js'
+import { solve, route, swimPath } from '../src/solver.js'
+import { shareText, fishLine, validSave } from '../src/store.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
 
@@ -33,36 +33,96 @@ test('every reef is fair', () => {
   }
 })
 
-test('the same paths always swim the same way', () => {
+test('the same input always swims the same way, through a share link too', () => {
   const f = makeReef('2026-12-15')
-  const p = route(f, f.siblings.slice(0, 2))
-  const a = play(f, [p, null, null]),
-    b = play(f, [p, null, null])
+  const { log, score, swim } = swimPath(f, route(f, f.siblings.slice(0, 2)))
+  assert.ok(validLog(log))
+  const code = encodeLog(log)
+  assert.ok(code.startsWith('2~') && code.length < 1500, 'code is ' + code.length)
+  assert.deepEqual(decodeLog(code), log)
+  const a = play(f, log),
+    b = play(f, decodeLog(code))
   assert.ok(a.finished)
-  assert.equal(a.score, b.score)
-  assert.equal(a.swim.tick, b.swim.tick)
+  assert.equal(a.score, score)
+  assert.equal(b.score, score)
+  assert.equal(a.used, log.length)
+  assert.equal(a.swim.tick, swim.tick)
   assert.deepEqual(
     a.swim.fish.map((m) => m.state),
-    b.swim.fish.map((m) => m.state),
+    swim.fish.map((m) => m.state),
   )
+  // Swum part way, then on through the log a tick at a time, it's the same swim.
+  const half = play(f, log, 100).swim
+  let i = log.findIndex((e) => e[0] > 100),
+    why = null
+  if (i < 0) i = log.length
+  while (why !== 'done') [i, why] = stepLog(f, half, log, i)
+  assert.equal(scoreOf(half), score)
 })
 
-test('the reef pauses at each ridge, and carrying on keeps the path', () => {
-  const f = makeReef('2026-12-12')
-  const p = solve(f).steps[0]
+test('the minnow swims to where you point and stops there', () => {
+  const f = makeReef('2026-12-15')
   const s = newSwim(f)
-  setPath(s, p)
-  const stops = []
-  for (let t = 0; t < LIMIT + 5; t++) {
-    const why = step(f, s)
-    if (!why) continue
-    stops.push(why)
-    if (why === 'done') break
-    assert.ok(s.y < ridgeY(f, s.ridge - 1, s.x), 'paused before the ridge was crossed')
-    assert.ok(pathLeft(s).length >= 2, 'nothing left of the path at a ridge')
+  // A clear spot a little way off.
+  let to = null
+  for (let dy = 10; dy < 60 && !to; dy += 2)
+    for (const dx of [0, 6, -6, 12, -12]) if (!blocked(f, s.x + dx, s.y - dy, 4)) to = [Math.round(s.x + dx), Math.round(s.y - dy)]
+  step(f, s, { to })
+  for (let k = 0; k < 120; k++) step(f, s)
+  assert.ok(Math.abs(s.x - to[0]) + Math.abs(s.y - to[1]) < 0.01, 'never got there')
+  assert.equal(s.tx, null)
+  const at = [s.x, s.y]
+  step(f, s)
+  assert.deepEqual([s.x, s.y], at, 'it should hover')
+})
+
+test('coral stops the minnow: it slides along, never through', () => {
+  for (const day of days(15)) {
+    const f = makeReef(day)
+    const s = newSwim(f)
+    step(f, s, { to: [Math.round(s.x), 4] })
+    for (let k = 0; k < 400; k++) {
+      step(f, s)
+      assert.ok(!blocked(f, s.x, s.y), day + ': swam into coral')
+    }
   }
-  assert.deepEqual(stops, ['ridge', 'ridge', 'done'])
-  assert.equal(scoreOf(s), play(f, [p, null, null]).score)
+})
+
+test('a dart is quick, then has to wait', () => {
+  const f = makeReef('2026-12-15')
+  const far = (st) => {
+    const s = newSwim(f)
+    step(f, s, { to: [Math.round(s.x), Math.round(s.y) - 40], dart: st })
+    for (let k = 0; k < 8; k++) step(f, s)
+    return f.start.y - s.y
+  }
+  const plain = far(false),
+    dart = far(true)
+  assert.ok(dart > plain * 1.6, 'a dart should go further: ' + dart + ' vs ' + plain)
+  const s = newSwim(f)
+  step(f, s, { dart: true })
+  const darted = s.darted
+  step(f, s, { dart: true })
+  assert.equal(s.darted, darted, 'darted again too soon')
+  for (let k = 0; k < DART_COOL; k++) step(f, s)
+  step(f, s, { dart: true })
+  assert.notEqual(s.darted, darted)
+})
+
+test('the family follows in the minnow’s wake, evenly spaced', () => {
+  const f = makeReef('2026-12-15')
+  const r = solve(f)
+  assert.ok(r.home >= 3)
+  // Run it again and look at the line once a few have joined.
+  const s = newSwim(f)
+  let i = 0
+  while (s.fish.filter((m) => m.state === 'swim').length < 3 && s.tick < LIMIT) [i] = stepLog(f, s, r.log, i)
+  for (let k = 0; k < 30; k++) [i] = stepLog(f, s, r.log, i)
+  const line = s.fish.filter((m) => m.state === 'swim')
+  for (let k = 1; k < line.length; k++) {
+    const d = Math.sqrt((line[k].x - line[k - 1].x) ** 2 + (line[k].y - line[k - 1].y) ** 2)
+    assert.ok(d <= GAP * STEP + 0.5, 'too far apart: ' + d)
+  }
 })
 
 test('a good route brings most of the family home, and doing nothing clever scores less', () => {
@@ -72,72 +132,56 @@ test('a good route brings most of the family home, and doing nothing clever scor
     const best = solve(f)
     assert.ok(best, day + ': the solver found nothing')
     assert.ok(best.home >= 3, day + ': only ' + best.home + ' home at best')
-    const direct = play(f, [route(f, []), null, null])
-    assert.ok(direct.finished, day)
+    const direct = swimPath(f, route(f, []))
     assert.ok(direct.score <= best.score, day)
     if (best.score > direct.score + 150) better++
   }
   assert.ok(better >= 10, 'gathering the family should usually pay')
 })
 
-test('a path through coral, or far from the minnow, is refused', () => {
-  const f = makeReef('2026-12-15')
+test('crossing a ridge is noted, and the swim ends when everyone is home', () => {
+  const f = makeReef('2026-12-12')
+  const r = solve(f)
   const s = newSwim(f)
-  assert.ok(!checkPath(f, s, [[s.x, s.y]]).ok)
-  const far = [
-    [s.x + 60, s.y - 10],
-    [s.x + 60, s.y - 60],
-  ]
-  assert.ok(!checkPath(f, s, far).ok)
-  // Straight up from the start runs into a ridge somewhere on most reefs.
-  let refused = 0
-  for (const day of days(20)) {
-    const g = makeReef(day)
-    const t = newSwim(g)
-    const up = [
-      [Math.round(t.x), Math.round(t.y)],
-      [Math.round(t.x), 6],
-    ]
-    const c = checkPath(g, t, up)
-    if (!c.ok) {
-      refused++
-      assert.ok(c.error, day)
-      assert.equal(play(g, [up, null, null]), null, day)
-    }
+  let i = 0,
+    why = null
+  const stops = []
+  while (why !== 'done') {
+    ;[i, why] = stepLog(f, s, r.log, i)
+    if (why) stops.push(why)
   }
-  assert.ok(refused >= 12, 'straight lines get through too often: ' + refused)
+  assert.deepEqual(stops, ['ridge', 'ridge', 'done'])
+  assert.ok(s.fish.every((m) => m.state === 'home' || m.state === 'eaten'))
 })
 
-test('paths survive the trip through a link', () => {
+test('junk, old codes and broken logs are refused', () => {
   const f = makeReef('2026-12-15')
-  const p = route(f, f.siblings.slice(1, 3))
-  const steps = [p, null, [[10, 20], [30, 40]]]
-  const code = encodeSteps(steps)
-  assert.match(code, /^[A-Za-z0-9_.~-]+$/)
-  const back = decodeSteps(code)
-  assert.deepEqual(back[0], p)
-  assert.equal(back[1], null)
-  assert.deepEqual(back[2], [[10, 20], [30, 40]])
-  assert.ok(back.every(validStep))
-  assert.equal(decodeSteps('~~~~'), null)
-  assert.equal(decodeSteps('!!'), null)
-  const res = play(f, decodeSteps(encodeSteps([p, null, null])))
-  assert.equal(res.score, play(f, [p, null, null]).score)
-  const h = parseHash('#day/2026-12-14/412/' + encodeSteps([p]), '2026-12-15')
+  for (const bad of ['', 'AKAUK~~', '2~!', '2~_', 7, null]) assert.equal(decodeLog(bad), null, String(bad))
+  assert.equal(play(f, 'nope'), null)
+  assert.equal(play(f, [[0, 3, 3]]), null)
+  assert.equal(play(f, [[5, 3, 3], [4, STOP]]), null)
+  assert.equal(play(f, [[5, 999, 3]]), null)
+  assert.equal(play(f, [[LIMIT + 1, DART]]), null)
+  assert.ok(play(f, []), 'doing nothing is a swim')
+  assert.equal(validSave({ steps: [[[1, 2]]] }), false)
+  assert.equal(validSave({ steps: [[[1, 2]]], done: true, score: 300 }), true)
+  assert.equal(validSave({ log: [[3, 8, 9]], tick: 40 }), true)
+  const h = parseHash('#day/2026-12-14/412/2~ABC', '2026-12-15')
   assert.equal(h.day, '2026-12-14')
   assert.equal(h.target, 412)
-  assert.deepEqual(decodeSteps(h.digs)[0], p)
-  assert.equal(parseHash('#day/2027-01-01/9', '2026-12-15').day, '2026-12-15')
+  assert.equal(h.digs, '2~ABC')
 })
 
-test('play refuses broken input', () => {
-  const f = makeReef('2026-12-15')
-  assert.equal(play(f, []), null)
-  assert.equal(play(f, [null]), null)
-  assert.equal(play(f, 'nope'), null)
-  assert.equal(play(f, [[[1.5, 2]]]), null)
-  const p = route(f, [])
-  assert.equal(play(f, [p, null, null, null]), null)
+test('the recorder keeps the log small', () => {
+  const rec = recorder()
+  assert.deepEqual(rec.note(1, [10, 10], false), { to: [10, 10] })
+  assert.deepEqual(rec.note(2, [11, 10], false), {}, 'hardly moved')
+  assert.deepEqual(rec.note(3, [20, 10], false), {}, 'too soon')
+  assert.deepEqual(rec.note(4, [20, 10], true), { to: [20, 10], dart: true })
+  assert.deepEqual(rec.note(5, null, false), { stop: true })
+  assert.deepEqual(rec.log, [[1, 10, 10], [4, 20, 10], [4, DART], [5, STOP]])
+  const again = recorder(rec.log)
+  assert.deepEqual(again.note(6, [20, 10], false), { to: [20, 10] }, 'after a stop, any point is news')
 })
 
 test('the share text shows who got home', () => {

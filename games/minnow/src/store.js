@@ -1,8 +1,8 @@
 import { dayShift } from './rng.js'
-import { validStep } from './swim.js'
+import { validLog } from './swim.js'
 
-// Saves keep only the paths. Results are rebuilt by swimming again, so a save
-// can never disagree with the reef.
+// Saves keep only what you told the minnow. Results are rebuilt by swimming
+// again, so a save can never disagree with the reef.
 const PREFIX = 'minnow:1:'
 export const keyFor = (day) => PREFIX + day
 
@@ -21,7 +21,9 @@ export function write(key, value) {
   }
 }
 
-export const validSave = (s) => !!s && Array.isArray(s.steps) && s.steps.length >= 1 && s.steps.length <= 3 && s.steps.every(validStep) && !!s.steps[0]
+// A save is today's input log (and how far it got), or a day finished on the
+// old drawn-path Minnow, which keeps its score but can't be swum again.
+export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
 // Finished days, newest first, for the stats sheet.
 export function history() {

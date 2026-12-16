@@ -3,10 +3,10 @@
 // No DOM here, so the hi-score server can run it too.
 import { makeReef } from './reef.js'
 import { play } from './swim.js'
-import { decodeSteps } from './codec.js'
+import { decodeLog } from './codec.js'
 
 export function verify(day, code) {
-  const steps = decodeSteps(code)
-  const res = steps && play(makeReef(day), steps)
-  return res?.finished ? res.score : null
+  const log = decodeLog(code)
+  const res = log && play(makeReef(day), log)
+  return res?.finished && res.used === log.length ? res.score : null
 }

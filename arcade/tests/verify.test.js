@@ -90,9 +90,11 @@ test('minnow: checker agrees with the game', async () => {
   const { verify } = await load('minnow')
   const { makeReef } = await import('../../games/minnow/src/reef.js')
   const { solve } = await import('../../games/minnow/src/solver.js')
-  const { encodeSteps } = await import('../../games/minnow/src/codec.js')
+  const { encodeLog } = await import('../../games/minnow/src/codec.js')
   const best = solve(makeReef(DAY))
-  assert.equal(verify(DAY, encodeSteps(best.steps)), best.score)
+  assert.equal(verify(DAY, encodeLog(best.log)), best.score)
+  // A code from the old drawn-path game doesn't count.
+  assert.equal(verify(DAY, 'AKAUK~~'), null)
 })
 
 test('snowplow: checker agrees with the game', async () => {
