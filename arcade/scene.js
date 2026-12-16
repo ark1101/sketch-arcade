@@ -434,6 +434,7 @@ export function drawRoom(g, s) {
 
   // The spotlight follows the selection.
   if (s.spot != null) drawSpot(g, s.spot - camX, floorY, t)
+  if (look.ceiling === 'disco') drawDisco(g, s)
 
   items.forEach((item, i) => {
     const sx = Math.round(item.x - camX)
@@ -769,7 +770,7 @@ function drawChange(g, item, v) {
 // ---------- the prize counter ----------
 
 // Where each prize hangs on the pegboard, in the counter's own pixels.
-export const PEG = { x: 5, y: 15, w: 15, h: 18, cols: 4 }
+export const PEG = { x: 3, y: 15, w: 13, h: 18, cols: 5 }
 export const pegSlot = (i) => ({ x: PEG.x + (i % PEG.cols) * PEG.w, y: PEG.y + Math.floor(i / PEG.cols) * PEG.h })
 
 function counterBody(item) {
@@ -851,6 +852,19 @@ function drawPrizeIcon(g, p, x, y, look) {
       P(g, x + 3, y + 3, '#3fe0ff')
       P(g, x + 7, y + 6, '#ff4fa3')
     }
+  } else if (p.group === 'ceiling') {
+    // A little mirror ball on its string.
+    R(g, x + 5, y, 1, 2, '#8a7a9a')
+    R(g, x + 3, y + 2, 5, 7, INK)
+    R(g, x + 2, y + 3, 7, 5, INK)
+    R(g, x + 3, y + 3, 5, 5, '#7f8ca8')
+    P(g, x + 3, y + 3, '#e8f4ff')
+    P(g, x + 5, y + 3, '#e8f4ff')
+    P(g, x + 4, y + 5, '#e8f4ff')
+    P(g, x + 6, y + 5, '#e8f4ff')
+    P(g, x + 5, y + 7, '#e8f4ff')
+    P(g, x + 1, y + 1, '#ff4fa3')
+    P(g, x + 9, y + 2, '#3fe0ff')
   } else {
     // A record with a note.
     R(g, x + 1, y + 2, 7, 7, INK)
@@ -892,10 +906,10 @@ function drawCounter(g, item, v) {
       if (on && Math.floor(t * 2 + i) % 4 === 0) P(g, x + 12, y + 10, '#ffffff')
     } else drawText(g, String(p.price), x + 7.5, y + 12, p.price > shop.tickets ? '#b0283a' : INK, { center: true })
     if (selected && i === shop.browse && Math.floor(t * 3) % 3 !== 0) {
-      R(g, x, y - 1, 15, 1, '#ffe45c')
-      R(g, x, y + 18, 15, 1, '#ffe45c')
-      R(g, x, y - 1, 1, 20, '#ffe45c')
-      R(g, x + 14, y - 1, 1, 20, '#ffe45c')
+      R(g, x + 1, y - 1, 13, 1, '#ffe45c')
+      R(g, x + 1, y + 18, 13, 1, '#ffe45c')
+      R(g, x + 1, y - 1, 1, 20, '#ffe45c')
+      R(g, x + 13, y - 1, 1, 20, '#ffe45c')
     }
   })
   // The bell, which wobbles when it's rung.
@@ -950,6 +964,53 @@ function drawCounter(g, item, v) {
 export function signPlace(floorY) {
   const big = floorY - 196 >= 30
   return big ? { x: 74, y: floorY - 196, k: 2, w: 140, h: 34 } : { x: 74, y: Math.max(28, floorY - 160), k: 1, w: 90, h: 17 }
+}
+
+// Things that can hang from the ceiling (prizes).
+export const CEILINGS = ['disco']
+
+// A prize: a mirror ball turning over the floor, throwing specks of light
+// across the wall and the carpet.
+function drawDisco(g, s) {
+  const { AW, floorY, t } = s
+  const bx = Math.round(AW / 2) + 26,
+    by = 20
+  const cols = ['#fff6cf', '#3fe0ff', '#ff4fa3', '#ffd36b', '#7cf5c4']
+  // Specks first, so the ball hangs in front of them.
+  for (let k = 0; k < 30; k++) {
+    const a = t * 0.45 + k * 2.39996
+    const reach = 0.35 + ((k * 37) % 11) / 16
+    const x = Math.round(bx + Math.cos(a) * AW * reach)
+    const y = Math.round(28 + (((k * 53) % 17) / 17) * (floorY - 4) + Math.sin(a * 1.7) * 6)
+    if (x < 0 || x >= AW) continue
+    const front = Math.sin(a) > 0 ? 0.85 : 0.4
+    R(g, x, y, 2, 2, alpha(cols[k % cols.length], front))
+    if (k % 3 === 0) R(g, x - 1, y, 4, 1, alpha(cols[k % cols.length], front * 0.5))
+  }
+  R(g, bx, 0, 1, by - 6, '#8a7a9a')
+  // The ball: a ring of ink, then facets that slide round as it turns.
+  const r = 7
+  for (let y = -r; y <= r; y++)
+    for (let x = -r; x <= r; x++) {
+      const d = x * x + y * y
+      if (d > r * r + r) continue
+      if (d > (r - 1) * (r - 1) + r - 1) {
+        P(g, bx + x, by + y, INK)
+        continue
+      }
+      const fx = Math.floor((x + t * 6) / 2) + 99,
+        fy = Math.floor((y + r) / 2)
+      const lit = (fx + fy) % 2 === 0
+      const shadeY = y < -2 ? 0.95 : y > 2 ? 0.55 : 0.75
+      P(g, bx + x, by + y, lit ? alpha('#e8f4ff', shadeY) : alpha('#7f8ca8', shadeY + 0.05))
+    }
+  // A glint that wanders over the top.
+  const gx = bx - 3 + Math.round(((t * 2) % 6) - 3) + 3
+  P(g, gx, by - 3, '#ffffff')
+  if ((t * 1.3) % 1 < 0.25) {
+    R(g, gx - 1, by - 3, 3, 1, '#ffffff')
+    R(g, gx, by - 4, 1, 3, '#ffffff')
+  }
 }
 
 function drawBunting(g, s, wallX) {

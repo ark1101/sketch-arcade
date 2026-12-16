@@ -35,10 +35,12 @@ The home page is a little arcade you walk along, not a menu.
 - **Prize claw.** Spend a token, time the drop, and maybe win a plush for the prize
   shelf by the door. The machine holds 9 prizes a day.
 - **Prize counter.** Every daily puzzle you finish prints 10 tickets, and so does
-  every Floodlight mission you clear. Every claw prize prints 5; new ones spill out of the counter's dispenser when you arrive (the
-  ticket button top right walks you there). Tickets buy things for the arcade
-  itself: a tuxedo, calico or grey cat, mint or sunset neon for the big sign, a
-  starry or checkerboard carpet, and a fourth jukebox song. Browsing a prize tries
+  every Floodlight mission you clear. Finish every daily puzzle on the same day for
+  25 more. Every claw prize prints 5; new ones spill out of the counter's dispenser
+  when you arrive (the ticket button top right walks you there). Tickets buy things
+  for the arcade itself: a tuxedo, calico or grey cat, mint or sunset neon for the
+  big sign, a starry or checkerboard carpet, a mirror ball for the ceiling, and a
+  fourth jukebox song. Browsing a prize tries
   it on, so the cat changes coat in a puff while you look.
 - **Jukebox** with three original chiptune songs (four, with the bonus one),
   synthesised in the browser.

@@ -8,7 +8,7 @@ export const TICKETS_PER_PLUSH = 5
 export const TICKETS_PER_FULL_DAY = 25
 
 // What the arcade looks like before anything's bought.
-export const DEFAULT_LOOK = { cat: 'ginger', neon: 'classic', carpet: 'confetti', song: 'none' }
+export const DEFAULT_LOOK = { cat: 'ginger', neon: 'classic', carpet: 'confetti', song: 'none', ceiling: 'none' }
 
 export const SHOP = [
   { id: 'tuxedo', group: 'cat', name: 'Tuxedo cat', price: 20, note: 'Black coat, white socks, very formal.' },
@@ -18,6 +18,7 @@ export const SHOP = [
   { id: 'sunset', group: 'neon', name: 'Sunset neon', price: 30, note: 'Re-gas the big sign in orange and rose.' },
   { id: 'stars', group: 'carpet', name: 'Starry carpet', price: 40, note: 'Planets and stars, cinema style.' },
   { id: 'checker', group: 'carpet', name: 'Checkerboard carpet', price: 40, note: 'Purple squares with neon flecks.' },
+  { id: 'disco', group: 'ceiling', name: 'Mirror ball', price: 60, note: 'Hangs over the floor and throws light everywhere.' },
   { id: 'bonus', group: 'song', name: 'Bonus Round', price: 50, note: 'A fourth song for the jukebox.' },
 ]
 
