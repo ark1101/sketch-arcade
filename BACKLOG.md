@@ -48,6 +48,54 @@
   days of seven, say).
 - **More prizes:** cabinet colour schemes, and a second cat that visits on weekends.
 
+## Polish pass (researched 2026-12-16)
+
+An audit of the whole repo: every page loaded on a desktop and a phone with
+console errors, overflow, tap-target sizes and axe accessibility checks, plus a
+read through the metadata, saves, deploys and docs. Pages load clean, with no
+console errors and nothing wider than a phone. What's worth doing:
+
+1. **Fresh code after every deploy.** Each page bumps `?v=` on its entry script by
+   hand, but the modules it imports aren't versioned. GitHub Pages lets browsers
+   keep files for ten minutes, so right after a deploy a returning visitor can get
+   a new `main.js` with an old `board.js` and a broken page. Fix: an import map in
+   every page that pins each module to a hash of its contents, written by
+   `npm run stamp`, with a test that fails when a stamp is stale.
+2. **Tests on every pull request.** There's no CI, so nothing runs the 128 tests
+   (or catches a stale stamp) before a merge. Add a GitHub Actions workflow.
+3. **Link previews.** Sharing is the point of the dailies, but no page has an
+   `og:image`, so a shared link shows no picture. Add a 1200×630 preview per game
+   (made from the game itself) and Twitter card tags.
+4. **Copy that still says "draw".** The hub's title and description, the
+   `package.json` description, the README's opening line and the Herd, Downhill
+   Line and Minnow page descriptions still describe drawing a plan, but those games
+   are played live now.
+5. **One sound switch.** Muting the hub doesn't mute the games, and each game
+   remembers its own setting. One arcade-wide switch, set from anywhere.
+6. **Storage housekeeping.** Live games save every input, and each signed board
+   keeps its share code. A daily player fills a good part of the browser's ~5 MB in
+   a year, and then saves quietly fail. Trim saves older than 60 days to their
+   scores (they still count everywhere; only the replay goes).
+7. **A 404 page** that sends lost visitors back to the arcade.
+8. **Accessibility.** The hub's content isn't in a `main` landmark, the hi-score
+   strip's label doesn't match its text, and on phones the hub's dots (12×20 px)
+   and every game's *How to play* link (17 px tall) are small to tap.
+9. **Install and offline.** No web manifest or home-screen icons. The dailies run
+   entirely in the browser, so a network-first service worker would let them be
+   installed and played offline (the hi-score board excepted).
+10. **README screenshots.** The repo page is all text; a picture of the floor and
+    the games would say more.
+
+Later:
+
+- **Shared modules.** `pixel.js`, `rng.js`, `audio.js` and `store.js` exist in all
+  nine games and have drifted apart. Folding the common parts into `arcade/` would
+  make the next fix a one-place fix.
+- **A browser smoke test in CI** that loads every page in Playwright and fails on a
+  console error.
+- **A licence.** The repo has none, so by default nobody else may reuse it. That's
+  the owner's call.
+
 ## Other games to explore
 
 Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
