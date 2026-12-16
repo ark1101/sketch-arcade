@@ -245,6 +245,8 @@ practice valleys are random.
 - **The wind turns** 15 seconds after you arrive, every time.
 - **Scoring.** Up to 1000 points for the share of the valley still green, plus 150
   for each cabin saved. Only your first fight of the day counts.
+- **Hints.** After a practice fight, or once today's fight has counted, *Watch a
+  hint* shows the crew boss (the game's own bot) fighting the same valley.
 - **Keys.** Arrows move a cursor on the map, Space marks, Shift with an arrow marks
   as you go, W calls a drop, Ctrl+Z undoes a stroke, Enter sends the crew in, and
   Esc or P pauses. Leaving the tab pauses too, and a reload picks up where you were.

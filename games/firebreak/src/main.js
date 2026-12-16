@@ -15,6 +15,7 @@ import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap,
 import { sound, setSound, unlock, dig as digSound, whoosh, thunder, crackle, splash } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { makePicture } from '../../../arcade/card.js'
+import { fight } from './solver.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -73,6 +74,7 @@ let s0 = null, // the fire as you arrive, for the opening
 let introT = 0,
   acc = 0,
   speed = 1
+let hint = null // the crew boss's own fight of this valley, once asked for
 let counted = null, // daily: the save of this day's counted fight
   retry = false,
   watching = null, // { run, log, i, back, label }
@@ -121,6 +123,7 @@ function load() {
   s0 = arrive(valley)
   resetEffects()
   shared = null
+  hint = null
   if (h.digs) {
     const log = decodeLog(h.digs)
     const res = log && play(valley, log)
@@ -660,6 +663,28 @@ function watchStep() {
   if (why === 'done' || w.run.t >= LIMIT) stopWatching()
 }
 
+// A hint: the crew boss fights the same valley, and you watch how. It takes
+// the boss a moment to plan, so the button says so first.
+function showHint() {
+  if (phase !== 'done') return
+  if (hint) return hint.score > result.score ? watch(hint.log, 'The boss’s fight') : toast('You beat the crew boss’s fight (' + hint.score + '). Nothing to teach you here.')
+  const b = $('#controls [data-act="hint"]')
+  if (b) {
+    b.disabled = true
+    b.lastChild.textContent = 'Planning…'
+  }
+  setTimeout(() => {
+    const v = valley
+    const f = fight(v)
+    if (v !== valley) return
+    hint = { log: f.log, score: f.score }
+    if (phase === 'done') {
+      renderPanel()
+      showHint()
+    }
+  }, 40)
+}
+
 function stopWatching() {
   const back = watching.back
   watching = null
@@ -810,7 +835,8 @@ function renderPanel() {
       speedRow(false)
     note = legend
   } else if (phase === 'watch') {
-    html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">Every mark and water drop lands when it did in the fight.</p>`
+    const lede = watching.label === 'The boss’s fight' ? `The crew boss fights this valley for ${hint.score}. Watch where the marks go, and when.` : 'Every mark and water drop lands when it did in the fight.'
+    html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">${lede}</p>`
     controls = speedRow(true) + btn('stopwatch', 'Stop watching', '', 'stop')
   } else if (phase === 'done') {
     const r = result,
@@ -824,8 +850,9 @@ function renderPanel() {
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     if (!r.paused) html += `<p class="tip"><b>Boxed in.</b> The fire burnt out before the wind even turned.</p>`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
-    if (mode === 'practice') controls += btn('newpractice', 'New valley', '', 'next')
+    if (mode === 'practice') controls += `<div class="row">${btn('hint', 'Watch a hint', '', 'eye')}${btn('newpractice', 'New valley', '', 'next')}</div>`
     else if (shared) controls += btn('watchshared', 'Watch their fight', '', 'eye')
+    else if (counted?.done) controls += btn('hint', 'Watch a hint', '', 'eye')
     note = mode === 'daily' ? `<span>A new valley burns at midnight. ${retry ? 'Only your first fight counts.' : ''}</span>` : ''
   }
   $('#call').innerHTML = html
@@ -978,6 +1005,8 @@ document.addEventListener('click', (e) => {
       return shareRun()
     case 'watchmine':
       return result?.log && watch(result.log, 'Your fight')
+    case 'hint':
+      return showHint()
     case 'watchshared':
       return shared && watch(shared.log, 'Their fight')
     case 'stopwatch':
