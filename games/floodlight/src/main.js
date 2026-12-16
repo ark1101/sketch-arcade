@@ -7,6 +7,9 @@ import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST 
 import { face } from './sprites.js'
 import { sound, setSound, unlock, startMusic, stopMusic, setMood } from './audio.js'
 import { ctx2d, clamp, AW, AH } from './pixel.js'
+import { encodeRun } from './code.js'
+import { ARCADE_AREAS } from './arcade.js'
+import { makeBoard, localDay } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game')
@@ -38,7 +41,6 @@ const btn = (act, label, cls = '', attrs = '') => `<button type="button" class="
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US')
 const starRow = (n, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n))
-const ARCADE_AREAS = MISSIONS.flatMap((m, mission) => m.areas.map((a, area) => ({ mission, area })))
 const num = (n) => Math.round(n).toLocaleString('en-US')
 
 // ---------- state ----------
@@ -259,11 +261,11 @@ function arcadeScreen() {
   show(`<div class="menu wide">
     <div class="kicker">Arcade run</div>
     <h2>All fifteen areas, back to back</h2>
-    <p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, and each one costs ${num(CONTINUE_COST)} points. Salvage isn't banked on an arcade run, but stars are.</p>
+    <p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, and each one costs ${num(CONTINUE_COST)} points. Salvage isn't banked on an arcade run, but stars are. Every run goes on the arcade's shared hi-score board, and the fights shift a little each day.</p>
     <div class="ledger"><div><span>Best arcade run</span><span>${a.best ? num(a.best) : '·'}</span></div><div><span>Runs</span><span>${a.runs}</span></div></div>
     <h3>Difficulty</h3>
     ${modePicker('arcade-mode', a.mode, ['normal', 'hard'])}
-    <div class="row">${btn('arcade-start', icon('play') + 'Start the run', 'primary')}${btn('lantern', icon('back') + 'Back', 'small')}</div>
+    <div class="row">${btn('arcade-start', icon('play') + 'Start the run', 'primary')}<button type="button" class="btn" data-board="open">Hi-scores</button>${btn('lantern', icon('back') + 'Back', 'small')}</div>
   </div>`)
 }
 
@@ -271,7 +273,9 @@ function arcadeStart() {
   unlock()
   S.arcade.runs++
   save(S)
-  run = { arcade: true, index: 0, mission: 0, start: 0, area: 0, bag: 0, score: 0, kills: 0, results: [], mode: S.arcade.mode, continues: ARCADE_CONTINUES }
+  // The day seeds the run's fights; its upgrades and every attempt's inputs
+  // make the share code the hi-score board replays.
+  run = { arcade: true, index: 0, mission: 0, start: 0, area: 0, bag: 0, score: 0, kills: 0, results: [], mode: S.arcade.mode, continues: ARCADE_CONTINUES, day: localDay(), up: { ...S.up }, logs: [] }
   startArea()
 }
 
@@ -283,18 +287,27 @@ function arcadeNext() {
   startArea()
 }
 
+let ended = null // the arcade run that just ended, for its screen
 function arcadeEnd(finished) {
   const score = run.score
   const best = score > S.arcade.best
   if (best) S.arcade.best = score
   save(S)
   sound(finished ? 'win' : 'fail')
-  screen = 'arcade-end'
   const reached = ARCADE_AREAS[run.index] || ARCADE_AREAS.at(-1)
-  const where = MISSIONS[reached.mission].areas[reached.area].name
+  ended = { finished, score, best, where: MISSIONS[reached.mission].areas[reached.area].name, day: run.day }
+  const code = encodeRun({ mode: run.mode, up: run.up, attempts: run.logs })
   run = null
   raid = null
   setBackdrop(MISSIONS[4].areas[2])
+  arcadeEndScreen()
+  // The board replays the run and signs it (or offers to, the first time).
+  board.finished(ended.day, code)
+}
+
+function arcadeEndScreen() {
+  const { finished, score, best, where, day } = ended
+  screen = 'arcade-end'
   show(`<div class="menu">
     <div class="kicker ${finished ? 'good' : 'bad'}">${finished ? 'Arcade run complete' : 'Game over'}</div>
     <h2>${finished ? 'The wall, end to end' : 'Down at ' + esc(where)}</h2>
@@ -302,14 +315,24 @@ function arcadeEnd(finished) {
       <div class="sum"><span>Run score${best ? ' · new best!' : ''}</span><span>${num(score)}</span></div>
       <div><span>Best arcade run</span><span>${num(S.arcade.best)}</span></div>
     </div>
+    ${board.line(day)}
     <div class="row">${btn('arcade-start', 'Run it again', 'primary')}${btn('lantern', 'To the Lantern')}</div>
   </div>`)
   foot()
 }
 
+// The shared hi-score board: arcade runs only. Each player's best run of the
+// day stands; the server replays every attempt before it believes a score.
+const board = makeBoard({
+  game: 'floodlight',
+  onChange: () => screen === 'arcade-end' && ended && arcadeEndScreen(),
+  empty: 'Nobody has run the wall today. Be the first.',
+  join: 'Finish an arcade run to get on the board: your best of the day stands.',
+})
+
 function startArea() {
   const area = MISSIONS[run.mission].areas[run.area]
-  raid = newRaid(area, { areaIndex: run.area, gear: loadout(S.up), mode: run.mode })
+  raid = newRaid(area, { areaIndex: run.area, gear: loadout(run.arcade ? run.up : S.up), mode: run.mode, seed: run.arcade ? run.day : null })
   view = makeView(area, { mission: run.mission, areaIndex: run.area, reduced })
   hintsSeen = new Set()
   rec = recorder()
@@ -471,6 +494,7 @@ function endArea() {
   const r = raid.result
   // On an arcade run a failed area doesn't count: a continue plays it again.
   if (r.how === 'clear' || !run.arcade) run.score += r.score
+  if (run.arcade) run.logs.push(rec.log)
   run.kills += raid.stats.kills
   S.stats.kills += raid.stats.kills
   stopMusic()

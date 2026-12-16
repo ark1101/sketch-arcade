@@ -72,8 +72,9 @@ export function makeBot({ skill = STEADY, greedy = true, seed = 1, key = '' } = 
   }
 }
 
-export function playArea(area, { gear, areaIndex = 0, skill = STEADY, greedy = true, seed = 1, mode = 'normal', limit = 60 * 60 * 8 } = {}) {
-  const raid = newRaid(area, { gear, areaIndex, mode })
+// `day` seeds the fight as an arcade run does; `seed` is the bot's own luck.
+export function playArea(area, { gear, areaIndex = 0, skill = STEADY, greedy = true, seed = 1, mode = 'normal', day = null, limit = 60 * 60 * 8 } = {}) {
+  const raid = newRaid(area, { gear, areaIndex, mode, seed: day })
   const bot = makeBot({ skill, greedy, seed, key: area.id })
   const rec = recorder()
   while (!raid.result && raid.tick < limit) {

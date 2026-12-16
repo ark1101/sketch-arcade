@@ -132,7 +132,7 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 ## Shared hi-scores
 
 Every daily puzzle has a shared board that anyone visiting the arcade can see and
-climb.
+climb, and so does Floodlight's arcade run.
 
 - **Signing:** finish today's puzzle on your first try and the results panel offers
   to sign the board with three-letter initials, arcade style. They're remembered, so
@@ -166,6 +166,11 @@ sends a run's **share code**, never a score:
 3. Only today's puzzle is accepted (a day either side, for time zones), one entry
    per player per puzzle, and the exact same run can't be signed twice, so copying a
    leader's run from the board gets you nowhere.
+4. Floodlight has no daily puzzle, so its arcade run can be signed as often as you
+   like and your best of the day stands. Each run's fights are seeded with the day,
+   so a code copied from another day's board replays to a different (usually much
+   worse) score. Its codes hold fifteen fights of input, so they may run to 40,000
+   characters; the daily games' stop at 8,000.
 
 Anyone can read the `scores` table (the page uses a publishable key that can only
 read), but player ids stay hidden and only the function can write. The table and its
@@ -643,7 +648,10 @@ At the end you hold the key to the drain gates, and the story has two endings.
   half score), Normal, and Hard (quicker, shorter, score and a half). Hard opens
   up once the story is finished.
 - **Arcade run.** After the finale: all fifteen areas back to back for one score,
-  with three continues that cost 1,000 points each.
+  with three continues that cost 1,000 points each. Every run goes on the arcade's
+  shared hi-score board, and your best run of the day is the one that stands. The
+  fights' small chances (where a gunman drifts, where a rocket lands) shift with
+  the day, so a run only replays to its score on the day it was played.
 - **First-time hints** point out ducking, crates and pickers until they stick.
 - **Controllers** work too: the left stick aims, A or the right trigger fires, B
   or the left trigger ducks, X throws a flashbang and Start pauses. The d-pad
@@ -671,6 +679,9 @@ Everything below lives in `games/floodlight/`.
 | `src/render.js` | Each frame: the scene, enemies and their brackets, effects, rain, the HUD, banners and the crosshair. |
 | `src/audio.js` | Gunfire and other effects, and a music loop per mood, synthesised with Web Audio. |
 | `src/main.js` | Screens and flow (title, prologue, the Lantern, briefings, the stash, raids, tallies, extraction, the ending), radio, input for mouse, keys and touch, and saving. |
-| `tests/` | A bot that plays like a person (reaction time, misses, late ducks) clears every area with time to spare, and every raid replays exactly. |
+| `src/arcade.js` | The arcade run's rules (fifteen areas in order, three continues and what they cost), shared by the page and the hi-score server. |
+| `src/code.js` | Packs an arcade run (difficulty, upgrades, every attempt's inputs) into a share code for the board, and unpacks it. |
+| `src/verify.js` | The hi-score server's check: replays every attempt in a code and returns the score the run earns. |
+| `tests/` | A bot that plays like a person (reaction time, misses, late ducks) clears every area with time to spare, every raid replays exactly, and a whole arcade run, through its share code, scores the same on the server. |
 
 Fonts: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen), both under the SIL Open Font License (see `assets/fonts/`).

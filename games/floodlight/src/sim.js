@@ -68,7 +68,8 @@ export function loadout(up = {}) {
 
 // ---------- starting an area ----------
 
-export function newRaid(area, { areaIndex = 0, gear = loadout(), mode = 'normal' } = {}) {
+// `seed` (the day, on an arcade run) varies the fight's small chances.
+export function newRaid(area, { areaIndex = 0, gear = loadout(), mode = 'normal', seed = null } = {}) {
   const beat0 = area.beats[0]
   const m = MODES[mode] || MODES.normal
   const raid = {
@@ -77,7 +78,7 @@ export function newRaid(area, { areaIndex = 0, gear = loadout(), mode = 'normal'
     gear,
     mode: m,
     modeKey: MODES[mode] ? mode : 'normal',
-    rand: rng('floodlight:' + area.id),
+    rand: rng('floodlight:' + area.id + (seed ? ':' + seed : '')),
     tick: 0,
     phase: 'intro',
     phaseT: 0,
@@ -187,7 +188,8 @@ function fight(raid, input) {
     p.stun = 150
     emit(raid, 'flash')
   }
-  for (const [x, y] of input.shots || []) shoot(raid, x, y)
+  // Shots land on the screen, in whole pixels: the same here as in a replay.
+  for (const [x, y] of input.shots || []) shoot(raid, onScreen(x, AW), onScreen(y, AH))
   // The dropship's clock.
   raid.timer--
   if (raid.timer <= 0) {
@@ -249,6 +251,8 @@ function finish(raid, how) {
 }
 
 // ---------- the player's shots ----------
+
+const onScreen = (v, size) => Math.max(0, Math.min(size - 1, Math.round(v)))
 
 function shoot(raid, x, y) {
   const p = raid.player

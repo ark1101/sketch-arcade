@@ -320,6 +320,9 @@ function specialLine(it) {
   return `<p class="facts quiet">Next special day: ${esc(sp.name)}, ${WEEKDAYS[sp.dow].slice(0, 3)} ${date}</p>`
 }
 
+// Games with a shared hi-score board: every daily puzzle, and Floodlight's arcade run.
+const boarded = (id) => !!STATS_WORDS[id] || id === 'floodlight'
+
 function tickerText() {
   const fj = gameStats('frame-job'),
     fb = gameStats('firebreak'),
@@ -342,15 +345,16 @@ function tickerText() {
   if (fl.ending) bits.push(fl.ending === 'open' ? 'FLOODLIGHT: THE LOW CITY IS DRYING OUT' : 'FLOODLIGHT: THE WALL STAYS SHUT')
   else if (fl.cleared) bits.push('FLOODLIGHT: ' + fl.cleared + ' OF 5 MISSIONS CLEARED')
   const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
+  const onBoard = items.filter((it) => playable(it) && boarded(it.id))
   const done = live.filter((it) => gameStats(it.id).today != null).length
   if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW, AND ' + TICKETS_PER_FULL_DAY + ' BONUS TICKETS' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
   if (done < live.length) bits.push('FINISH ALL ' + live.length + ' PUZZLES TODAY FOR ' + TICKETS_PER_FULL_DAY + ' BONUS TICKETS')
-  for (const it of live) {
+  for (const it of onBoard) {
     const top = leaders?.[it.id]?.[0]
     if (top && mineTop(it.id)) bits.push('YOU HOLD TODAY’S TOP SPOT ON ' + it.title.toUpperCase())
     else if (top) bits.push(it.title.toUpperCase() + ' CHAMP TODAY: ' + top.initials + ' ' + fmtScore(it.id, top.score) + (it.id === 'downhill' ? ' S' : ''))
   }
-  const weekly = live.filter((it) => week?.[it.id]?.[0]).map((it) => {
+  const weekly = onBoard.filter((it) => week?.[it.id]?.[0]).map((it) => {
     const top = week[it.id][0]
     return (top.mine ? 'YOU' : top.initials) + ' IN ' + it.title.toUpperCase() + ' ' + fmtWeek(it.id, top.total) + (it.id === 'downhill' ? ' S' : '')
   })
@@ -368,7 +372,15 @@ let ticker = tickerText()
 function screenScores() {
   const out = {}
   const fl = floodlightSave()
-  if (fl.started) out.floodlight = { best: String(Math.max(fl.best, fl.arcade)), today: null, top: null, note: fl.ending ? 'THE END' : fl.cleared + '/5 DONE' }
+  const flTop = leaders?.floodlight?.[0]
+  if (fl.started || flTop)
+    out.floodlight = {
+      best: fl.started ? String(Math.max(fl.best, fl.arcade)) : null,
+      // Your arcade run on today's board, if you've signed one.
+      today: sentRun('floodlight', today)?.score != null ? String(sentRun('floodlight', today).score) : null,
+      top: flTop ? { initials: flTop.initials, score: String(flTop.score), mine: mineTop('floodlight') } : null,
+      note: fl.ending ? 'THE END' : fl.started ? fl.cleared + '/5 DONE' : null,
+    }
   for (const it of items) {
     const w = STATS_WORDS[it.id]
     if (it.status !== 'play' || !w) continue
@@ -406,7 +418,7 @@ async function loadLeaders() {
 
 // The board as a strip on a machine's card. Tapping it opens the full board.
 function boardStrip(it) {
-  if (!leaders || !STATS_WORDS[it.id]) return ''
+  if (!leaders || !boarded(it.id)) return ''
   const rows = leaders[it.id] || []
   const list = rows.length
     ? rows.map((r, i) => `<span><i>${place(i + 1)}</i>${esc(r.initials)} ${esc(fmtScore(it.id, r.score))}</span>`).join('')
@@ -1243,7 +1255,12 @@ document.addEventListener('click', (e) => {
   else if (act === 'tickets') select(indexOf('counter'))
   else if (act === 'board') {
     const it = items[sel]
-    board.show(today, it.id, { title: it.title, empty: STATS_WORDS[it.id]?.notYet ? 'Nobody on the board yet. ' + STATS_WORDS[it.id].notYet + '.' : undefined })
+    const fl = it.id === 'floodlight'
+    board.show(today, it.id, {
+      title: it.title,
+      empty: fl ? 'Nobody has run the wall today. Be the first.' : STATS_WORDS[it.id]?.notYet ? 'Nobody on the board yet. ' + STATS_WORDS[it.id].notYet + '.' : undefined,
+      join: fl ? 'Finish an arcade run to get on the board: your best of the day stands.' : undefined,
+    })
   }
   else if (act === 'sound') {
     setEnabled(!isEnabled())
