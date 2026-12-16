@@ -68,6 +68,13 @@ test('every game loads the watch links the board makes', async () => {
     assert.equal(h.digs ?? h.runs, row.code, game)
   }
   assert.equal(runHash('firebreak', { day: '2026-12-14', score: 3, code: '' }), null)
+  // A Floodlight arcade run has no page to be watched on.
+  assert.equal(runHash('floodlight', { day: '2026-12-14', score: 3, code: 'AbC' }), null)
+})
+
+test('Floodlight scores read like they do in the game', () => {
+  assert.equal(fmtScore('floodlight', 125984), '125,984')
+  assert.equal(fmtWeek('floodlight', 1259840), '1,259,840')
 })
 
 // The server function imports the games' rules from the repo at one commit.
@@ -83,7 +90,10 @@ test('the hi-score server checks runs with the rules the site plays', async (t) 
   const [sha] = shas
   // Every file the checkers load, following their imports.
   const files = new Set(['arcade/initials.js'])
-  const todo = GAMES.map((g) => `games/${g}/src/verify.js`)
+  // Every game the server checks: the daily puzzles and Floodlight's arcade run.
+  const served = [...server.matchAll(/games\/([\w-]+)\/src\/verify\.js/g)].map((m) => m[1]).sort()
+  assert.deepEqual(served, [...GAMES, 'floodlight'].sort())
+  const todo = served.map((g) => `games/${g}/src/verify.js`)
   while (todo.length) {
     const f = todo.pop()
     if (files.has(f)) continue

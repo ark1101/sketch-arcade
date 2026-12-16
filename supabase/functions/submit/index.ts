@@ -7,15 +7,16 @@
 // the new commit and redeploy (see README, "Shared hi-scores").
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/ant-trail/src/verify.js'
-import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/downhill/src/verify.js'
-import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/firebreak/src/verify.js'
-import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/frame-job/src/verify.js'
-import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/herd/src/verify.js'
-import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/minnow/src/verify.js'
-import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/snowplow/src/verify.js'
-import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/games/tide-moat/src/verify.js'
-import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/2915bc3c0d97d7bc25f2a7a34ca4fe5a5f202806/arcade/initials.js'
+import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/ant-trail/src/verify.js'
+import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/downhill/src/verify.js'
+import { verify as floodlight } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/floodlight/src/verify.js'
+import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/firebreak/src/verify.js'
+import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/frame-job/src/verify.js'
+import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/herd/src/verify.js'
+import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/minnow/src/verify.js'
+import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/snowplow/src/verify.js'
+import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/games/tide-moat/src/verify.js'
+import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/f3867b9d6806c3a6cbd72c9b565379fd59759f04/arcade/initials.js'
 
 type Verify = (day: string, code: string) => number | null
 
@@ -23,6 +24,7 @@ const GAMES: Record<string, Verify> = {
   'ant-trail': antTrail,
   downhill,
   firebreak,
+  floodlight,
   'frame-job': frameJob,
   herd,
   minnow,
@@ -31,6 +33,12 @@ const GAMES: Record<string, Verify> = {
 }
 // Downhill scores a time, so lower wins there.
 const LOWER_WINS = new Set(['downhill'])
+// Floodlight has no daily puzzle: its arcade run can be played again and
+// again, and each player's best run of the day is the one that stands.
+const BEST_OF_DAY = new Set(['floodlight'])
+// An arcade run is fifteen fights' worth of inputs.
+const codeMax = (game: string) => (game === 'floodlight' ? 40000 : 8000)
+const beats = (game: string, a: number, b: number) => (LOWER_WINS.has(game) ? a < b : a > b)
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -86,7 +94,7 @@ Deno.serve(async (req) => {
   if (await tooBusy(req)) return reply(429, { error: 'Too many tries. Wait a minute.' })
 
   const text = await req.text()
-  if (text.length > 16000) return reply(413, { error: 'That run is too long.' })
+  if (text.length > 48000) return reply(413, { error: 'That run is too long.' })
   let body: Record<string, unknown>
   try {
     body = JSON.parse(text)
@@ -98,7 +106,7 @@ Deno.serve(async (req) => {
   const verify = typeof game === 'string' ? GAMES[game] : undefined
   if (!verify) return reply(400, { error: 'Unknown game.' })
   if (typeof day !== 'string' || !nearToday(day)) return reply(400, { error: "Only today's puzzle goes on the board." })
-  if (typeof code !== 'string' || code.length > 8000 || !/^[A-Za-z0-9_.~-]*$/.test(code))
+  if (typeof code !== 'string' || code.length > codeMax(game) || !/^[A-Za-z0-9_.~-]*$/.test(code))
     return reply(400, { error: 'Bad share code.' })
   if (typeof initials !== 'string' || !okInitials(initials)) return reply(400, { error: 'Pick other initials.' })
   if (typeof player !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(player))
@@ -118,8 +126,17 @@ Deno.serve(async (req) => {
     if (error.code !== '23505') return reply(500, { error: 'The board is out of order. Try again later.' })
     // Already on the board: this player's run for today, or someone's
     // identical run. Hand back the player's own entry if there is one.
-    const { data } = await db.from('scores').select('score, initials').eq('game', game).eq('day', day).eq('player', player).maybeSingle()
+    const { data } = await db.from('scores').select('id, score, initials').eq('game', game).eq('day', day).eq('player', player).maybeSingle()
     if (!data) return reply(409, { error: 'That exact run is already on the board.' })
+    if (BEST_OF_DAY.has(game) && beats(game, score, data.score)) {
+      // A better run today takes the place of the player's last one.
+      const { error: again } = await db
+        .from('scores')
+        .update({ score, initials, code, created_at: new Date().toISOString() })
+        .eq('id', data.id)
+      if (again) return reply(again.code === '23505' ? 409 : 500, { error: again.code === '23505' ? 'That exact run is already on the board.' : 'The board is out of order. Try again later.' })
+      return reply(200, { score, initials, rank: await rankOf(game, day, score), better: true })
+    }
     return reply(200, { score: data.score, initials: data.initials, rank: await rankOf(game, day, data.score), already: true })
   }
   return reply(200, { score, initials, rank: await rankOf(game, day, score) })

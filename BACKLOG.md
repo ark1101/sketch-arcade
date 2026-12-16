@@ -30,6 +30,13 @@
   screen and ticker.
 - **Your boards:** a *Yours* tab on every hi-score sheet lists the days this browser
   signed, with the place each run took and a button to watch it.
+- **Floodlight on the board:** every arcade run goes on the shared board (best of
+  the day stands). The server replays all fifteen areas, continues and all, from a
+  bit-packed code; the day seeds the fights' small chances, so a copied code is
+  worth nothing on another day. The hub shows its champ, week leader and strip.
+- **Long codes fit:** the board's "same run twice" rule indexed whole share codes,
+  and Postgres can't index a value over about 2.7 kB, so a busy live run (up to
+  4,500 characters for Herd) was turned away with an error. It indexes a hash now.
 - **Weekly board:** a *Week* tab on every hi-score sheet: each player's best five
   days of the Monday-to-Sunday week added up (Downhill: more days finished, then
   the lowest total time). A security-definer `weekly` function sums by player in
@@ -213,9 +220,6 @@ deterministic so the board can replay its runs.
 
 ## Floodlight, later
 
-- **Shared hi-scores.** Raids are deterministic and already record their input, so
-  the server could replay a full mission run to check its score, like the daily
-  games. It needs a weekly or all-time board, since there's no daily seed.
 - **More stash**: a second sidearm for bosses, a scope that slows the bracket you
   aim at.
 

@@ -82,6 +82,7 @@ export function fmtScore(game, v) {
     return m ? m + ':' + s.padStart(5, '0') : s
   }
   if (game === 'tide-moat') return v + '%'
+  if (game === 'floodlight') return v.toLocaleString('en-US')
   return String(v)
 }
 
@@ -90,7 +91,8 @@ export const fmtWeek = (game, v) => (game === 'tide-moat' ? String(v) : fmtScore
 
 // The link that loads a run in its game, ready to watch.
 export function runHash(game, row) {
-  if (!row.code) return null
+  // A Floodlight arcade run is fifteen fights long: there's no page to watch one on.
+  if (!row.code || game === 'floodlight') return null
   return (game === 'frame-job' ? '#night/' : '#day/') + row.day + '/' + row.score + '/' + row.code
 }
 
@@ -262,14 +264,16 @@ function injectStyle() {
 // One game's board (the hub switches it between games with `show`).
 // `onChange` is called when the panel line needs redrawing, `empty` fills an
 // empty board, `onWatch(hash, who, game)` plays a run (by default here, in this
-// page) and `canWatch(game, row)` keeps today's runs hidden from anyone who
-// hasn't played today's puzzle yet.
+// page), `canWatch(game, row)` keeps today's runs hidden from anyone who
+// hasn't played today's puzzle yet, and `join` says how to get on the board.
+const JOIN = 'Finish today’s puzzle on your first try to get on the board.'
 export function makeBoard({
   game,
   onChange = () => {},
   empty = 'Nobody is on today’s board yet.',
   onWatch = watchRun,
   canWatch = () => true,
+  join = JOIN,
 }) {
   const sheet = document.getElementById('sheet')
   const body = document.getElementById('sheet-body')
@@ -432,7 +436,7 @@ export function makeBoard({
       else if (st?.refused) note = 'Your score wasn’t signed. ' + esc(st.refused)
       else if (signing) note = 'Signing your score…'
       else if (st && !myInitials()) note = `<button type="button" data-board="sign" data-day="${day}">Sign your score</button> to join the board.`
-      else if (!st && day === localDay()) note = 'Finish today’s puzzle on your first try to get on the board.'
+      else if (!st && day === localDay()) note = join
     } else if (data?.total) note = 'The best single days since the board opened.'
     const who = myInitials()
     const sig = who ? ` Signed as ${esc(who)} · <button type="button" data-board="rename">change</button>` : ''
@@ -477,7 +481,7 @@ export function makeBoard({
     let list, note
     if (!rows.length) {
       list = `<p class="hs-empty">You haven’t signed a board for this game yet.</p>`
-      note = 'Finish a day’s puzzle on your first try and sign it to start your history.'
+      note = join + ' Sign it to start your history.'
     } else {
       const best = rows.reduce((a, r) => (lower ? r.score < a.score : r.score > a.score) ? r : a)
       const firsts = rows.filter((r) => r.rank === 1).length
@@ -542,6 +546,7 @@ export function makeBoard({
     show(day, g, opts = {}) {
       game = g
       empty = opts.empty || 'Nobody is on today’s board yet.'
+      join = opts.join || JOIN
       title = opts.title || null
       return showBoard(day, 'today')
     },
