@@ -605,6 +605,7 @@ function drawCabinet(g, item, v) {
     title: item.status === 'play' ? item.marquee.join(' ') : null,
     score: v.insert?.id === item.id ? null : v.scores?.[item.id],
     color: item.color,
+    special: v.specials?.[item.id] ?? null,
   })
   const x = sx + SCREEN.x,
     y = y0 + SCREEN.y

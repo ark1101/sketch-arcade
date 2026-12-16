@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, surf, wash, crunch } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -149,7 +150,7 @@ function toPlan({ quiet = false } = {}) {
 function updateLook() {
   if (!tide || tide.wave >= WAVES) return (look = null)
   const p = preview(beach, tide, drafts)
-  look = { ...p, reach: flood(p.height, beach.tide[tide.wave].peak) }
+  look = { ...p, reach: flood(p.height, beach.tide[tide.wave].peak, beach) }
 }
 
 const cost = (p) => Math.max(4, pathLength(p))
@@ -443,12 +444,18 @@ const speedRow = () =>
     .map((v) => btn('speed', v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`))
     .join('')}${btn('skip', 'Skip', 'small', 'ff')}</div>`
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && beach.storm ? specialOn('tide-moat', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} It comes from the ${beach.storm.side > 0 ? 'right' : 'left'}: the dotted line shows how far.</p>` : ''
+}
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(beach.name)}</p><h2>Tide’s coming in</h2><p class="lede">${esc(beach.builder)} built a sandcastle right in the stream’s way, and four waves are on their way up the beach.</p>`
+    html = `<p class="kicker">${esc(beach.name)}</p><h2>Tide’s coming in</h2><p class="lede">${esc(beach.builder)} built a sandcastle right in the stream’s way, and four waves are on their way up the beach.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const first = !steps.length
@@ -465,7 +472,7 @@ function renderPanel() {
       head = 'The big one'
       lede = `Wave ${WAVES} is high tide. Dig a second trench beside a wall to heap it twice as high.`
     }
-    html = `<p class="kicker">Before wave ${w} of ${WAVES}</p><h2>${head}</h2><p class="lede">${lede}</p>${challenge}`
+    html = `<p class="kicker">Before wave ${w} of ${WAVES}</p><h2>${head}</h2><p class="lede">${lede}</p>${first ? specialTip() : ''}${challenge}`
     controls =
       btn('go', first ? 'Bring on the tide' : w === WAVES ? 'Last wave' : 'Next wave', 'primary', 'play') +
       `<div class="row">${btn('undo', 'Undo', '', 'undo', drafts.length ? '' : 'disabled')}${btn('clear', 'Clear', '', 'trash', drafts.length ? '' : 'disabled')}</div>`

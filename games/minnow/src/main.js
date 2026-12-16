@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, swoosh, bubble } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 
@@ -427,12 +428,18 @@ const speedRow = (end) =>
     .map((v) => btn('speed', v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`))
     .join('')}${end ? btn('skip', 'End', 'small', 'ff') : ''}</div>`
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && reef.turtle ? specialOn('minnow', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} She’s slow, though, and the clock keeps running.</p>` : ''
+}
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(reef.name)}</p><h2>Time to go home</h2><p class="lede">${esc(reef.hero)}’s anemone is at the top of the reef, and ${SIBLINGS} brothers and sisters are lost along the way.</p>`
+    html = `<p class="kicker">${esc(reef.name)}</p><h2>Time to go home</h2><p class="lede">${esc(reef.hero)}’s anemone is at the top of the reef, and ${SIBLINGS} brothers and sisters are lost along the way.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'run' || phase === 'paused') {
     const fresh = swim.tick === 0
@@ -444,7 +451,7 @@ function renderPanel() {
         coarse
           ? `Hold your finger on the reef and ${hero} swims to it; let go and ${hero} hovers. Tap with a second finger, or <b>Dart</b>, for a quick burst.`
           : `Hold the mouse button on the reef and ${hero} swims to the pointer; let go and ${hero} hovers. Arrow keys work too. <b>Dart</b> with Space or the right button.`
-      } Swim close to a lost fish and it joins the line. The barracuda lunges at fish out in the open ahead of it; morays snap at anything by their holes. Kelp and silver shoals hide you.</p>${challenge}`
+      } Swim close to a lost fish and it joins the line. The barracuda lunges at fish out in the open ahead of it; morays snap at anything by their holes. Kelp and silver shoals hide you.</p>${specialTip()}${challenge}`
     else if (phase === 'ready') html = `<p class="kicker">${where} · ${mmss(swim.tick)}</p><h2>Pick up where you left off</h2><p class="lede">Steer and the swim carries on.</p>`
     else if (phase === 'paused') html = `<p class="kicker">${where}</p><h2>Paused</h2><p class="lede">The reef waits for you.</p>`
     else html = `<p class="kicker">${where}</p><h2>Keep swimming</h2><p class="lede">A dart gets you clear of a lunge, but then it needs a few seconds before the next. A long line is slow to get past danger.</p>`

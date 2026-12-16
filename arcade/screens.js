@@ -473,7 +473,7 @@ function hiScore(g, u, score, color) {
 
 // Draws one screen. `label` is an optional blinking line along the bottom;
 // with `score`, the demo gives way to a high-score page now and then.
-export function drawScreen(g, id, t, { label = null, title = null, score = null, color = '#f6f3ea' } = {}) {
+export function drawScreen(g, id, t, { label = null, title = null, score = null, color = '#f6f3ea', special = null } = {}) {
   g.clearRect(0, 0, SW, SH)
   const c = t % CYCLE
   const onScores = score && c >= DEMO_TIME
@@ -491,6 +491,8 @@ export function drawScreen(g, id, t, { label = null, title = null, score = null,
     g.restore()
     if (h > 0 && h < SH) R(g, 0, h, SW, 1, '#f6f3ea')
   } else if (title && t % 9 < 1.4) band(g, title, 2, '#f6f3ea')
+  // Today's special day, flashed between the title and the scores.
+  else if (special && t % 9 >= 3 && t % 9 < 5.5 && Math.floor(t * 3) % 3) band(g, fitsScreen(special) ? special : 'TODAY!', 2, '#7fe0ff')
   if (label && Math.floor(t * 2.5) % 2 === 0) band(g, label, SH - 7, '#f6f3ea', 'rgba(7,6,13,0.8)')
 }
 

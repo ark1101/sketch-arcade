@@ -5,7 +5,8 @@
 import { makeValley } from './valley.js'
 import { arrive, HEAD, SHIFT, LIMIT, TPS, CABIN_POINTS, landPoints } from './fire.js'
 import { COLS, ROWS, N, BURNS, DIR_NAMES, STRENGTH_NAMES, idx, line4, digCost, diggable } from './land.js'
-import { newRun, step, stepLog, apply, recorder, play, resultOf, cloneRun, hotAt, DIG_T, DROPS, QUEUE_MAX } from './crew.js'
+import { newRun, step, stepLog, apply, recorder, play, resultOf, cloneRun, hotAt, gustAt, nextGust, DIG_T, DROPS, QUEUE_MAX } from './crew.js'
+import { GUST_WARN } from './valley.js'
 import { encodeLog, decodeLog, MAX_CODE } from './codec.js'
 import { paintGround } from './paint.js'
 import { draw, updateEffects, resetEffects } from './render.js'
@@ -17,6 +18,7 @@ import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 import { fight } from './solver.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -247,6 +249,11 @@ function advance() {
   const why = step(run)
   events(run, false)
   if (why === 'turn') windTurns(false)
+  const gust = gustAt(valley, run.t)
+  if (gust && gust.at === run.t - 1) {
+    whoosh()
+    toast('Gust! The wind swings ' + dirName(gust.wind) + '.')
+  }
   if (mode === 'daily' && run.t - savedAt >= 60) saveRun()
   if (why === 'done') showDone()
 }
@@ -573,7 +580,7 @@ function frame(now) {
     if (phase === 'run') liveBits()
   }
 
-  const wind = t >= SHIFT ? valley.wind[1] : valley.wind[0]
+  const wind = gustAt(valley, t)?.wind ?? (t >= SHIFT ? valley.wind[1] : valley.wind[0])
   let windAngle = null
   if (turnAnim > 0) {
     const a0 = (valley.wind[0].dir * Math.PI) / 4,
@@ -718,9 +725,10 @@ function renderBar() {
 function renderRibbon() {
   const r = shownRun()
   const t = r ? r.t : introT
-  const w = t >= SHIFT ? valley.wind[1] : valley.wind[0]
+  const gust = gustAt(valley, t)
+  const w = gust?.wind ?? (t >= SHIFT ? valley.wind[1] : valley.wind[0])
   $('#place').textContent = valley.name + ' · ' + clock(t)
-  $('#clock').textContent = (phase === 'paused' ? 'Paused · ' : '') + 'Wind ' + dirName(w) + ' · ' + STRENGTH_NAMES[w.strength]
+  $('#clock').textContent = (phase === 'paused' ? 'Paused · ' : '') + (gust ? 'Gust ' : 'Wind ') + dirName(w) + ' · ' + STRENGTH_NAMES[w.strength]
 }
 
 function renderBoard() {
@@ -770,11 +778,23 @@ function crewLine() {
 }
 function turnLine() {
   const w2 = valley.wind[1]
+  const gust = gustAt(valley, run.t)
+  if (gust) return `Gust! The wind swings ${dirName(gust.wind)} for a moment.`
+  const next = nextGust(valley, run.t)
+  if (next && next.at - run.t <= GUST_WARN) {
+    const s = Math.max(1, Math.ceil((next.at - run.t) / TPS))
+    return `A gust is coming in ${s} second${s === 1 ? '' : 's'}: it will blow ${dirName(next.wind)}.`
+  }
   if (run.t < SHIFT) {
     const s = Math.max(0, Math.ceil((SHIFT - run.t) / TPS))
     return `The wind turns ${dirName(w2)} in ${s} second${s === 1 ? '' : 's'}.`
   }
   return `The wind has turned ${dirName(w2)}.`
+}
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && valley.gusts ? specialOn('firebreak', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} You get a few seconds’ warning.</p>` : ''
 }
 const dropLabel = () => (dropMode ? 'Pick a spot' : `Water · ${run.drops}`)
 
@@ -812,7 +832,7 @@ function renderPanel() {
   const dropBtn = btn('drop', dropLabel(), '', 'drop', `id="drop-btn" aria-pressed="${dropMode}" ${run.drops <= 0 || off ? 'disabled' : ''}`)
   const edits = `<div class="row">${btn('undo', 'Undo', '', 'undo', off)}${btn('clear', 'Clear', '', 'trash', off)}</div>`
   if (phase === 'intro') {
-    html = `<p class="kicker bad">Lightning strike</p><h2>Fire in ${esc(valley.name)}</h2><p class="lede">Lightning has hit the valley. The wind is ${STRENGTH_NAMES[w1.strength]}, blowing ${dirName(w1)}.</p>`
+    html = `<p class="kicker bad">Lightning strike</p><h2>Fire in ${esc(valley.name)}</h2><p class="lede">Lightning has hit the valley. The wind is ${STRENGTH_NAMES[w1.strength]}, blowing ${dirName(w1)}.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready') {
     const w = run.t >= SHIFT ? w2 : w1
@@ -823,7 +843,7 @@ function renderPanel() {
       fresh0
         ? `Drag across the valley to mark a firebreak. Your crew digs marked cells in order, a few a second, while the fire burns. The wind turns ${dirName(w2)} 15 seconds in.`
         : 'Your fight is paused where you left it. Mark more breaks or carry on.'
-    }</p>${ember}${challenge}${meterHtml()}<p class="crew" id="crewline">${crewLine()}</p>`
+    }</p>${fresh0 ? specialTip() : ''}${ember}${challenge}${meterHtml()}<p class="crew" id="crewline">${crewLine()}</p>`
     controls = btn('go', fresh0 ? 'Send in the crew' : 'Carry on', 'primary', 'play') + `<div class="row">${dropBtn}</div>` + edits
     if (shared && fresh0) controls += btn('watchshared', 'Watch their fight', '', 'eye')
     note = legend

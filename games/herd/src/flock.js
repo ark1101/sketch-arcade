@@ -14,6 +14,10 @@ export const BARK_COOL = 75 // ticks before she can bark again
 export const SAMPLE = 5 // the log keeps where you point at most every 5 ticks
 export const PEN_POINTS = 100
 export const TIME_POINTS = 5
+// Black Sheep Tuesday: the black sheep is stubborn. She ignores the flock,
+// wanders off on her own, and stands her ground until the dog is close.
+export const BLACK_FLEE = 30
+export const BLACK_POINTS = 100 // on top of her pen points
 
 const R = 2.6 // a sheep's radius, for walls
 const S = Math.SQRT1_2
@@ -33,7 +37,7 @@ export function newHerd(field) {
     tick: 0,
     gate: 0, // the next fence the flock has to get through
     dog: { x: field.dog[0], y: field.dog[1], tx: null, ty: null, dir: 0, cool: 0, barked: -999 },
-    sheep: field.start.map(([x, y]) => ({ x, y, vx: 0, vy: 0, alarm: 0, penned: 0, at: -1 })),
+    sheep: field.start.map(([x, y], i) => ({ x, y, vx: 0, vy: 0, alarm: 0, penned: 0, at: -1, ...(field.stubborn && i === field.black ? { stubborn: 1 } : {}) })),
   }
 }
 
@@ -107,6 +111,10 @@ export function step(field, h, input = null) {
     const dx = s.x - dog.x,
       dy = s.y - dog.y
     const dd = Math.sqrt(dx * dx + dy * dy)
+    if (s.stubborn) {
+      stubborn(s, i, dx, dy, dd, h.tick, ax, ay)
+      continue
+    }
     if (dd < FLEE && dd > 0.01) {
       const f = 1 - dd / FLEE
       ax[i] += (dx / dd) * f * 0.5
@@ -125,6 +133,18 @@ export function step(field, h, input = null) {
       if (j === i) continue
       const o = sheep[j]
       if (o.penned) continue
+      if (o.stubborn) {
+        // The rest keep clear of her but don't follow her.
+        const ox = s.x - o.x,
+          oy = s.y - o.y
+        const d2 = ox * ox + oy * oy
+        if (d2 < 100 && d2 > 0.0001) {
+          const d = Math.sqrt(d2)
+          ax[i] += (ox / d) * ((10 - d) / 10) * 0.3
+          ay[i] += (oy / d) * ((10 - d) / 10) * 0.3
+        }
+        continue
+      }
       const ox = s.x - o.x,
         oy = s.y - o.y
       const d2 = ox * ox + oy * oy
@@ -179,7 +199,7 @@ export function step(field, h, input = null) {
     }
     s.vx = (s.vx + ax[i]) * 0.86
     s.vy = (s.vy + ay[i]) * 0.86
-    const max = 0.3 + s.alarm * 1.25
+    const max = (s.stubborn ? 0.42 : 0.3) + s.alarm * 1.25
     const sp = Math.sqrt(s.vx * s.vx + s.vy * s.vy)
     if (sp > max) {
       s.vx = (s.vx / sp) * max
@@ -196,6 +216,22 @@ export function step(field, h, input = null) {
     }
   }
   h.tick++
+}
+
+// The stubborn sheep: no flocking. She drifts off in one direction for a few
+// seconds at a time, and only bolts when the dog gets right up to her.
+function stubborn(s, i, dx, dy, dd, tick, ax, ay) {
+  if (dd < BLACK_FLEE && dd > 0.01) {
+    const f = 1 - dd / BLACK_FLEE
+    ax[i] += (dx / dd) * f * 0.8
+    ay[i] += (dy / dd) * f * 0.8
+    s.alarm = 1
+  }
+  if (s.alarm < 0.3) {
+    const w = WANDER[hash(i + 90, tick >> 6) & 7]
+    ax[i] += w[0] * 0.05
+    ay[i] += w[1] * 0.05
+  }
 }
 
 function collide(field, s) {
@@ -324,7 +360,8 @@ export function scoreOf(h) {
   const penned = h.sheep.filter((s) => s.penned).length
   const all = penned === h.sheep.length
   const left = all ? Math.max(0, Math.floor((LIMIT - h.tick) / TPS)) : 0
-  return { penned, of: h.sheep.length, all, seconds: Math.ceil(h.tick / TPS), left, score: penned * PEN_POINTS + left * TIME_POINTS }
+  const black = h.sheep.some((s) => s.stubborn && s.penned) ? 1 : 0
+  return { penned, of: h.sheep.length, all, seconds: Math.ceil(h.tick / TPS), left, black, score: penned * PEN_POINTS + left * TIME_POINTS + black * BLACK_POINTS }
 }
 
 export function validLog(log) {

@@ -40,7 +40,10 @@ export function newRun(valley) {
   }
 }
 
-export const wind = (r) => r.valley.wind[r.t < SHIFT ? 0 : 1]
+// The gust blowing at tick t, if it's a gusty day and one is.
+export const gustAt = (valley, t) => valley.gusts?.find((g) => t >= g.at && t < g.at + g.len) ?? null
+export const nextGust = (valley, t) => valley.gusts?.find((g) => g.at >= t) ?? null
+export const wind = (r) => gustAt(r.valley, r.t)?.wind ?? r.valley.wind[r.t < SHIFT ? 0 : 1]
 export const left = (r) => r.budget - r.spent
 
 // Can't dig here: it's burning or burnt, or right next to something burning.
@@ -134,8 +137,11 @@ export function step(r, cmd = null) {
     }
   }
   const k = r.t < SHIFT ? 0 : 1
-  if (s.burning.length) burn(s, r.valley.wind[k], r.weights[k])
-  else s.t++
+  const g = gustAt(r.valley, r.t)
+  if (s.burning.length) {
+    if (g) burn(s, g.wind, (g.weights ??= windWeights(g.wind)))
+    else burn(s, r.valley.wind[k], r.weights[k])
+  } else s.t++
   r.t = s.t
   if (!s.burning.length || r.t >= LIMIT) {
     r.done = true

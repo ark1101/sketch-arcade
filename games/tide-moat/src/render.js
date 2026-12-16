@@ -417,6 +417,35 @@ function forecast(g, view) {
   }
 }
 
+// Storm Thursday: a grey wash, slanting rain, and a marker on the side the
+// swell drives in from.
+function storm(g, view) {
+  const { b, now } = view
+  R(g, 0, 0, AW, AH, 'rgba(40, 52, 72, 0.16)')
+  if (!view.reduced) {
+    g.fillStyle = 'rgba(214, 230, 246, 0.55)'
+    const t = view.moving || view.planning ? now : 0
+    for (let k = 0; k < 70; k++) {
+      const x = (h3(k, 1, 5) * (AW + 40) + t * 60 * b.storm.side * -0.4) % (AW + 40),
+        y = (h3(k, 2, 5) * AH + t * 180) % AH
+      const px = Math.round(b.storm.side > 0 ? AW - x : x),
+        py = Math.round(y)
+      for (let j = 0; j < 3; j++) g.fillRect(px - j * b.storm.side * -1, py + j, 1, 1)
+    }
+  }
+  // The label, and an arrow pointing the way the swell drives.
+  const y = (GH - SEA_ROWS) * CELL - 12
+  const x = b.storm.side > 0 ? AW - 26 : 26
+  tag(g, 'SWELL', x, y, '#ffd36b')
+  const ax = b.storm.side > 0 ? x - 20 : x + 20,
+    d = -b.storm.side
+  R(g, ax - 3, y + 2, 7, 1, '#ffd36b')
+  for (let k = 1; k <= 2; k++) {
+    R(g, ax + d * (3 - k), y + 2 - k, 1, 1, '#ffd36b')
+    R(g, ax + d * (3 - k), y + 2 + k, 1, 1, '#ffd36b')
+  }
+}
+
 function tag(g, text, x, y, color) {
   const w = textWidth(text) + 4
   const left = Math.max(1, Math.min(AW - w - 1, Math.round(x - w / 2)))
@@ -472,7 +501,8 @@ export function draw(g, view) {
   for (const s of spray) R(g, Math.round(s.x), Math.round(s.y), 1, 1, 'rgba(244, 251, 255, 0.85)')
 
   if (view.planning) forecast(g, view)
-  gulls(g, view)
+  if (b.storm) storm(g, view)
+  else gulls(g, view)
   for (const fl of floats) {
     g.globalAlpha = Math.min(1, fl.life * 2)
     drawText(g, fl.text, fl.x, fl.y, fl.color, { outline: '#10283c', center: true })

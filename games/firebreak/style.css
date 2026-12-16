@@ -869,3 +869,10 @@ textarea.copy {
     font-size: 28px;
   }
 }
+#call p.tip.special {
+  border-left-color: #7fe0ff;
+  background: rgba(127, 224, 255, 0.08);
+}
+#call p.tip.special b {
+  color: #7fe0ff;
+}

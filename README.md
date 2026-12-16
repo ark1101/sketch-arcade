@@ -84,6 +84,22 @@ hi-score board needs a connection), and one that hasn't says so.
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
 a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.
 
+### Special days
+
+From Friday 18 December 2026, seven of the daily games have a special day each
+week: **Picnic Sunday** in Ant Trail (a sandwich worth double), **Gusty Monday** in
+Firebreak (gusts that swing the wind round), **Black Sheep Tuesday** in Herd (a
+sheep that won't flock), **Mogul Wednesday** in Downhill Line (bumps that throw you
+in the air), **Storm Thursday** in Tide Moat (a swell from one side), **Turtle
+Friday** in Minnow (a turtle whose shadow is safe) and **Salt Saturday** in
+Snowplow (salted streets stay clear). The hub's ticker and that cabinet's screen
+say which one is on today.
+
+The extra is part of the day's level, so everyone gets the same one and the
+board checks runs with it. Days before the start never have one, and each extra
+draws its own random numbers, so every old level and every old run stays exactly
+as it was. Practice levels never have one.
+
 ### Layout
 
 | Path | What's there |
@@ -111,6 +127,7 @@ Old Frame Job links (`/#night/...`, `/#practice/...`, `/#endless/...`) redirect 
 | `arcade/hub.css` | The card, buttons and HUD, in the same pixel frames as Frame Job. |
 | `arcade/board.js` | The shared hi-score board, used by the hub and every game: reading it, signing a run, initials, and the board sheet. |
 | `arcade/initials.js` | Which three-letter initials are allowed. The server uses the same file. |
+| `arcade/specials.js` | The special days: which game gets which extra on which day of the week, from 18 December 2026. The games' level builders and the server use it. |
 
 ## Shared hi-scores
 

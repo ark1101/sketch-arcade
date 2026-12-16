@@ -155,6 +155,7 @@ export function draw(g, view) {
     })
 
   g.drawImage(foodImg, f.food.x - 11, f.food.y - 11)
+  if (f.picnic) sandwich(g, f.picnic, c.sandwich, view.overlays)
 
   // The beetle's beat and the beetle.
   const b = f.beetle
@@ -164,7 +165,7 @@ export function draw(g, view) {
   R(g, Math.round(bug.x) - 6, Math.round(bug.y) + 5, 13, 2, 'rgba(30, 18, 10, 0.3)')
   g.drawImage(beetleSprite(bug.hx >= 0, stepB), Math.round(bug.x) - 7, Math.round(bug.y) - 6)
 
-  for (const a of c.ants) if (a.mode !== 'nest') drawAnt(g, a, view.moving ? now : 0, a.carry ? crumbCol : null)
+  for (const a of c.ants) if (a.mode !== 'nest') drawAnt(g, a, view.moving ? now : 0, a.carry === 2 ? '#f4d27a' : a.carry ? crumbCol : null)
 
   // The light: grey under the rain, gold toward sunset.
   if (c.rained && c.tick - f.rain < 22 * TPS) {
@@ -234,3 +235,25 @@ function banner(g, label) {
 }
 
 export { AW, AH }
+
+// Picnic Sunday: a triangle of sandwich that shrinks as the ants carry it off,
+// with how many crumbs are left while you plan.
+function sandwich(g, p, left, overlays) {
+  const k = left / p.crumbs
+  if (left > 0) {
+    const n = Math.max(2, Math.round(p.r * (0.45 + 0.55 * k)))
+    R(g, p.x - n, p.y + n - 1, n * 2 + 2, 2, 'rgba(30, 18, 10, 0.3)')
+    for (let y = 0; y < n * 2; y++) {
+      const w = Math.round((y + 1) * 0.5 + 1)
+      const yy = p.y - n + y
+      R(g, p.x - w, yy, w * 2 + 1, 1, y < 2 ? '#c98a4b' : '#f2e2b8')
+      R(g, p.x - w, yy, 1, 1, '#c98a4b')
+      R(g, p.x + w, yy, 1, 1, '#c98a4b')
+      if (y === n) R(g, p.x - w + 1, yy, w * 2 - 1, 1, '#7cc25a')
+      if (y === n + 2) R(g, p.x - w + 1, yy, w * 2 - 1, 1, '#ff7a60')
+    }
+  } else {
+    for (let i = 0; i < 4; i++) R(g, p.x - 3 + i * 2, p.y + (i % 2), 1, 1, '#f2e2b8')
+  }
+  if (overlays && left > 0) drawText(g, left + ' X2', p.x, p.y + p.r + 4, '#fff3c8', { outline: '#3a2410', center: true })
+}

@@ -10,6 +10,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share, fmt } from './store.js'
 import { sound, setSound, unlock, whoosh, scrape, thud, cheer } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 
@@ -272,9 +273,23 @@ function tickRun() {
   return false
 }
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && course.moguls ? specialOn('downhill', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} You can’t steer in the air, but you sail over trees.</p>` : ''
+}
+
 function events(r, seen, loud) {
   for (const ev of r.events.slice(seen)) {
-    if (ev.type === 'gate') {
+    if (ev.type === 'jump') {
+      floatText(ev.x, ev.y - 12, 'AIR!', '#bfe6ff')
+      if (loud) whoosh()
+    } else if (ev.type === 'land') {
+      burst(ev.x, ev.y, 6)
+      if (loud) sound('tick')
+    } else if (ev.type === 'bump') {
+      if (loud) sound('tick')
+    } else if (ev.type === 'gate') {
       floatText(ev.x, ev.y - 12, 'GATE ' + (ev.i + 1), '#bff5d9')
       if (loud) sound('gate')
     } else if (ev.type === 'miss') {
@@ -498,7 +513,7 @@ function renderPanel() {
     note = ''
   const who = esc(course.racer)
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(course.name)}</p><h2>Drop in</h2><p class="lede">${GATES} gates, two timing splits and the clock. ${who} skis wherever you draw.</p>`
+    html = `<p class="kicker">${esc(course.name)}</p><h2>Drop in</h2><p class="lede">${GATES} gates, two timing splits and the clock. ${who} skis wherever you draw.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'count' || phase === 'run' || phase === 'paused') {
     const fresh = run.tick === 0
@@ -508,7 +523,7 @@ function renderPanel() {
         coarse
           ? `Hold your finger where you want ${who} to go: they point that way and turn as hard as the snow lets them. Hold your finger far ahead (or <b>Tuck</b>) for speed, and <b>Brake</b> to slow down.`
           : `Hold the mouse button where you want ${who} to go, or steer with ← and →. Hold ↓ to tuck for speed and ↑ to snowplough.`
-      } Point too sharply at speed and the skis come round in a skid.</p>${challenge}`
+      } Point too sharply at speed and the skis come round in a skid.</p>${specialTip()}${challenge}`
     else if (phase === 'ready') html = `<p class="kicker">Paused at ${fmt(hundredths(run.tick))}</p><h2>Pick up where you left off</h2><p class="lede">Steer or press Go and ${who} carries straight on.</p>`
     else if (phase === 'paused') html = `<p class="kicker">${fmt(hundredths(run.tick))}</p><h2>Paused</h2><p class="lede">The clock is stopped.</p>`
     else html = `<p class="kicker">${run.gates.filter((x) => x).length} of ${GATES} gates</p><h2>Go, ${who}!</h2><p class="lede">Straight down the fall line is quickest. Tuck on the long stretches; ease into the turns.</p>`

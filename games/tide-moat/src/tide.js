@@ -4,7 +4,7 @@
 // the top. Water standing against the castle washes its sand away.
 //
 // Only + - * / and sqrt, so a game replays exactly from its trenches.
-import { GW, GH, CELL, SEA_ROWS, WAVES, WAVE_TICKS, DIG, WALL, carve, idx, PARTS } from './beach.js'
+import { GW, GH, CELL, SEA_ROWS, WAVES, WAVE_TICKS, DIG, WALL, carve, idx, PARTS, seaColumns } from './beach.js'
 
 export const TPS = 30
 export const MAX_POINTS = 160
@@ -100,19 +100,22 @@ export function preview(b, t, paths) {
   return p
 }
 
-// Every cell the sea can reach at a level: where a wave's biggest surge comes to.
-export function flood(height, level) {
+// Every cell the sea can reach at a level: where a wave's biggest surge comes
+// to. On a storm day the level is higher toward one side (see seaColumns).
+export function flood(height, level, b = null) {
   const N = GW * GH
+  const cs = b ? seaColumns(b, level) : null
+  const lv = (j) => (cs ? cs[j % GW] : level)
   const seen = new Uint8Array(N),
     queue = new Int32Array(N)
   let qa = 0,
     qb = 0
-  for (let i = (GH - SEA_ROWS) * GW; i < N; i++) if (height[i] < level) (seen[i] = 1), (queue[qb++] = i)
+  for (let i = (GH - SEA_ROWS) * GW; i < N; i++) if (height[i] < lv(i)) (seen[i] = 1), (queue[qb++] = i)
   while (qa < qb) {
     const i = queue[qa++],
       x = i % GW
     for (const j of [x > 0 ? i - 1 : -1, x < GW - 1 ? i + 1 : -1, i - GW, i + GW])
-      if (j >= 0 && j < N && !seen[j] && height[j] < level) (seen[j] = 1), (queue[qb++] = j)
+      if (j >= 0 && j < N && !seen[j] && height[j] < lv(j)) (seen[j] = 1), (queue[qb++] = j)
   }
   return seen
 }
@@ -139,25 +142,27 @@ function water(b, t, sea, washing) {
   // over a wall only when it's higher than the wall.
   const seaCells = t.sea || (t.sea = new Uint8Array(N))
   const queue = t.queue || (t.queue = new Int32Array(N))
+  // The sea's level in each column: the same everywhere but on a storm day.
+  const cs = seaColumns(b, sea, t.cols || (t.cols = new Float64Array(GW)))
   seaCells.fill(0)
   let qa = 0,
     qb = 0
   for (let i = (GH - SEA_ROWS) * GW; i < N; i++)
-    if (H[i] < sea) {
+    if (H[i] < cs[i % GW]) {
       seaCells[i] = 1
       queue[qb++] = i
     } else W[i] = 0
   while (qa < qb) {
     const i = queue[qa++]
     const x = i % GW
-    if (x > 0 && !seaCells[i - 1] && H[i - 1] < sea) (seaCells[i - 1] = 1), (queue[qb++] = i - 1)
-    if (x < GW - 1 && !seaCells[i + 1] && H[i + 1] < sea) (seaCells[i + 1] = 1), (queue[qb++] = i + 1)
-    if (i >= GW && !seaCells[i - GW] && H[i - GW] < sea) (seaCells[i - GW] = 1), (queue[qb++] = i - GW)
-    if (i < N - GW && !seaCells[i + GW] && H[i + GW] < sea) (seaCells[i + GW] = 1), (queue[qb++] = i + GW)
+    if (x > 0 && !seaCells[i - 1] && H[i - 1] < cs[x - 1]) (seaCells[i - 1] = 1), (queue[qb++] = i - 1)
+    if (x < GW - 1 && !seaCells[i + 1] && H[i + 1] < cs[x + 1]) (seaCells[i + 1] = 1), (queue[qb++] = i + 1)
+    if (i >= GW && !seaCells[i - GW] && H[i - GW] < cs[x]) (seaCells[i - GW] = 1), (queue[qb++] = i - GW)
+    if (i < N - GW && !seaCells[i + GW] && H[i + GW] < cs[x]) (seaCells[i + GW] = 1), (queue[qb++] = i + GW)
   }
   for (let q = 0; q < qb; q++) {
     const i = queue[q]
-    W[i] = sea - H[i]
+    W[i] = cs[i % GW] - H[i]
   }
   t.seaLevel = sea
   // The stream.

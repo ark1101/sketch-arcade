@@ -7,7 +7,7 @@
 // the silver shoals hide a fish from the barracuda, never from a moray.
 //
 // Only + - * / and sqrt, so a swim replays exactly from its input log.
-import { AW, AH, RIDGES, MORAY_R, SENSE_R, SHOAL_R, HOME_R, inKelp, shoalAt, blocked, ridgeY } from './reef.js'
+import { AW, AH, RIDGES, MORAY_R, SENSE_R, SHOAL_R, HOME_R, inKelp, shoalAt, blocked, ridgeY, underTurtle } from './reef.js'
 
 export const TPS = 30
 export const LIMIT = 60 * TPS
@@ -113,6 +113,7 @@ const near2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)
 
 export function hidden(f, fish, tick) {
   if (inKelp(f, fish.x, fish.y)) return true
+  if (f.turtle && underTurtle(f, fish, tick)) return true
   for (const sh of f.shoals) {
     const c = shoalAt(sh, tick)
     if (near2(fish, c) < SHOAL_R * SHOAL_R) return true
@@ -283,7 +284,7 @@ export function step(f, s, input = null) {
     const e = s.morays[k],
       hole = f.morays[k]
     if (e.state === 'idle') {
-      if (line.some((m) => m.state === 'swim' && near2(m, hole) < MORAY_R * MORAY_R)) {
+      if (line.some((m) => m.state === 'swim' && near2(m, hole) < MORAY_R * MORAY_R && !(f.turtle && underTurtle(f, m, T)))) {
         e.state = 'windup'
         e.t = M_WINDUP
       }
@@ -293,6 +294,7 @@ export function step(f, s, input = null) {
           bd = (MORAY_R + 2) * (MORAY_R + 2)
         for (const m of line) {
           if (m.state !== 'swim' && m.state !== 'join') continue
+          if (f.turtle && underTurtle(f, m, T)) continue
           const dd = near2(m, hole)
           if (dd < bd) {
             bd = dd

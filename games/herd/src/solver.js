@@ -20,6 +20,8 @@ export function planStep(field, h, r = () => 0.5) {
     group = h.sheep.filter((s) => !s.penned)
   }
   if (!group.length) group = h.sheep.filter((s) => !s.penned)
+  // A stubborn sheep is fetched last, on her own.
+  if (group.some((s) => !s.stubborn)) group = group.filter((s) => !s.stubborn)
   let cx = 0,
     cy = 0
   for (const s of group) {

@@ -9,6 +9,7 @@ import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
 import { makeBoard, fetchLeaders, fmtScore, place, flagWatch, sentRun } from './board.js'
 import { tidy } from './tidy.js'
+import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START } from './specials.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -305,6 +306,19 @@ function statsLine(it) {
   return parts.join(' · ')
 }
 
+// A cabinet's special day: today's, or which day of the week it comes round.
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+function specialLine(it) {
+  const sp = SPECIALS.find((s) => s.game === it.id)
+  if (!sp) return ''
+  if (specialOn(it.id, today)) return `<p class="facts special"><b>Today only: ${esc(sp.name)}.</b> ${esc(sp.blurb)}</p>`
+  // The next one: the first on or after today, never before the start.
+  let next = today < SPECIALS_START ? SPECIALS_START : today
+  while (!specialOn(it.id, next)) next = new Date(Date.parse(next + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)
+  const date = new Date(next + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return `<p class="facts quiet">Next special day: ${esc(sp.name)}, ${WEEKDAYS[sp.dow].slice(0, 3)} ${date}</p>`
+}
+
 function tickerText() {
   const fj = gameStats('frame-job'),
     fb = gameStats('firebreak'),
@@ -315,7 +329,7 @@ function tickerText() {
     tm = gameStats('tide-moat'),
     mn = gameStats('minnow'),
     fl = floodlightSave()
-  const bits = ['WELCOME TO SKETCH ARCADE', 'NEW! FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
+  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), 'NEW! FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -475,6 +489,7 @@ function renderCard() {
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
       if (line) facts = `<p class="facts">${esc(line)}</p>`
+      facts += specialLine(it)
       facts += boardStrip(it)
     } else {
       kicker = `<span class="kicker pink">Coming soon</span>`
@@ -1041,6 +1056,7 @@ function frame(now) {
     shop: { items: SHOP, owned: shop.owned, browse, tickets: ticketCount, bellAt, print },
     insert,
     daily: dailyDay !== today,
+    specials: Object.fromEntries(specialsOn(today).map((s) => [s.game, s.tag])),
     worldWidth,
   }
   g.save()

@@ -1,6 +1,6 @@
 // Herd: game flow, working the dog live, panels, saving and sharing.
 import { makeField, AW, AH } from './field.js'
-import { newHerd, step, stepLog, progress, play, scoreOf, recorder, TPS, LIMIT, PEN_POINTS, TIME_POINTS } from './flock.js'
+import { newHerd, step, stepLog, progress, play, scoreOf, recorder, TPS, LIMIT, PEN_POINTS, TIME_POINTS, BLACK_POINTS } from './flock.js'
 import { encodeLog, decodeLog } from './codec.js'
 import { paintGround, paintFences } from './paint.js'
 import { draw, updateEffects, resetEffects, floatText } from './render.js'
@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 
@@ -443,13 +444,19 @@ function renderBoard() {
 </ul>`
 }
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && field.stubborn ? specialOn('herd', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} Pen her for ${BLACK_POINTS} extra.</p>` : ''
+}
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
   const dogName = esc(field.dogName)
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(field.name)}</p><h2>Bring them in</h2><p class="lede">Twelve sheep, two gates and a pen, and ${dogName} is ready to work.</p>`
+    html = `<p class="kicker">${esc(field.name)}</p><h2>Bring them in</h2><p class="lede">Twelve sheep, two gates and a pen, and ${dogName} is ready to work.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'run' || phase === 'paused') {
     const where = herd.gate < field.fences.length ? (herd.gate === 0 ? 'Through the first gate' : 'Through the second gate') : 'Into the pen'
@@ -460,7 +467,7 @@ function renderPanel() {
         coarse
           ? `Touch the field and hold: ${dogName} runs to your finger and lies down when you let go. Tap with a second finger, or <b>Bark</b>, to put the wind up every sheep near her.`
           : `Hold the mouse button on the field and ${dogName} runs to the pointer; let go and she lies down. Arrow keys work too. <b>Bark</b> with Space or the right button.`
-      } The clock starts when she does.</p>${challenge}`
+      } The clock starts when she does.</p>${fresh ? specialTip() : ''}${challenge}`
     else if (phase === 'run') html = `<p class="kicker">${where}</p><h2>Away, ${dogName}!</h2><p class="lede">Sheep run from her and stick together. Come at them from behind to drive them on, from the side to turn them.</p>`
     else html = `<p class="kicker">${where}</p><h2>Paused</h2><p class="lede">${dogName} waits for you.</p>`
     controls =
@@ -475,7 +482,9 @@ function renderPanel() {
     const kick = retry ? 'Just for fun' : mode === 'practice' ? 'Practice' : prettyDay(day)
     const verdict = r.all ? (r.left >= 60 ? 'Champion dog' : 'All penned') : r.penned >= 9 ? 'Nearly there' : r.penned ? 'Some strays' : 'Sheep everywhere'
     html = `<p class="kicker ${r.all ? '' : 'gold'}">${kick} · ${mmss(r.herd.tick)}</p><h2>${verdict}</h2>
-<div class="ledger"><div><span>Sheep penned · ${r.penned} × ${PEN_POINTS}</span><span>${r.penned * PEN_POINTS}</span></div><div><span>${r.all ? 'Time to spare · ' + r.left + ' s × ' + TIME_POINTS : 'Time bonus · needs all ' + r.of}</span><span>${r.left * TIME_POINTS}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
+<div class="ledger"><div><span>Sheep penned · ${r.penned} × ${PEN_POINTS}</span><span>${r.penned * PEN_POINTS}</span></div><div><span>${r.all ? 'Time to spare · ' + r.left + ' s × ' + TIME_POINTS : 'Time bonus · needs all ' + r.of}</span><span>${r.left * TIME_POINTS}</span></div>${
+      field.stubborn ? `<div><span>Black sheep penned${r.black ? '' : ' · still out'}</span><span>${r.black * BLACK_POINTS}</span></div>` : ''
+    }<div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`

@@ -40,6 +40,34 @@
 - **Share pictures:** every daily game makes a framed PNG of the finished map, to
   save or share, like Frame Job's card.
 
+## Special days, shipped
+
+From Friday 18 December 2026, each daily game except Frame Job has one day a
+week when its level comes with something extra. Days before then never do, so
+old runs replay exactly; practice levels never do either. The schedule lives in
+`arcade/specials.js`, and each extra comes from its own random numbers, so the
+level is otherwise the one the day would have had.
+
+- **Picnic Sunday** (Ant Trail): a dropped sandwich between the pebble rows. Ants
+  on the trail out that pass it take a sandwich crumb home, worth two, while the
+  24 last.
+- **Gusty Monday** (Firebreak): three gusts a fire, each swinging the wind 45° and
+  whipping it up to a gale for two and a half seconds, with three seconds'
+  warning in the panel.
+- **Black Sheep Tuesday** (Herd): the black sheep won't flock. She drifts off on
+  her own and only runs when the dog is close. Penning her is worth 100 extra.
+- **Mogul Wednesday** (Downhill Line): two fields of bumps across the piste. Hit
+  one fast and you fly over trees and rocks with no steering; slow, it knocks
+  speed off.
+- **Storm Thursday** (Tide Moat): the sea stands higher on one side of the beach
+  and every surge comes in bigger. Rain, and a marker for the swell's side.
+- **Turtle Friday** (Minnow): a sea turtle cruises a slow loop up the reef and
+  back. Fish in her shadow are safe from barracudas and morays alike.
+- **Salt Saturday** (Snowplow): heavier snow all night, but the first six streets
+  cleared get salted and stay clear.
+- The hub announces the day's special on the ticker and flashes it on that
+  cabinet's screen; every cabinet's card says when its next one is.
+
 ## The arcade, later
 
 - **Weekly board:** each player's best total across the week. Player ids are
@@ -139,27 +167,21 @@ deterministic so the board can replay its runs.
 
 ## Firebreak, later
 
-- **More weather:** gusts that change the wind's strength mid-burn, or a second
-  lightning strike.
+- **More weather:** a second lightning strike.
 
 ## Snowplow, later
 
 - **A call on the radio.** Halfway through the night, a tree comes down or a
   hospital calls for a street, and the rest of the route has to be redrawn, like
   Firebreak's wind shift.
-- **Salt.** A limited load of salt that keeps a street clear of new snow.
 
 ## Herd, later
 
-- **A stubborn sheep.** The black sheep wanders off on its own unless the dog
-  keeps an eye on it.
 - **Weather.** Rain makes the flock bunch up; a gusty day spooks them.
 - **More fields.** Three gates, a stream with a bridge, or a lane between hedges.
 
 ## Downhill Line, later
 
-- **Moguls.** A bumpy band that throws you in the air if you hit it fast, and you
-  can't turn while you're flying.
 - **Weather.** Flat light that hides the ice until you're on it, or fresh snow that
   slows the whole run.
 - **Course types.** A giant slalom with wider gates and faster turns, or a super-G
@@ -167,8 +189,6 @@ deterministic so the board can replay its runs.
 
 ## Ant Trail, later
 
-- **Two foods.** A second, smaller treat on the far side of the garden, worth a
-  detour once the first runs low.
 - **Ants that learn.** Trails that fade unless ants walk them, so a long detour
   weakens over the day.
 
@@ -176,8 +196,6 @@ deterministic so the board can replay its runs.
 
 - **Driftwood.** A plank washed up on the beach that you can drag into place as a
   dam, once per day.
-- **A storm day.** Waves that come in at an angle, so one side of the castle takes
-  the worst of it.
 
 ## Floodlight, shipped since launch
 
@@ -205,5 +223,3 @@ deterministic so the board can replay its runs.
 
 - **Night reef.** A dark day where only the glowing plankton near the minnow lights
   the way, and the barracuda's eyes shine.
-- **A turtle.** A big slow turtle on a path of its own that the school can hide
-  beside, like a moving rock.

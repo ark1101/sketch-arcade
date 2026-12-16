@@ -22,7 +22,9 @@ export function newColony(f) {
   const ants = []
   for (let i = 0; i < ANTS; i++)
     ants.push({ i, x: f.nest.x, y: f.nest.y, hx: 0, hy: -1, mode: 'nest', carry: false, si: 0, st: 0, end: false, stun: 0, jam: 0, wob: (i * 37) % 64, trips: 0 })
-  return { tick: 0, ants, trails: [null, null], crumbs: 0, lost: 0, picked: 0, released: 0, rained: false, done: false, events: [] }
+  const c = { tick: 0, ants, trails: [null, null], crumbs: 0, lost: 0, picked: 0, released: 0, rained: false, done: false, events: [] }
+  if (f.picnic) c.sandwich = f.picnic.crumbs // sandwich crumbs left
+  return c
 }
 
 // Global nearest point on a trail, for an ant joining it.
@@ -263,6 +265,20 @@ export function step(f, c) {
       continue
     }
     // Arrivals.
+    if (a.mode === 'out' && c.sandwich > 0) {
+      const sx = a.x - f.picnic.x,
+        sy = a.y - f.picnic.y
+      if (sx * sx + sy * sy < (f.picnic.r + 2) * (f.picnic.r + 2)) {
+        c.sandwich--
+        a.carry = 2
+        a.mode = 'home'
+        c.picked++
+        c.events.push({ type: 'pick', x: a.x, y: a.y, tick: c.tick, sandwich: true })
+        join(a, c.trails[1])
+        if (!c.trails[1] && !why) why = 'food'
+        continue
+      }
+    }
     if (a.mode === 'out') {
       const fx = a.x - f.food.x,
         fy = a.y - f.food.y
@@ -278,9 +294,9 @@ export function step(f, c) {
       const nx = a.x - f.nest.x,
         ny = a.y - f.nest.y
       if (nx * nx + ny * ny < (NEST_R + 1) * (NEST_R + 1)) {
+        c.crumbs += a.carry === 2 ? 2 : 1
         a.carry = false
         a.trips++
-        c.crumbs++
         a.mode = 'out'
         c.events.push({ type: 'drop', x: a.x, y: a.y, tick: c.tick })
         join(a, c.trails[0])

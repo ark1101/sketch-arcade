@@ -432,7 +432,7 @@ function compass(g, view) {
       R(g, cx + x, cy + y, 1, 1, q > 10.5 ? '#07060d' : q > 9.5 ? '#3a4466' : 'rgba(12,14,30,0.78)')
     }
   drawText(g, 'N', cx - 1, cy - 9, '#8f9abb')
-  const col = ['', '#f6f3ea', '#ffd36b', '#ff9a3c'][view.wind.strength]
+  const col = ['', '#f6f3ea', '#ffd36b', '#ff9a3c', '#ff5d3c'][view.wind.strength]
   const wob = Math.sin(view.now * 3) * 0.05 * view.wind.strength
   const dx = Math.sin(a + wob),
     dy = -Math.cos(a + wob)

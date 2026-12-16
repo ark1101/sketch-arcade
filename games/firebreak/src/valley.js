@@ -3,6 +3,7 @@
 import { rng, int, pick } from './rng.js'
 import { COLS, ROWS, N, GRASS, BRUSH, FOREST, CABIN, ROCK, WATER, ROAD, DIRS, idx, inside, line4 } from './land.js'
 import { arrive, runTo, simulate, HEAD, SHIFT, LIMIT } from './fire.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 const PLACES_A = ['Cedar', 'Juniper', 'Aspen', 'Larch', 'Sage', 'Hollow', 'Bracken', 'Elk', 'Owl', 'Fox', 'Copper', 'Willow', 'Thistle', 'Granite', 'Bluebell', 'Antler']
 const PLACES_B = ['Valley', 'Hollow', 'Flats', 'Basin', 'Gulch', 'Meadows', 'Draw', 'Bottoms', 'Park', 'Bend']
@@ -101,7 +102,22 @@ export function makeValley(seed) {
     if (v.trialBurn >= 0.3 && simulate(v).cabinsSaved <= v.cabins.length - 2) break
   }
   delete v.trialBurn
+  if (specialOn('firebreak', seed)) v.gusts = gustsFor(seed, v.wind)
   return v
+}
+
+// Gusty Monday: three gusts, one before the wind turns and two after. Each
+// swings the wind 45 degrees and whips it up for a few seconds. They come from
+// their own random numbers, so the valley is the same one it would have been.
+export const GUST_T = 75 // ticks a gust lasts
+export const GUST_WARN = 90 // ticks of warning before one
+function gustsFor(seed, wind) {
+  const r = rng('firebreak:gusts:' + seed)
+  const at = [int(r, HEAD + 150, SHIFT - 120), int(r, SHIFT + 180, SHIFT + 600), int(r, SHIFT + 750, SHIFT + 1300)]
+  return at.map((t) => {
+    const w = wind[t < SHIFT ? 0 : 1]
+    return { at: t, len: GUST_T, wind: { dir: (w.dir + (r() < 0.5 ? 1 : 7)) % 8, strength: Math.min(4, w.strength + 2) } }
+  })
 }
 
 function build(seed, attempt) {

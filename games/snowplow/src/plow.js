@@ -20,6 +20,7 @@ export function snowAt(town, t) {
 }
 
 export function depthOf(town, run, e, t) {
+  if (run.saltAt && run.saltAt[e] >= 0) return 0 // salted: new snow melts
   const p = run.plowedAt[e]
   return p < 0 ? town.depth[e] + snowAt(town, t) : snowAt(town, t) - snowAt(town, p)
 }
@@ -37,11 +38,15 @@ export function newRun(town) {
     plowedAt: new Int16Array(EDGES).fill(-1),
     firstAt: new Int16Array(EDGES).fill(-1),
     moves: [],
+    // Salt Saturday: grit left, and when each street was salted.
+    ...(town.salt ? { salt: town.salt, saltAt: new Int16Array(EDGES).fill(-1) } : {}),
   }
 }
 
 export function cloneRun(run) {
-  return { ...run, plowedAt: run.plowedAt.slice(), firstAt: run.firstAt.slice(), moves: run.moves.slice() }
+  const c = { ...run, plowedAt: run.plowedAt.slice(), firstAt: run.firstAt.slice(), moves: run.moves.slice() }
+  if (run.saltAt) c.saltAt = run.saltAt.slice()
+  return c
 }
 
 // Why a move can't be made, or null if it can.
@@ -69,6 +74,12 @@ export function move(town, run, d) {
   run.fuel -= 1
   run.plowedAt[e] = run.t
   if (fresh) run.firstAt[e] = run.t
+  // The first streets cleared get the salt, and stay clear from then on.
+  const salted = fresh && run.salt > 0
+  if (salted) {
+    run.salt--
+    run.saltAt[e] = run.t
+  }
   run.at = to
   let refuel = 0
   if (to === town.gas && run.fuel < town.tank) {
@@ -76,7 +87,7 @@ export function move(town, run, d) {
     run.t += refuel
     run.fuel = town.tank
   }
-  run.moves.push({ d, from, to, e, t0, t1: t0 + cost, fresh, refuel, fuel: run.fuel })
+  run.moves.push({ d, from, to, e, t0, t1: t0 + cost, fresh, refuel, fuel: run.fuel, ...(salted ? { salted } : {}) })
   return true
 }
 
