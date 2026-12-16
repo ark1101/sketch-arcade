@@ -1,8 +1,8 @@
 # Sketch Arcade
 
-A small pixel-art web arcade: eight daily games and one story game. Four of the
-dailies have you sketch a plan and watch it play out; the other four you play live.
-The story game is a rail shooter in a drowned city. Every daily has a shared
+A small pixel-art web arcade: nine daily games and one story game. Four of the
+dailies have you sketch a plan and watch it play out, four you play live, and one
+goes a turn at a time, with the wind taking its turn after yours. The story game is a rail shooter in a drowned city. Every daily has a shared
 hi-score board, and every run can be shared and watched.
 
 **Play it:** https://ark1101.github.io/sketch-arcade/
@@ -19,6 +19,7 @@ hi-score board, and every run can be shared and watched.
 | **Ant Trail**: a daily ant colony. Lay one scent trail out and one home, and keep forty ants out of a traffic jam. | Playable |
 | **Tide Moat**: a daily sandcastle. Dig trenches to steer a stream and hold back four rising waves. | Playable |
 | **Minnow**: a daily reef. Steer a little fish home live, gather its lost family, and dart past barracudas and morays. | Playable |
+| **Lamplighter**: a daily night, turn by turn. Light the town's lamps one step at a time while the wind blows them out, and stand in its way. | Playable |
 | **Floodlight**: a story-mode rail shooter. Duck, shoot and loot your way through a drowned neon city, and choose when to get out. Four missions and a finale. | Playable |
 
 ## The arcade floor
@@ -88,11 +89,12 @@ a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files
 
 ### Special days
 
-From Friday 18 December 2026, seven of the daily games have a special day each
+From Friday 18 December 2026, every daily game but Frame Job has a special day each
 week: **Picnic Sunday** in Ant Trail (a sandwich worth double), **Gusty Monday** in
 Firebreak (gusts that swing the wind round), **Black Sheep Tuesday** in Herd (a
 sheep that won't flock), **Mogul Wednesday** in Downhill Line (bumps that throw you
-in the air), **Storm Thursday** in Tide Moat (a swell from one side), **Turtle
+in the air) and **Wet Wednesday** in Lamplighter (two showers drifting across town),
+**Storm Thursday** in Tide Moat (a swell from one side), **Turtle
 Friday** in Minnow (a turtle whose shadow is safe) and **Salt Saturday** in
 Snowplow (salted streets stay clear). The hub's ticker and that cabinet's screen
 say which one is on today.
@@ -596,6 +598,53 @@ Everything below lives in `games/minnow/`.
 | `src/paint.js` | The reef, painted once per day: sand tinted by the water, ripples, seagrass, brain coral, staghorn, plate coral and sea fans, boulders, shells and the anemone's rock. |
 | `src/render.js` | Each frame: rolling caustic light, bubbles, swaying kelp, the anemone, silver shoals, the lost fish, the line of minnows wagging along the trail, barracudas and morays with their tells, where you're steering, the dart and its cooldown, and the overlays (what the barracuda sees, moray reach, shoal tracks). |
 | `src/main.js` | Game flow, live input (pointer, keys, dart), pause and resume, replays, panels, saving and sharing. |
+
+## Lamplighter
+
+A town of eight gas lamps, and a long windy night. Light them at dusk and keep as
+many burning as you can until dawn. It goes a turn at a time: you take one step,
+then the wind takes its turn, and you can see every gust coming. Everyone gets the
+same town and the same wind each day; practice towns are random.
+
+### How to play
+
+- **One step a turn.** Step north, south, east or west, or wait. Her pole lights the
+  lamp she's standing at and any lamp right beside her. The night is 36 turns, from
+  6 PM to 6 AM.
+- **Then the wind.** Each gust blows in from the edge of town along one street and
+  puts out every lit lamp in its way until it hits a house. Water doesn't stop it.
+  The wind gets up as the night goes on, and the side it mostly blows from changes
+  every three hours.
+- **You can see it coming.** Bright arrows at the edge of town are the gusts after
+  your next step, with the lamps they'll reach marked; dim arrows are the step
+  after that.
+- **Stand in the way.** A gust stops at her, so the lamps behind her and the one
+  she's at stay lit.
+- **Glow.** After each turn, every lamp still burning adds one, so light them early
+  and keep them lit. Eight lamps burning all night would be 288.
+- **Wet Wednesday.** Two showers drift across town, a tile a turn. Lamps under the
+  rain go out, except the one she's standing at.
+- **Keys.** Arrows or WASD step, Space waits. Or tap a street, or swipe.
+
+Share links carry the night's moves (`#day/2026-12-16/142/1zzneen…`), one letter a
+turn, so a friend's night replays exactly to check the score and can be watched at
+one, two or four times speed. The share text is a lit bulb for each lamp burning at
+dawn and a dark one for each that isn't.
+
+### How it works
+
+Everything below lives in `games/lamplighter/`.
+
+| File | Job |
+| --- | --- |
+| `src/town.js` | Builds a day's town from its seed on a 7 × 9 grid: streets carved from a few long lines, alleys and a square, sometimes a canal with bridges, the lodge where she starts, and eight lamps on streets the wind can reach, none side by side or corner to corner. Then the whole night's wind: how many gusts each turn and from which side, picking only streets with a lamp in reach and never the same one two turns running. Also Wet Wednesday's showers and where a gust's path stops. |
+| `src/night.js` | The rules: a step, lighting, every gust and shower, and the glow. Whole numbers only, so a night replays exactly from its moves. Also what the next turn's wind would put out from any tile, which the telegraph draws. |
+| `src/solver.js` | A beam search over the night (where she is and which lamps are lit), and a stroll bot that walks to the nearest dark lamp and ignores the wind. The tests check that reading the wind beats strolling by a clear margin every day. |
+| `src/codec.js` | The night's moves behind a `1` version mark. |
+| `src/verify.js` | Replays a code and returns its glow; the hi-score server uses it. |
+| `src/paint.js` | The town, painted once per day: cobbles, terraced roofs with chimneys and skylights, the canal and bridges, the field round the edge; and the lamp posts, the lamplighter and her pole, and the rain clouds. |
+| `src/render.js` | Each frame: the sky darkening, then paling towards dawn, a darkness layer with a pool cut out round every lit lamp and her pole, warm light added back, the wind's arrows and paths, the lamps in danger, where she can step, and the gusts, puffs of smoke and sparks as each turn plays out. |
+| `src/main.js` | Game flow, a turn's animation, input (keys, taps, swipes and the pad), replays, panels, saving and sharing. |
 
 ## Floodlight
 

@@ -7,7 +7,7 @@
 - **Into the machine:** insert a coin and the view falls into the cabinet's screen;
   the game powers on like a CRT. Its arcade button zooms back out.
 - **One folder per game** (`games/frame-job/`), and old Frame Job links redirect.
-- **Coming-soon cabinets** spit your coin back out (all nine are playable now, but
+- **Coming-soon cabinets** spit your coin back out (all ten are playable now, but
   the code's still there for the next one).
 - **Firebreak** is the second playable cabinet.
 - **Snowplow** is the third, **Herd** the fourth, **Downhill Line** the fifth,
@@ -15,6 +15,10 @@
 - **Floodlight** is the ninth, and the first story game: a rail shooter with an
   extraction twist, four missions and a finale. Its cabinet shows missions cleared
   and best run, and each mission cleared prints tickets.
+- **Lamplighter** is the tenth, and the first daily game that goes a turn at a
+  time: one step to light the town's lamps, then the wind takes its turn. It
+  counts towards the every-game-finished ticket bonus only from 17 December, so a
+  new cabinet never takes back a day you'd already earned.
 - **Things to play with:** daily tokens, a prize claw with a prize shelf, a jukebox
   with three original songs, dropped tokens on the carpet, a napping cat, a neon sign
   and an LED ticker with your stats.
@@ -84,6 +88,9 @@ level is otherwise the one the day would have had.
   back. Fish in her shadow are safe from barracudas and morays alike.
 - **Salt Saturday** (Snowplow): heavier snow all night, but the first six streets
   cleared get salted and stay clear.
+- **Wet Wednesday** (Lamplighter): two showers drift across town a tile a turn,
+  from turns 8 and 21. Lamps under the rain go out, except the one she's at. It
+  shares Wednesday with Downhill Line's moguls.
 - The hub announces the day's special on the ticker and flashes it on that
   cabinet's screen; every cabinet's card says when its next one is.
 
@@ -136,12 +143,17 @@ it found, and what was done:
 ## Other games to explore
 
 Every game from the original list is built: Firebreak, Snowplow, Herd, Downhill
-Line, Ant Trail, Tide Moat and Minnow (see the README). The arcade now has two kinds
-of daily game: plan-then-watch (Frame Job, Snowplow, Ant Trail, Tide Moat: draw a
-plan, watch it play out, redraw) and live (Firebreak, Herd, Downhill Line, Minnow:
-steer in real time on a deterministic clock that records every input). A new game
-should have a loop of its own rather than reskin one of those, and must still be
-deterministic so the board can replay its runs.
+Line, Ant Trail, Tide Moat and Minnow (see the README). The arcade now has three
+kinds of daily game: plan-then-watch (Frame Job, Snowplow, Ant Trail, Tide Moat:
+draw a plan, watch it play out, redraw), live (Firebreak, Herd, Downhill Line,
+Minnow: steer in real time on a deterministic clock that records every input) and
+turn by turn (Lamplighter: one move, then the world's move, all of it shown in
+advance). A new game should have a loop of its own rather than reskin one of those,
+and must still be deterministic so the board can replay its runs.
+
+Loops not tried yet: a game you build up over the week, a two-player daily where
+you race a friend's ghost on the same board, and a game played on a single screen
+with no map at all (a word or number puzzle).
 
 ## Daily games, reworked to play live
 
@@ -231,6 +243,13 @@ deterministic so the board can replay its runs.
 
 - **More stash**: a second sidearm for bosses, a scope that slows the bracket you
   aim at.
+
+## Lamplighter, later
+
+- **Undo in practice.** Practice towns could allow a step back; dailies shouldn't.
+- **More weather.** Fog that hides the dim arrows, or a lull where nothing blows
+  for three turns, as other special days if Wednesday gets crowded.
+- **A lamp that's hard to light:** an oil lamp that needs two turns beside it.
 
 ## Minnow, later
 

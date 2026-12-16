@@ -656,7 +656,7 @@ function drawCabinet(g, item, v) {
   const label = item.status === 'play' ? (selected ? SCREEN_LABELS.start : null) : SCREEN_LABELS.demo
   drawScreen(sc.g, item.id, t + v.i * 1.7, {
     label: v.insert?.id === item.id ? SCREEN_LABELS.credit : label,
-    title: item.status === 'play' ? item.marquee.join(' ') : null,
+    title: item.status === 'play' ? item.marquee : null,
     score: v.insert?.id === item.id ? null : v.scores?.[item.id],
     color: item.color,
     special: v.specials?.[item.id] ?? null,

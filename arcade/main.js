@@ -199,7 +199,7 @@ function savedDays(prefix, points) {
 }
 // Downhill Line is a race: its score is a time in hundredths, and lower wins.
 const TIMED = new Set(['downhill'])
-const SCORED = new Set(['firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow'])
+const SCORED = new Set(['firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow', 'lamplighter'])
 const secs = (h) => {
   const m = Math.floor(h / 6000),
     rest = h % 6000
@@ -272,6 +272,14 @@ const STATS_WORDS = {
     best: 'Best swim',
     unit: ['swim', 'swims'],
   },
+  lamplighter: {
+    none: 'No lamps lit yet. Tonight’s town is waiting for dusk.',
+    today: 'Tonight',
+    notYet: 'Tonight’s town is still dark',
+    best: 'Brightest night',
+    points: 'glow',
+    unit: ['night', 'nights'],
+  },
   downhill: {
     none: 'No runs yet. Today’s course is freshly groomed.',
     today: 'Today',
@@ -335,6 +343,9 @@ function specialLine(it) {
   return `<p class="facts quiet">Next special day: ${esc(sp.name)}, ${WEEKDAYS[sp.dow].slice(0, 3)} ${date}</p>`
 }
 
+// Whether a daily game counts towards a full day on `day`.
+const dueOn = (it, day) => !it.since || it.since <= day
+
 // Games with a shared hi-score board: every daily puzzle, and Floodlight's arcade run.
 const boarded = (id) => !!STATS_WORDS[id] || id === 'floodlight'
 
@@ -347,8 +358,9 @@ function tickerText() {
     at = gameStats('ant-trail'),
     tm = gameStats('tide-moat'),
     mn = gameStats('minnow'),
+    ll = gameStats('lamplighter'),
     fl = floodlightSave()
-  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), 'NEW! FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME']
+  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), 'NEW! LAMPLIGHTER: ONE STEP, THEN THE WIND', 'FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME', 'LAMPLIGHTER: STAND IN THE WIND']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -357,9 +369,10 @@ function tickerText() {
   if (at.best) bits.push('YOUR BIGGEST HAUL: ' + at.best + ' CRUMBS')
   if (tm.best) bits.push('YOUR BEST CASTLE: ' + tm.best + '% STANDING')
   if (mn.best) bits.push('YOUR BEST SWIM: ' + mn.best + ' PTS')
+  if (ll.best) bits.push('YOUR BRIGHTEST NIGHT: ' + ll.best + ' GLOW')
   if (fl.ending) bits.push(fl.ending === 'open' ? 'FLOODLIGHT: THE LOW CITY IS DRYING OUT' : 'FLOODLIGHT: THE WALL STAYS SHUT')
   else if (fl.cleared) bits.push('FLOODLIGHT: ' + fl.cleared + ' OF 5 MISSIONS CLEARED')
-  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
+  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id] && dueOn(it, today))
   const onBoard = items.filter((it) => playable(it) && boarded(it.id))
   const done = live.filter((it) => gameStats(it.id).today != null).length
   if (done) bits.push(done === live.length ? 'ALL ' + done + ' PUZZLES DONE TODAY. TAKE A BOW, AND ' + TICKETS_PER_FULL_DAY + ' BONUS TICKETS' : 'TODAY: ' + done + ' OF ' + live.length + ' PUZZLES DONE')
@@ -465,16 +478,14 @@ let scores = screenScores()
 function puzzlesDone() {
   return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0) + floodlightSave().cleared
 }
-// Days on which every daily puzzle got finished.
+// Days on which every daily puzzle got finished. A game that arrived later
+// only counts from its first day, so a new cabinet never takes back tickets.
 function fullDays() {
   const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
   if (!live.length) return 0
-  let common = new Set(gameStats(live[0].id).days)
-  for (const it of live.slice(1)) {
-    const d = new Set(gameStats(it.id).days)
-    common = new Set([...common].filter((x) => d.has(x)))
-  }
-  return common.size
+  const days = new Map(live.map((it) => [it.id, new Set(gameStats(it.id).days)]))
+  const any = new Set([...days.values()].flatMap((d) => [...d]))
+  return [...any].filter((d) => live.every((it) => !dueOn(it, d) || days.get(it.id).has(d))).length
 }
 const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH + fullDays() * TICKETS_PER_FULL_DAY
 let ticketCount = 0

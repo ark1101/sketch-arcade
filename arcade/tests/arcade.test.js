@@ -63,7 +63,7 @@ test('every attract screen draws for a whole loop without errors', async () => {
   const { drawScreen, SW, SH } = await import('../screens.js')
   for (const g of GAMES) {
     const c = stubCanvas()
-    for (let t = 0; t < 12; t += 0.37) drawScreen(c.ctx, g.id, t, { label: 'DEMO', title: 'X' })
+    for (let t = 0; t < 12; t += 0.37) drawScreen(c.ctx, g.id, t, { label: 'DEMO', title: ['FLOOD', 'LIGHT'] })
     const bad = c.ctx.calls.filter(([k, a]) => k === 'fillRect' && a.some((v) => !Number.isFinite(v)))
     assert.equal(bad.length, 0, g.id + ' draws only finite rectangles')
     assert.ok(c.ctx.calls.length > 100, g.id + ' draws something')

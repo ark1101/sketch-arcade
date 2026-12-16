@@ -14,7 +14,7 @@ import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const OUT = fileURLToPath(new URL('../assets/preview/', import.meta.url))
-const ALL = ['arcade', 'frame-job', 'firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow', 'floodlight']
+const ALL = ['arcade', 'frame-job', 'firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow', 'lamplighter', 'floodlight']
 const args = process.argv.slice(2)
 const base = args[0]?.startsWith('http') ? args.shift() : 'http://localhost:8000/'
 const ids = args.length ? args : ALL
