@@ -29,7 +29,7 @@ export function encodeLog(log) {
 }
 
 export function decodeLog(code) {
-  if (typeof code !== 'string' || !code.startsWith(PREFIX) || code.length > 4000) return null
+  if (typeof code !== 'string' || !code.startsWith(PREFIX) || code.length > 8000) return null
   const log = []
   let t = 0,
     z = 0,

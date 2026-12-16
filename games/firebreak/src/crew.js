@@ -151,9 +151,13 @@ export function step(r, cmd = null) {
 export const resultOf = (r) => finish(r.fire, r.turned)
 
 // The input log: [tick, kind, cell], in tick order, where kind is PLAN,
-// UNPLAN or DROP. The recorder turns each tick's orders into entries.
+// UNPLAN or DROP. `note` turns a tick's orders into entries as given. `give`
+// gives an order to a fight and logs it, keeping each tick's entries down to
+// the fewest that reach the same queue, so marking and unmarking the same
+// cells over and over doesn't make the share code grow.
 export function recorder(from = []) {
   const log = from.slice()
+  let base = null // the queue as this tick's orders found it
   return {
     log,
     note(tick, cmd) {
@@ -161,6 +165,33 @@ export function recorder(from = []) {
       for (const c of cmd.plan || []) log.push([tick, PLAN, c])
       if (cmd.drop != null) log.push([tick, DROP, cmd.drop])
       return cmd
+    },
+    give(r, cmd) {
+      const t = r.t + 1
+      if (base?.t !== t) {
+        if (log.length && log[log.length - 1][0] === t) base = null // a resumed tick: leave its entries be
+        else base = { t, queue: r.queue.slice(), work: r.work, drops: [] }
+      }
+      const drops = r.drops
+      command(r, cmd)
+      if (!base) return void this.note(t, cmd)
+      if (r.drops < drops) base.drops.push(cmd.drop)
+      while (log.length && log[log.length - 1][0] === t) log.pop()
+      // The queue is the old cells still in their old order, then the cells
+      // marked this tick. Keep the longest such run of old cells; unmark the
+      // rest and mark the new ones. If the crew lost its progress on the cell
+      // it was digging, unmark that one too, so a replay loses it as well.
+      const old = base.queue,
+        fin = r.queue
+      const at = new Map(old.map((c, k) => [c, k]))
+      const lost = base.work > 0 && r.work === 0
+      let n = 0,
+        last = -1
+      while (n < fin.length && at.has(fin[n]) && at.get(fin[n]) > last && !(lost && fin[n] === old[0])) last = at.get(fin[n++])
+      const keep = new Set(fin.slice(0, n))
+      for (const c of old) if (!keep.has(c)) log.push([t, UNPLAN, c])
+      for (const c of fin.slice(n)) log.push([t, PLAN, c])
+      for (const c of base.drops) log.push([t, DROP, c])
     },
   }
 }

@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return reply(405, { error: 'POST a run.' })
 
   const text = await req.text()
-  if (text.length > 8000) return reply(413, { error: 'That run is too long.' })
+  if (text.length > 16000) return reply(413, { error: 'That run is too long.' })
   let body: Record<string, unknown>
   try {
     body = JSON.parse(text)
@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
   const verify = typeof game === 'string' ? GAMES[game] : undefined
   if (!verify) return reply(400, { error: 'Unknown game.' })
   if (typeof day !== 'string' || !nearToday(day)) return reply(400, { error: "Only today's puzzle goes on the board." })
-  if (typeof code !== 'string' || code.length > 4000 || !/^[A-Za-z0-9_.~-]*$/.test(code))
+  if (typeof code !== 'string' || code.length > 8000 || !/^[A-Za-z0-9_.~-]*$/.test(code))
     return reply(400, { error: 'Bad share code.' })
   if (typeof initials !== 'string' || !okInitials(initials)) return reply(400, { error: 'Pick other initials.' })
   if (typeof player !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(player))

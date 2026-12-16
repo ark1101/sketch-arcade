@@ -209,6 +209,43 @@ test('a fight replays exactly from its log, orders landing in the order given', 
   assert.equal(play(v, [[HEAD + 1, DROP + 1, 1]]), null)
 })
 
+test('orders given over and over compact to the same fight, and a short code', () => {
+  let seed = 1
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+  for (const day of days(FROM, 3)) {
+    const v = makeValley(day)
+    const r = newRun(v),
+      rec = recorder()
+    const cells = [...Array(N).keys()].filter((i) => digCost(v.land[i]) > 0)
+    let given = 0
+    while (!r.done) {
+      const k = rnd() < (r.t === HEAD ? 1 : 0.15) ? 1 + Math.floor(rnd() * 40) : 0
+      for (let j = 0; j < k; j++, given++) {
+        const x = rnd()
+        rec.give(
+          r,
+          x < 0.5
+            ? { plan: [cells[Math.floor(rnd() * cells.length)]] }
+            : x < 0.8 && r.queue.length
+              ? { unplan: [r.queue[Math.floor(rnd() * Math.min(3, r.queue.length))]] }
+              : x < 0.83
+                ? { drop: cells[Math.floor(rnd() * cells.length)] }
+                : x < 0.9
+                  ? { unplan: r.queue.slice() }
+                  : { plan: r.queue.slice(0, 2) },
+        )
+      }
+      step(r)
+    }
+    const res = play(v, rec.log)
+    assert.ok(res.finished && res.used === rec.log.length, day)
+    assert.deepEqual(res.run.fire.start, r.fire.start, day + ': same fire')
+    assert.deepEqual(res.run.fire.dug, r.fire.dug, day + ': same trenches')
+    assert.equal(res.run.drops, r.drops)
+    assert.ok(given > 2000 && encodeLog(rec.log).length < 4000, day + ': ' + given + ' orders, ' + encodeLog(rec.log).length + ' characters')
+  }
+})
+
 test('share codes round-trip and reject junk', () => {
   const log = [
     [HEAD + 1, PLAN, 5],
