@@ -41,7 +41,7 @@ export function updateEffects(dt, view) {
     }
   }
   const run = view.run
-  if (view.moving && !view.reduced && !run.down && !run.done) {
+  if (view.moving && !view.reduced && !run.down && !run.done && !run.air) {
     // Snow kicked off the outside ski: lots in a skid, a little in a carve.
     const rate = run.skid > 0.3 ? 70 : Math.abs(run.lean) > 0.02 && run.s > 0.8 ? 14 : 0
     const want = rate * dt
@@ -78,6 +78,7 @@ function stampTracks(run) {
   }
   for (; trackN < run.trail.length; trackN++) {
     const [x, y, hx, hy, flag] = run.trail[trackN]
+    if (flag === 3) continue // in the air
     const px = -hy,
       py = hx
     if (flag === 2) {
@@ -95,11 +96,21 @@ function stampTracks(run) {
 
 // The skier, from a little above: skis on the snow, body upright over them.
 export function drawSkier(g, sk, jacket, now, alpha = 1) {
+  // In the air the shadow stays on the snow and the skier rises above it.
+  const up = sk.air > 0 ? Math.round(Math.sin(Math.PI * (1 - sk.air / sk.airT)) * sk.airT * 0.35) : 0
   const x = Math.round(sk.x),
     y = Math.round(sk.y)
   g.globalAlpha = alpha
   blob ??= shadowBlob(7, 3)
   g.drawImage(blob, x - 3, y - 1)
+  if (up) {
+    sk = { ...sk, y: sk.y - up }
+    return drawSkierBody(g, sk, jacket, now, alpha, x, y - up)
+  }
+  return drawSkierBody(g, sk, jacket, now, alpha, x, y)
+}
+
+function drawSkierBody(g, sk, jacket, now, alpha, x, y) {
   const dark = '#2a2030'
   if (sk.down) {
     // A tangle of skis and a skier face down in the snow.

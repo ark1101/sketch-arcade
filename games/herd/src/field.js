@@ -2,6 +2,7 @@
 // gate each, a pen at the top, and rocks, trees and a pond in the way. Built
 // from the day's seed.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const AW = 240
 export const AH = 304
@@ -136,6 +137,7 @@ function build(seed, attempt) {
     obstacles,
     names,
     black: int(r, 0, SHEEP - 1),
+    ...(specialOn('herd', seed) ? { stubborn: true } : {}),
   }
 }
 

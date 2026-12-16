@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, setSound, unlock, rain as rainSound, thunder } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -435,13 +436,19 @@ const speedRow = () =>
     .map((v) => btn('speed', v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`))
     .join('')}${btn('skip', 'Skip', 'small', 'ff')}</div>`
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && field.picnic ? specialOn('ant-trail', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} Run the trail out past it and ants take a sandwich crumb straight home, while the ${field.picnic.crumbs} last.</p>` : ''
+}
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
   const foodName = FOODS[field.food.kind].name
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(field.name)}</p><h2>Something tasty</h2><p class="lede">${ANTS} ants, one nest, and ${foodName} at the top of the garden. Lay a scent trail and they’ll follow it.</p>`
+    html = `<p class="kicker">${esc(field.name)}</p><h2>Something tasty</h2><p class="lede">${ANTS} ants, one nest, and ${foodName} at the top of the garden. Lay a scent trail and they’ll follow it.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const first = !steps.length
@@ -460,7 +467,7 @@ function renderPanel() {
       head = 'Fix the trails'
       lede = `New puddles have cut the ground. Redraw either trail, or carry on as they are.`
     }
-    html = `<p class="kicker">${kick} · ${mmss(colony.tick)}</p><h2>${head}</h2><p class="lede">${lede}</p>${challenge}`
+    html = `<p class="kicker">${kick} · ${mmss(colony.tick)}</p><h2>${head}</h2><p class="lede">${lede}</p>${first ? specialTip() : ''}${challenge}`
     if (allowed.length > 1)
       controls += `<div class="row tabs" role="group" aria-label="Which trail">${allowed
         .map((w) => btn('edit', (drafts[w].length ? '✎ ' : '') + NAMES[w], 'small tab-' + w, '', `data-v="${w}" aria-pressed="${editing === w}"`))

@@ -399,6 +399,18 @@ button {
   color: var(--soft);
   font-weight: 600;
 }
+.facts.special {
+  padding: 4px 8px;
+  border-left: 3px solid #7fe0ff;
+  background: rgba(127, 224, 255, 0.08);
+}
+.facts.special b {
+  color: #7fe0ff;
+}
+.facts.quiet {
+  font-size: 13px;
+  opacity: 0.85;
+}
 .actions {
   display: flex;
   justify-content: center;

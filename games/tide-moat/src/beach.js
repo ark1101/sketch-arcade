@@ -6,6 +6,7 @@
 // depth of a child's hand in the sand. Only + - * / and sqrt are used, so the
 // same seed builds the same beach in every browser.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const AW = 240,
   AH = 304
@@ -70,11 +71,35 @@ const bump = (d2, r2) => {
 }
 
 export function makeBeach(seed, { strict = true } = {}) {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const b = build(seed + (attempt ? '#' + attempt : ''))
-    if (!strict || b.ok) return b
+  let b = null
+  for (let attempt = 0; attempt < 40 && !b; attempt++) {
+    const c = build(seed + (attempt ? '#' + attempt : ''))
+    if (!strict || c.ok) b = c
   }
-  return build(seed)
+  b ??= build(seed)
+  if (specialOn('tide-moat', seed)) storm(b, seed)
+  return b
+}
+
+// Storm Thursday: a swell from one side. The sea stands higher toward the
+// windward edge of the beach and lower at the other, and every surge comes in
+// a little bigger. Its own random numbers, so the beach is otherwise the same.
+export const STORM_TILT = 1.2 // hands higher at the windward edge
+export const STORM_SURGE = 0.2
+function storm(b, seed) {
+  const r = rng('tide-moat:storm:' + seed)
+  b.storm = { side: r() < 0.5 ? -1 : 1, tilt: STORM_TILT }
+  for (const w of b.tide) {
+    w.peak += STORM_SURGE
+    w.surges = w.surges.map((s) => s + STORM_SURGE)
+  }
+}
+
+// The sea's level in each column, for a level in the middle of the beach.
+export function seaColumns(b, sea, out = new Float64Array(GW)) {
+  const tilt = b.storm ? b.storm.tilt * b.storm.side : 0
+  for (let x = 0; x < GW; x++) out[x] = tilt ? sea + tilt * ((2 * x) / (GW - 1) - 1) : sea
+  return out
 }
 
 function build(seed) {

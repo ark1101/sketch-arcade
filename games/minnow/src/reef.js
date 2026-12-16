@@ -6,6 +6,7 @@
 //
 // Only + - * / and sqrt, so the same seed builds the same reef everywhere.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const AW = 240,
   AH = 304
@@ -37,11 +38,34 @@ const clampN = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v)
 const d2 = (ax, ay, bx, by) => (ax - bx) * (ax - bx) + (ay - by) * (ay - by)
 
 export function makeReef(seed, { strict = true } = {}) {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const f = build(seed + (attempt ? '#' + attempt : ''))
-    if (!strict || f.ok) return f
+  let f = null
+  for (let attempt = 0; attempt < 40 && !f; attempt++) {
+    const g = build(seed + (attempt ? '#' + attempt : ''))
+    if (!strict || g.ok) f = g
   }
-  return build(seed)
+  f ??= build(seed)
+  if (specialOn('minnow', seed)) f.turtle = turtleFor(f, seed)
+  return f
+}
+
+// Turtle Friday: a sea turtle cruises a slow loop from the start up to home
+// and back down the other side. She swims over the coral, and a fish in her
+// shadow is safe from barracudas and morays alike. Her own random numbers, so
+// the reef is otherwise the same.
+export const TURTLE_R = 15
+function turtleFor(f, seed) {
+  const r = rng('minnow:turtle:' + seed)
+  const side = f.start.x < AW / 2 ? 1 : -1
+  const up = [f.start.x, 270, 228, 186, 144, 102, 60].map((y, k) => (k ? [clampN(f.start.x + side * int(r, 10, 50) * (k % 2 ? 1 : -1), 24, AW - 24), y] : [f.start.x, 268]))
+  up.push([clampN(f.home.x + int(r, -20, 20), 24, AW - 24), 44])
+  const down = [80, 140, 200, 250].map((y) => [clampN(AW / 2 + side * int(r, 30, 90), 24, AW - 24), y])
+  return { loop: up.concat(down), speed: 0.42, offset: 0 }
+}
+
+export const turtleAt = (f, tick) => (f.turtle ? shoalAt(f.turtle, tick) : null)
+export const underTurtle = (f, m, tick) => {
+  const c = turtleAt(f, tick)
+  return !!c && d2(m.x, m.y, c.x, c.y) < TURTLE_R * TURTLE_R
 }
 
 function build(seed) {

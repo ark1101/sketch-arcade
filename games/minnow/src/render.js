@@ -5,7 +5,7 @@
 // plan with.
 import { R, drawText, textWidth, makeCanvas, ctx2d, h3 } from './pixel.js'
 import { PAL } from './paint.js'
-import { AW, AH, MORAY_R, SENSE_R, SHOAL_R, shoalAt } from './reef.js'
+import { AW, AH, MORAY_R, SENSE_R, SHOAL_R, TURTLE_R, shoalAt, turtleAt } from './reef.js'
 import { DART_COOL } from './swim.js'
 
 let floats = [],
@@ -198,6 +198,50 @@ function shoal(g, sh, tick, now) {
   }
 }
 
+// Turtle Friday: a green sea turtle, her shadow on the sand marking where
+// a fish is safe, and her loop dotted in while you plan.
+function turtle(g, f, tick, now, guide) {
+  const c = turtleAt(f, tick)
+  if (guide) {
+    ring(g, c.x, c.y, TURTLE_R, 'rgba(170, 255, 200, 0.55)', 2, now * 0.6, now * 0.6 + Math.PI * 2)
+    if (tick === 0) dashes(g, f.turtle.loop.concat([f.turtle.loop[0]]), 'rgba(170, 255, 200, 0.3)', 0, 1, 4)
+  }
+  const x = Math.round(c.x),
+    y = Math.round(c.y)
+  const dx = c.dx,
+    dy = c.dy,
+    px = -dy,
+    py = dx
+  const at = (a, b) => [Math.round(x + dx * a + px * b), Math.round(y + dy * a + py * b)]
+  g.fillStyle = 'rgba(4, 22, 40, 0.28)'
+  for (let a = -6; a <= 6; a++) for (let b = -5; b <= 5; b++) if ((a * a) / 36 + (b * b) / 25 <= 1) g.fillRect(x + a + 3, y + b + 4, 1, 1)
+  // Flippers, rowing.
+  const row = Math.sin(now * 3) * 2
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 4; k++) {
+      const [fx, fy] = at(3 - k * 0.6 + row * 0.4, side * (5 + k))
+      R(g, fx, fy, 2, 2, '#5aa36a')
+    }
+    const [bx, by] = at(-5, side * 4)
+    R(g, bx, by, 2, 2, '#5aa36a')
+  }
+  // Shell and head.
+  for (let a = -6; a <= 6; a++)
+    for (let b = -5; b <= 5; b++) {
+      if ((a * a) / 36 + (b * b) / 25 > 1) continue
+      const [sx, sy] = at(a, b)
+      const edge = (a * a) / 36 + (b * b) / 25 > 0.62
+      const plate = ((a + 6) >> 2) + ((b + 5) >> 2)
+      R(g, sx, sy, 1, 1, edge ? '#3c6e3f' : plate % 2 ? '#6c9a4a' : '#7fb05a')
+    }
+  for (let k = 0; k < 3; k++) {
+    const [hx, hy] = at(7 + k, 0)
+    R(g, hx, hy, 2, 2, '#8cc07a')
+  }
+  const [ex, ey] = at(9, 1)
+  R(g, ex, ey, 1, 1, '#0a2238')
+}
+
 function dashes(g, pts, color, phase, on = 3, off = 2) {
   let k = 0
   for (let i = 1; i < pts.length; i++) {
@@ -284,6 +328,7 @@ export function draw(g, view) {
     }
   }
   for (const sh of f.shoals) shoal(g, sh, s.tick, now)
+  if (f.turtle) turtle(g, f, s.tick, now, view.planning || view.live)
 
   // Where you're steering.
   const phase = Math.floor(now * 12)

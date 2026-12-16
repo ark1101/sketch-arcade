@@ -29,6 +29,12 @@ const SKID = 0.035 // share of speed scrubbed each tick of a skid
 const PLOUGH = 0.045 // and each tick of a snowplough
 const SKID_DOT = 0.82 // a change of heading sharper than about 35° skids
 const BODY = 2
+// Moguls: hit one at JUMP_SPEED or more and you fly, about seven ticks for
+// each unit of speed, over anything in the way but with no say in where you
+// go. Slower, the bump just knocks some speed off.
+export const JUMP_SPEED = 1.5
+const AIR_PER_SPEED = 7
+const BUMP = 0.12
 
 // The headings, left to right: across the hill, down it, across the other way.
 const DIRS = [[-1, 0], [-4, 1], [-4, 2], [-4, 3], [-1, 1], [-3, 4], [-2, 4], [-1, 4], [0, 1], [1, 4], [2, 4], [3, 4], [1, 1], [4, 3], [4, 2], [4, 1], [1, 0]]
@@ -79,6 +85,9 @@ export function newRun(course) {
     lean: 0,
     done: false,
     finish: null,
+    air: 0, // ticks left in the air
+    airT: 0, // how long this jump lasts
+    bump: -1, // the mogul underfoot
     trail: [],
     events: [],
   }
@@ -117,6 +126,7 @@ export function step(course, run, cmd = null) {
     run.trail.push([run.x, run.y, run.hx, run.hy, 2])
     return run.down ? null : 'crash'
   }
+  if (run.air > 0) return fly(course, run)
   const S = SNOW[surfaceAt(course, run.x, run.y)]
   const [dx, dy] = HEADINGS[run.want]
   const tuck = run.stance === TUCK,
@@ -166,33 +176,90 @@ export function step(course, run, cmd = null) {
     ny = py + run.hy * run.s
 
   const hit = obstacleAt(course, nx, ny)
-  if (hit) {
-    run.crashes++
-    run.down = DOWN
-    run.events.push({ type: 'crash', what: hit.what, x: nx, y: ny, tick: run.tick })
-    // Land just clear of whatever you hit, skis pointing down the hill.
-    if (hit.o) {
-      let ax = px - hit.o.x,
-        ay = py - hit.o.y
-      const L = Math.sqrt(ax * ax + ay * ay) || 1
-      const d = hit.o.r + BODY + 1.5
-      run.x = hit.o.x + (ax / L) * d
-      run.y = hit.o.y + (ay / L) * d
-    } else {
-      const l = leftAt(course, py) + BODY + 2,
-        rt = rightAt(course, py) - BODY - 2
-      run.x = px < l ? l : px > rt ? rt : px
-    }
-    run.hx = 0
-    run.hy = 1
-    run.s = MIN_SPEED
-    run.trail.push([run.x, run.y, run.hx, run.hy, 2])
-    return null
-  }
+  if (hit) return crash(course, run, hit, px, py, nx, ny)
   run.x = nx
   run.y = ny
   run.trail.push([nx, ny, run.hx, run.hy, scrub ? 1 : 0])
+  if (course.moguls) mogul(course, run)
+  return crossings(course, run, px, py, nx, ny)
+}
 
+function crash(course, run, hit, px, py, nx, ny) {
+  run.crashes++
+  run.down = DOWN
+  run.air = 0
+  run.events.push({ type: 'crash', what: hit.what, x: nx, y: ny, tick: run.tick })
+  // Land just clear of whatever you hit, skis pointing down the hill.
+  if (hit.o) {
+    let ax = px - hit.o.x,
+      ay = py - hit.o.y
+    const L = Math.sqrt(ax * ax + ay * ay) || 1
+    const d = hit.o.r + BODY + 1.5
+    run.x = hit.o.x + (ax / L) * d
+    run.y = hit.o.y + (ay / L) * d
+  } else {
+    const l = leftAt(course, py) + BODY + 2,
+      rt = rightAt(course, py) - BODY - 2
+    run.x = px < l ? l : px > rt ? rt : px
+  }
+  run.hx = 0
+  run.hy = 1
+  run.s = MIN_SPEED
+  run.trail.push([run.x, run.y, run.hx, run.hy, 2])
+  return null
+}
+
+// Over a mogul: fly if you're quick, lose some speed if you're not. A bump
+// counts once, as you get onto it.
+function mogul(course, run) {
+  let k = -1
+  for (let i = 0; i < course.moguls.length; i++) {
+    const m = course.moguls[i],
+      dx = run.x - m.x,
+      dy = run.y - m.y
+    if (dx * dx + dy * dy < m.r * m.r) {
+      k = i
+      break
+    }
+  }
+  if (k === run.bump) return
+  run.bump = k
+  if (k < 0) return
+  if (run.s >= JUMP_SPEED) {
+    run.air = run.airT = Math.round(run.s * AIR_PER_SPEED)
+    run.events.push({ type: 'jump', x: run.x, y: run.y, tick: run.tick })
+  } else {
+    const v = run.s - BUMP * run.s
+    run.s = v < MIN_SPEED ? MIN_SPEED : v
+    run.events.push({ type: 'bump', x: run.x, y: run.y, tick: run.tick })
+  }
+}
+
+// A tick in the air: no turning and no snow to slow you, but the nets still
+// stop you, and you land on whatever is there.
+function fly(course, run) {
+  run.air--
+  let v = run.s + G * 0.5 * slopeAt(course, run.y) * run.hy - DRAG * run.s * run.s
+  run.s = v < MIN_SPEED ? MIN_SPEED : v > TUCK_SPEED ? TUCK_SPEED : v
+  const px = run.x,
+    py = run.y,
+    nx = px + run.hx * run.s,
+    ny = py + run.hy * run.s
+  if (nx < leftAt(course, ny) + BODY || nx > rightAt(course, ny) - BODY || nx < 1 || nx > AW - 1) return crash(course, run, { what: 'net' }, px, py, nx, ny)
+  if (!run.air) {
+    const hit = obstacleAt(course, nx, ny)
+    if (hit) return crash(course, run, hit, px, py, nx, ny)
+    run.events.push({ type: 'land', x: nx, y: ny, tick: run.tick })
+  }
+  run.x = nx
+  run.y = ny
+  run.trail.push([nx, ny, run.hx, run.hy, run.air ? 3 : 0])
+  if (!run.air) run.bump = -1
+  return crossings(course, run, px, py, nx, ny)
+}
+
+// Gates, splits and the finish line crossed between two points.
+function crossings(course, run, px, py, nx, ny) {
   let why = null
   // Gates count the first time you cross their line going down.
   course.gates.forEach((g, i) => {

@@ -199,10 +199,22 @@ export function draw(g, view) {
         R(g, bx, by, bw, bh, PAL.bank)
       }
     }
-    // Fresh snow settling on the cleared roads.
+    // Fresh snow settling on the cleared roads, but not on salted ones: those
+    // get a scatter of grit instead.
+    const salted = new Set()
+    if (town.salt) for (const m of view.run.moves) if (m.salted && m.t1 <= T) salted.add(m.e)
     const now = snowAt(town, T)
     for (let e = 0; e < EDGES; e++) {
       if (st.last[e] < 0) continue
+      if (salted.has(e)) {
+        const [x, y, w, h] = edgeRect(e)
+        for (let k = 0; k < (w * h) / 5; k++) {
+          const sx = x + 1 + ((k * 7 + e * 3) % Math.max(1, w - 2)),
+            sy = y + 1 + ((k * 5 + e * 11) % Math.max(1, h - 2))
+          R(g, sx, sy, 1, 1, k % 3 ? 'rgba(196, 150, 110, 0.7)' : 'rgba(240, 228, 214, 0.8)')
+        }
+        continue
+      }
       const depth = now - snowAt(town, st.last[e])
       const level = depth < 3 ? -1 : depth < 6 ? 0 : depth < 10 ? 1 : 2
       if (level < 0) continue

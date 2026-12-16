@@ -3,6 +3,7 @@
 // and flats, ice, deep powder, trees and rocks. Built from the day's seed, with
 // nothing but + - * / so every browser builds the same run.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const AW = 240
 export const AH = 304
@@ -55,11 +56,36 @@ export function segDist2(px, py, ax, ay, bx, by) {
 }
 
 export function makeCourse(seed) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const c = build(seed, attempt)
-    if (c) return c
+  let c = null
+  for (let attempt = 0; attempt < 30 && !c; attempt++) c = build(seed, attempt)
+  c ??= build(seed, -1)
+  if (specialOn('downhill', seed)) c.moguls = mogulsFor(c, seed)
+  return c
+}
+
+// Mogul Wednesday: two fields of bumps right across the piste, between gates.
+// They come from their own random numbers, so the run is otherwise the same.
+export const MOGUL_R = 4
+function mogulsFor(c, seed) {
+  const r = rng('downhill:moguls:' + seed)
+  const out = []
+  // Two of the gaps between gates, not next to each other.
+  const a = int(r, 1, 2),
+    b = int(r, 4, 5)
+  for (const k of [a, b]) {
+    const y0 = c.gates[k - 1].y + 9,
+      y1 = c.gates[k].y - 9
+    let row = 0
+    for (let y = y0; y <= y1; y += 9, row++)
+      for (let x = Math.ceil(leftAt(c, y)) + 8 + (row % 2) * 6; x < rightAt(c, y) - 8; x += 12) {
+        const mx = x + int(r, -1, 1),
+          my = y + int(r, -1, 1)
+        if (c.trees.some((t) => near(t.x, t.y, mx, my, 8)) || c.rocks.some((t) => near(t.x, t.y, mx, my, 8))) continue
+        if (c.gates.some((g) => near(mx, my, g.x1, g.y, 7) || near(mx, my, g.x2, g.y, 7))) continue
+        out.push({ x: mx, y: my, r: MOGUL_R })
+      }
   }
-  return build(seed, -1)
+  return out
 }
 
 function build(seed, attempt) {

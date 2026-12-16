@@ -88,8 +88,7 @@ test('the hi-score server checks runs with the rules the site plays', async (t) 
     const f = todo.pop()
     if (files.has(f)) continue
     files.add(f)
-    const dir = f.slice(0, f.lastIndexOf('/') + 1)
-    for (const m of readFileSync(new URL(f, root), 'utf8').matchAll(/from '\.\/([\w-]+\.js)'/g)) todo.push(dir + m[1])
+    for (const m of readFileSync(new URL(f, root), 'utf8').matchAll(/from '(\.\.?\/[\w./-]+\.js)'/g)) todo.push(new URL(m[1], new URL(f, root)).href.slice(root.href.length))
   }
   let changed
   try {

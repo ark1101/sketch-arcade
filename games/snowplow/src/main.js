@@ -9,6 +9,7 @@ import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
 import { sound, setSound, unlock, scrape, whoosh } from './audio.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { specialOn } from '../../../arcade/specials.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -680,18 +681,24 @@ function renderCall() {
   if (l) l.textContent = T >= shown.run.t ? 'Route finished. Waiting for the bus at 7:00.' : `${left} minute${left === 1 ? '' : 's'} of route to go.`
 }
 
+// Today's special, if it's a special day.
+function specialTip() {
+  const sp = mode === 'daily' && town.salt ? specialOn('snowplow', day) : null
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> It’s snowing harder tonight, but the first ${town.salt} streets you clear get salted and stay clear till morning. Plow the busy ones first.</p>` : ''
+}
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
   const legend = `<div class="legend"><span><i class="fresh"></i>New snow</span><span><i class="again"></i>Already clear</span><span><i class="busline"></i>Bus’s way</span></div>`
   if (phase === 'intro') {
-    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Snowed in</h2><p class="lede">${esc(town.name)} woke up under ${avgDepth()} centimetres of snow, and it’s still coming down. The school bus leaves at 7:00.</p>`
+    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Snowed in</h2><p class="lede">${esc(town.name)} woke up under ${avgDepth()} centimetres of snow, and it’s still coming down. The school bus leaves at 7:00.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const challenge = shared ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend dug out ${shared.result.homes} homes here.</p>` : ''
     const fuelTip = plan.run.fuel <= 3 && plan.run.at !== town.gas ? `<p class="tip"><b>Fuel’s low.</b> Swing by the gas station to fill the tank.</p>` : ''
-    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2><p class="lede">Drag from the plow along the streets. Every street you clear digs out the homes on it. The bus needs a clear way from its garage to school by 7:00.</p>${fuelTip}${challenge}<div class="meters">${metersHtml()}</div>`
+    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2><p class="lede">Drag from the plow along the streets. Every street you clear digs out the homes on it. The bus needs a clear way from its garage to school by 7:00.</p>${specialTip()}${fuelTip}${challenge}<div class="meters">${metersHtml()}</div>`
     controls = btn('go', 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back')}${btn('clear', 'Clear', '', 'trash')}</div>`
     if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = legend

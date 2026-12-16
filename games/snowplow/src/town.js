@@ -1,6 +1,7 @@
 // The town: streets between 7 x 9 intersections, 32 art pixels apart, with
 // blocks of houses between them. Everything here is built from the day's seed.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const NX = 7
 export const NY = 9
@@ -132,12 +133,18 @@ export function pathTo(prev, from, to) {
 }
 
 export function makeTown(seed) {
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const town = build(seed, attempt)
-    if (town) return town
+  let town = null
+  for (let attempt = 0; attempt < 24 && !town; attempt++) town = build(seed, attempt)
+  town ??= build(seed, -1)
+  if (specialOn('snowplow', seed)) {
+    // Salt Saturday: heavier snow all night, and a load of grit for the
+    // first SALT streets the plow clears.
+    town.salt = SALT
+    town.fall = town.fall.map((x) => Math.min(4, x + 1))
   }
-  return build(seed, -1)
+  return town
 }
+export const SALT = 6
 
 function build(seed, attempt) {
   const r = rng('snowplow:' + seed + (attempt > 0 ? ':' + attempt : ''))

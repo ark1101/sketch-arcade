@@ -185,6 +185,19 @@ export function paintGround(course) {
         g.fillRect(x, y, 1, 1)
       }
 
+  // Moguls: round humps, lit from the top left, shadowed bottom right.
+  for (const m of course.moguls || [])
+    for (let y = m.y - 3; y <= m.y + 3; y++)
+      for (let x = m.x - 5; x <= m.x + 5; x++) {
+        const u = (x - m.x) / 5,
+          v = (y - m.y) / 3
+        const d = u * u + v * v
+        if (d > 1) continue
+        const lit = u + v * 1.4
+        g.fillStyle = lit < -0.5 ? '#ffffff' : lit > 0.55 ? PAL.powderShade : d > 0.7 && lit > 0 ? '#d2dcef' : '#f3f7ff'
+        g.fillRect(x, y, 1, 1)
+      }
+
   // The forest beyond the nets, back rows first.
   const lift = liftX(course)
   const trees = []

@@ -4,6 +4,7 @@
 // appear when the rain comes. Built from the day's seed with + - * / only, so
 // every browser builds the same garden.
 import { rng, int, pick } from './rng.js'
+import { specialOn } from '../../../arcade/specials.js'
 
 export const AW = 240
 export const AH = 304
@@ -60,11 +61,32 @@ export function beetleAt(f, tick) {
 }
 
 export function makeField(seed) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const f = build(seed, attempt)
-    if (f) return f
+  let f = null
+  for (let attempt = 0; attempt < 30 && !f; attempt++) f = build(seed, attempt)
+  f ??= build(seed, -1)
+  if (specialOn('ant-trail', seed)) picnic(f, seed)
+  return f
+}
+
+// Picnic Sunday: a dropped sandwich between the two rows of pebbles, off to
+// one side of the way to the food. An ant on the trail out that passes it
+// takes a sandwich crumb home instead, worth two, while they last. Its own
+// random numbers, so the garden is otherwise the same.
+export const PICNIC_R = 7
+export const PICNIC_CRUMBS = 24
+function picnic(f, seed) {
+  const r = rng('ants:picnic:' + seed)
+  const [r0, r1] = f.rows
+  for (let k = 0; k < 80; k++) {
+    const x = int(r, 24, AW - 24),
+      y = int(r, r0 + 18, r1 - 18)
+    // Off the straight way from the nest to the food, so it's a detour.
+    if (segDist2(x, y, f.nest.x, f.nest.y, f.food.x, f.food.y) < 40 * 40) continue
+    if (blockedAt(f, x, y, false, PICNIC_R + 4) || blockedAt(f, x, y, true, PICNIC_R + 4)) continue
+    if (f.pebbles.some((o) => near(o.x, o.y, x, y, o.r + PICNIC_R + 6))) continue
+    f.picnic = { x, y, r: PICNIC_R, crumbs: PICNIC_CRUMBS }
+    return
   }
-  return build(seed, -1)
 }
 
 function build(seed, attempt) {

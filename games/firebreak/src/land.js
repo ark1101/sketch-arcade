@@ -27,7 +27,7 @@ export const DIRS = [
   [-1, -1],
 ]
 export const DIR_NAMES = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
-export const STRENGTH_NAMES = ['', 'light', 'steady', 'strong']
+export const STRENGTH_NAMES = ['', 'light', 'steady', 'strong', 'a gale']
 
 export const idx = (x, y) => y * COLS + x
 export const inside = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS
