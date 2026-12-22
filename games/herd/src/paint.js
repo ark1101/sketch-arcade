@@ -80,25 +80,41 @@ export function track(field) {
     const [ax, ay] = stops[k - 1],
       [bx, by] = stops[k]
     const bend = Math.min(48, Math.abs(ay - by) * 0.6)
-    for (let n = 0; n <= 160; n++) {
-      const t = n / 160,
+    const leg = []
+    for (let n = 0; n <= 200; n++) {
+      const t = n / 200,
         s = 1 - t
-      let x = s * s * s * ax + 3 * s * s * t * ax + 3 * s * t * t * bx + t * t * t * bx,
-        y = s * s * s * ay + 3 * s * s * t * (ay - bend) + 3 * s * t * t * (by + bend) + t * t * t * by
-      for (const o of obstacles) {
-        const dx = x - o.x,
-          dy = y - o.y
-        const d = Math.hypot(dx, dy) || 1,
-          room = o.r + 9
-        if (d < room) {
-          x += (dx / d) * (room - d)
-          y += (dy / d) * (room - d)
-        }
-      }
-      out.push([x, y])
+      leg.push([
+        s * s * s * ax + 3 * s * s * t * ax + 3 * s * t * t * bx + t * t * t * bx,
+        s * s * s * ay + 3 * s * s * t * (ay - bend) + 3 * s * t * t * (by + bend) + t * t * t * by,
+      ])
     }
+    for (const o of obstacles) goRound(leg, o)
+    out.push(...leg)
   }
   return out
+}
+// Bends a stretch of track to one side of whatever it would have run into.
+function goRound(leg, o) {
+  const room = o.r + 9
+  const far = leg.map(([x, y]) => Math.hypot(x - o.x, y - o.y))
+  const near = far.indexOf(Math.min(...far))
+  if (far[near] >= room) return
+  const [px, py] = leg[near]
+  const [ax, ay] = leg[Math.max(0, near - 1)],
+    [bx, by] = leg[Math.min(leg.length - 1, near + 1)]
+  const long = Math.hypot(bx - ax, by - ay) || 1
+  let nx = -(by - ay) / long,
+    ny = (bx - ax) / long
+  if (nx * (px - o.x) + ny * (py - o.y) < 0) [nx, ny] = [-nx, -ny]
+  leg.forEach((p, n) => {
+    const away = Math.hypot(p[0] - px, p[1] - py) / (room * 2.4)
+    // The ends stay put, at the gates.
+    const ease = Math.min(1, n / 20, (leg.length - 1 - n) / 20)
+    const push = away < 1 ? (room - far[near]) * (0.5 + 0.5 * Math.cos(away * Math.PI)) * ease : 0
+    p[0] += nx * push
+    p[1] += ny * push
+  })
 }
 
 // Where the wind has something to move: spots of longer grass and flowers.

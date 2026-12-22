@@ -151,7 +151,7 @@ function stride(m, x, y) {
 const beds = new WeakMap()
 function settle({ pen }, herd, went) {
   if (!beds.has(herd)) {
-    const free = Array.from({ length: 12 }, (_, k) => [pen.x + 9 + (k % 4) * 14 + (k >> 2) * 2, pen.y + 13 + (k >> 2) * 11])
+    const free = Array.from({ length: 12 }, (_, k) => [pen.x + 9 + (k % 4) * 13 + ((k >> 2) % 2) * 4, pen.y + 11 + (k >> 2) * 10])
     const to = new Map()
     herd.sheep.forEach((s) => {
       if (!s.penned) return
@@ -303,7 +303,7 @@ function paintTurf(view) {
 // The sun goes over as the clock runs down: a pale morning, noon, then gold.
 // It falls on the grass in full and on the animals only faintly: the wool has
 // to stay white against the straw.
-const DAY = ['#e6ecff', '#f3f5ff', '#ffffff', '#ffffff', '#ffffff', '#fffaf0', '#fff5e4', '#ffeed4', '#ffe5c5', '#ffdab2']
+const DAY = ['#e6ecff', '#f3f5ff', '#ffffff', '#ffffff', '#ffffff', '#fffaf0', '#fff5e4', '#ffeed6', '#ffe8cb', '#ffe0be']
 const FAINT = ['#f6f8ff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#fffcf6', '#fff9ee', '#fff5e4', '#fff0da']
 function sunlight(g, colors, t) {
   const color = colors[clamp(Math.floor(t * DAY.length), 0, DAY.length - 1)]
@@ -564,5 +564,5 @@ function banner(g, { label, herd }, corner) {
   R(g, x + 1, y + 1, w - 2, 1, 'rgba(255, 255, 255, 0.25)')
   const img = textImage(label.text, label.color || '#ffffff')
   g.drawImage(img, Math.round(AW / 2 - img.width), y + 6, img.width * 2, img.height * 2)
-  if (label.sub) drawText(g, label.sub, AW / 2, y + 21, '#7fe0ff', { center: true })
+  if (label.sub) drawText(g, label.sub, AW / 2, y + 21, label.bg ? '#ffd25c' : '#7fe0ff', { center: true })
 }

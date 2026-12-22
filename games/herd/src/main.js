@@ -8,12 +8,15 @@ import { draw, updateEffects, resetEffects, busy, floatText, callout, sparkle, c
 import { strays, through } from './strays.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
 import { sound, unlock } from './audio.js'
+import { mmss, legs, advice, share as slice } from './report.js'
+import { steps } from './howto.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
+import { howTo, playSteps, nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
 import { makePicture } from '../../../arcade/card.js'
 
 const $ = (s) => document.querySelector(s)
@@ -40,6 +43,7 @@ const ICONS = {
   clock: ['..#####..', '.#..#..#.', '#...#...#', '#...#...#', '#...###.#', '#.......#', '#.......#', '.#.....#.', '..#####..'],
   paw: ['.#...#...', '.#...#...', '.........', '#..#..#..', '.........', '..###....', '.#####...', '.#####...', '..#.#....'],
 }
+ICONS.star = ['....#....', '....#....', '...###...', '#########', '.#######.', '..#####..', '..#####..', '.##...##.', '.#.....#.']
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
 ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
@@ -50,10 +54,6 @@ const icon = (name, size = 18) =>
 const btn = (act, label, cls = '', ico = '', attrs = '') =>
   `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs}>${ico ? icon(ico) : ''}${label}</button>`
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-const mmss = (ticks) => {
-  const s = Math.max(0, Math.ceil(ticks / TPS))
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
-}
 
 // ---------- state ----------
 
@@ -80,7 +80,8 @@ let hover = null
 let lastFrame = performance.now(),
   lastDraw = 0,
   cheerLeft = 0, // seconds of celebrating left, once they're all in
-  doneAt = 0
+  doneAt = 0,
+  isBest = false
 let lastBaa = 0,
   savedAt = 0
 
@@ -372,19 +373,25 @@ function finish(res, { quiet = false } = {}) {
     counted = { log: res.log, tick: herd.tick, done: true, score: res.score, penned: res.penned, seconds: res.seconds }
     write(keyFor(day), counted)
   }
+  isBest = !!beaten()
   lost = []
   was = null
   doneAt = quiet ? -1e6 : lastFrame
   if (!quiet) {
     toast(null)
-    sound(res.all ? 'good' : res.penned >= res.of / 2 ? 'okay' : 'bad')
-    if (res.all) {
-      cheerLeft = 3.2
-      if (!reduced) confetti(field.pen.x + field.pen.w / 2, field.pen.y + 10)
-    }
+    sound(isBest ? 'best' : res.all ? 'good' : res.penned >= res.of / 2 ? 'okay' : 'bad')
+    if (res.all) cheerLeft = 3.2
+    if ((res.all || isBest) && !reduced) confetti(field.pen.x + field.pen.w / 2, field.pen.y + 10)
   }
   render()
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))
+}
+
+// The best day before this one, if today's counted run has beaten it.
+function beaten() {
+  if (mode !== 'daily' || retry || !counted?.done) return null
+  const old = bestBefore(day)
+  return old && counted.score > old.score ? old : null
 }
 
 // ---------- watching a run ----------
@@ -489,7 +496,10 @@ function paint(now, moving) {
 function labelNow(h) {
   if (phase === 'intro') return { text: field.name.toUpperCase(), sub: special()?.name.toUpperCase() }
   if (phase === 'paused') return { text: 'PAUSED' }
-  if (phase === 'done') return result.all ? { text: 'ALL PENNED!', color: '#fff4c8', bg: '#3f6b2a' } : { text: "TIME'S UP", color: '#ffd6d0', bg: '#6b2a2a' }
+  if (phase === 'done') {
+    const sub = isBest ? 'YOUR BEST YET!' : null
+    return result.all ? { text: 'ALL PENNED!', color: '#fff4c8', bg: '#3f6b2a', sub } : { text: "TIME'S UP", color: '#ffd6d0', bg: '#6b2a2a', sub }
+  }
   if (phase === 'watch') return { text: watching.label.toUpperCase(), small: true }
   return null
 }
@@ -541,7 +551,11 @@ function renderBoard() {
     })
     .join('')
   const left = LIMIT - h.tick
-  $('#board').innerHTML = `<div class="board-head"><span>${esc(field.name)}</span><strong>${phase === 'done' ? result.score : ''}<small>${phase === 'done' ? 'pts' : ''}</small></strong></div>
+  if (phase === 'done') {
+    $('#board').innerHTML = `<div class="board-head"><span>${esc(field.name)}</span><strong>${result.score}<small>pts</small></strong></div>${timeStrip(result)}`
+    return
+  }
+  $('#board').innerHTML = `<div class="board-head"><span>${esc(field.name)}</span></div>
 <ul>
 <li><span class="lbl">Penned</span><span class="bar"><i style="width:${pct}%"></i></span><b>${s.penned}<small>/${s.of}</small></b></li>
 <li><span class="lbl">Progress</span><span class="stages">${marks}</span></li>
@@ -592,7 +606,7 @@ function renderPanel() {
       field.stubborn ? `<div><span>Black sheep penned${r.black ? '' : ' · still out'}</span><span>${r.black * BLACK_POINTS}</span></div>` : ''
     }<div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted run</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${bestLine()}<p class="lede">${advice(field, r)}</p>${mode === 'daily' ? board.line(day) + nextMachine('herd', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New field', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
@@ -602,6 +616,20 @@ function renderPanel() {
   $('#controls').innerHTML = controls
   $('#note').innerHTML = note
   $('#note').hidden = !note
+}
+
+function bestLine() {
+  const old = beaten()
+  return old ? `<p class="best">${icon('star')}<span><b>Your best yet!</b> ${counted.score - old.score} more than on ${prettyDay(old.day)}.</span></p>` : ''
+}
+
+// Where the two and a half minutes went, as a strip cut up at each gate.
+function timeStrip(r) {
+  if (!r.gates) return ''
+  const cut = legs(r)
+  const spare = LIMIT - r.herd.tick
+  const part = (cls, name, ticks) => `<div class="${cls}" style="flex-grow:${slice(ticks).toFixed(1)}">${name}<b>${mmss(ticks)}</b></div>`
+  return `<div class="strip">${cut.map((l, i) => part('leg-' + i + (l.done ? '' : ' cut'), l.name, l.ticks)).join('')}${spare > TPS ? part('spare', 'Spare', spare) : ''}</div>`
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -660,14 +688,22 @@ sheet.addEventListener('click', (e) => {
 
 function help() {
   write('herd:seen-help', true)
-  open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
+  const show = steps(esc(field.dogName), coarse)
+  const sp = special()
+  open(
+    howTo(
+      show,
+      `${sp ? `<p><b>${sp.name}.</b> ${sp.blurb} She runs only when ${esc(field.dogName)} is inside her own blue ring. Pen her for ${BLACK_POINTS} extra.</p>` : ''}
 <p><b>Bring the flock home.</b> Twelve sheep graze at the bottom of the field. Get them through both gates and into the pen at the top. You only steer the dog.</p>
-<p><b>Work the dog live.</b> Hold the mouse button (or your finger) on the field and she runs to it; let go and she lies down. The arrow keys or WASD work too.</p>
+<p><b>Steer.</b> Hold the mouse button on the field and she runs to the pointer. A finger works too: she runs to just above it, so you can see her. Let go and she lies down. The arrow keys or WASD steer her as well. Fences stop sheep; she hops over.</p>
 <p><b>Bark</b> (Space, the right mouse button, a second finger, or the Bark button) to put the wind up every sheep near her and push them away. She needs a couple of seconds between barks.</p>
-<p><b>Sheep.</b> They run from the dog when she comes within the dotted circle, and they try to stay together. Come at them from behind to drive them forward; come from the side to turn them. Go too hard and they scatter.</p>
-<p><b>Scoring.</b> ${PEN_POINTS} points for every sheep in the pen. Pen all twelve and every second left on the clock is worth ${TIME_POINTS} more. You have 2½ minutes.</p>
+<p><b>Sheep.</b> They run from the dog when she comes within the dotted circle, and they try to stay together. Come at them from behind to drive them forward; come from the side to turn them. Go too hard and they scatter. An arrow points out anyone left on their own.</p>
+<p><b>Scoring.</b> ${PEN_POINTS} points for every sheep in the pen. Pen all twelve and every second left on the clock is worth ${TIME_POINTS} more. You have 2½ minutes, from first light to dusk.</p>
 <p><b>Daily.</b> Everyone gets the same field each day, and only your first try counts. Practice fields never run out.</p>
-<p><b>Keys.</b> Arrows or WASD run, Space barks, Esc or P pauses.</p>`)
+<p><b>Keys.</b> Arrows or WASD run, Space barks, Esc or P pauses.</p>`,
+    ),
+  )
+  playSteps($('#sheet-body'), show)
 }
 
 function stats() {
@@ -817,6 +853,7 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'herd', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has penned today’s flock yet.' })
 
+listenForNext()
 window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
