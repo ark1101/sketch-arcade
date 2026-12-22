@@ -26,7 +26,7 @@ export function myBoards(game, store) {
   const out = []
   const head = 'arcade:hs:' + game + ':'
   try {
-    store ??= globalThis.localStorage // asking can throw, where it's blocked
+    if (store === undefined) store = globalThis.localStorage // asking can throw, where it's blocked
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i)
       if (!k?.startsWith(head)) continue
@@ -338,7 +338,7 @@ export function settled(rec, code, answer) {
 export function queuedRuns(store, now = Date.now()) {
   const out = []
   try {
-    store ??= globalThis.localStorage
+    if (store === undefined) store = globalThis.localStorage
     const keys = []
     for (let i = 0; i < store.length; i++) keys.push(store.key(i))
     for (const key of keys) {

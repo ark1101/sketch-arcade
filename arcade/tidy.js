@@ -15,7 +15,7 @@ const dayNumber = (day) => Math.floor(Date.parse(day + 'T12:00:00Z') / 864e5)
 export function tidy(store, today = new Date().toISOString().slice(0, 10), keep = KEEP_DAYS) {
   let n = 0
   try {
-    store ??= globalThis.localStorage // asking can throw, where it's blocked
+    if (store === undefined) store = globalThis.localStorage // asking can throw, where it's blocked
     const cutoff = dayNumber(today) - keep
     const keys = []
     for (let i = 0; i < store.length; i++) keys.push(store.key(i))
