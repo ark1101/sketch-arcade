@@ -22,7 +22,7 @@ const bed = { x: 60, y: 33, r: 14 }
 
 export const STEPS = (touch) => [
   {
-    text: `<b>Hold ${touch ? 'your finger' : 'the mouse button'}</b> on the reef and your minnow follows. Get it home to the anemone.`,
+    text: `<b>Hold ${touch ? 'the reef' : 'the mouse'}</b> and your minnow swims there. Get it home to the anemone.`,
     still: 1.4,
     draw(g, t) {
       t %= 3.6
@@ -39,7 +39,7 @@ export const STEPS = (touch) => [
     },
   },
   {
-    text: 'Swim close to <b>lost fish</b> and they fall in behind. Every fish home is 100 points.',
+    text: 'Pass close to <b>lost fish</b> and they follow. Each one home is 100 points.',
     still: 0.6,
     draw(g, t) {
       t %= 3.4
@@ -64,7 +64,7 @@ export const STEPS = (touch) => [
     },
   },
   {
-    text: 'Keep out of the <b>red stripes</b>. A barracuda lunges at what it sees; a moray snaps from its hole.',
+    text: 'Stay out of the <b>red stripes</b>: barracudas lunge, morays snap.',
     still: 1.5,
     draw(g, t) {
       t %= 3
@@ -81,7 +81,7 @@ export const STEPS = (touch) => [
     },
   },
   {
-    text: `<b>Dart</b> (${touch ? 'the button, or tap a second finger' : 'Space, or the right button'}) to get clear, or hide in <b>kelp</b> and silver shoals.`,
+    text: `<b>Dart</b> clear with ${touch ? 'a second finger' : 'Space or the right button'}, or hide in <b>kelp</b> and silver shoals.`,
     still: 2,
     draw(g, t) {
       t %= 3.2
@@ -103,31 +103,31 @@ export const STEPS = (touch) => [
 // ---------- the legend ----------
 
 const pics = new Map()
-// A 24 x 16 picture of one thing on the map, as the address of an image.
+// An 18 x 14 picture of one thing on the map, as the address of an image.
 export function pic(kind) {
   if (pics.has(kind)) return pics.get(kind)
-  const c = makeCanvas(24, 16)
+  const c = makeCanvas(18, 14)
   const g = ctx2d(c)
   const draws = {
-    you: () => sprite(g, 'you', 8, 8, -1, 0),
+    you: () => sprite(g, 'you', 5, 7, -1, 0),
     home: () => {
-      sprite(g, 'kin', 8, 8, -1, 0)
-      heart(g, 20, 4)
+      sprite(g, 'kin', 5, 9, -1, 0)
+      heart(g, 13, 3)
     },
     lost: () => {
-      bubbleRing(g, 12, 8, 7)
-      sprite(g, 'kin', 11, 8, -1, 0)
+      bubbleRing(g, 9, 7, 6)
+      sprite(g, 'kin', 7, 7, -1, 0)
     },
-    late: () => sprite(g, 'kin', 9, 8, -1, 0),
-    eaten: () => bones(g, 12, 8),
+    late: () => sprite(g, 'kin', 7, 7, -1, 0),
+    eaten: () => bones(g, 9, 7),
     danger: () => {
-      R(g, 0, 0, 24, 16, PAL.deep[3])
-      g.drawImage(zone(18, null, true), 6, 2, 24, 16, 0, 0, 24, 16)
+      R(g, 0, 0, 18, 14, PAL.deep[3])
+      g.drawImage(zone(18, null, true), 4, 2, 18, 14, 0, 0, 18, 14)
     },
-    moray: () => sign(g, 12, 9),
+    moray: () => sign(g, 9, 7),
     kelp: () => {
-      R(g, 0, 0, 24, 16, 'rgba(8, 52, 54, 0.9)')
-      for (let b = 0; b < 6; b++) for (let i = 0; i < 9 + (b % 3) * 2; i++) R(g, 2 + b * 4 + (i % 4 < 2 ? 0 : 1), 15 - i, 2, 1, i > 7 ? PAL.kelpL : PAL.kelp)
+      R(g, 0, 0, 18, 14, '#0b3d42')
+      for (let b = 0; b < 5; b++) for (let i = 0; i < 8 + (b % 3) * 2; i++) R(g, 1 + b * 4 + (i % 4 < 2 ? 0 : 1), 13 - i, 2, 1, i > 6 ? PAL.kelpL : PAL.kelp)
     },
   }
   draws[kind]?.()

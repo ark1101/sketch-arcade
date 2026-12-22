@@ -17,7 +17,7 @@
 .fates img {
   flex: none;
   width: 36px;
-  height: 24px;
+  height: 28px;
   image-rendering: pixelated;
 }
 .legend span {

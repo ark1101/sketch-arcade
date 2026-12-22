@@ -54,13 +54,14 @@ const cudaShape =
     return w > half - 1 ? light : body
   }
 
-const silverFish = (u, v) => {
-  const a = u + 3.5
-  const w = Math.abs(v)
+const silverFish = (u, v, wag) => {
+  const a = u + 3
+  const s = v - wag * (a / 8) ** 2
   if (a < 0 || a > 8) return null
-  const half = a < 5.6 ? 1.7 * Math.sqrt(Math.sin((Math.PI * (a + 0.6)) / 6.8)) : 0.5 + (a - 5.6) * 0.8
-  if (w > half) return null
-  return a > 0.8 && a < 2 && w > 0.4 ? INK : w < 0.6 ? '#e4f2fa' : '#86aecb'
+  const half = a < 5.6 ? 1.9 * Math.sqrt(Math.sin((Math.PI * (a + 0.7)) / 6.9)) : 0.5 + (a - 5.6) * 0.8
+  if (Math.abs(s) > half) return null
+  if (a > 0.8 && a < 2 && Math.abs(s) > 0.5) return INK
+  return a > 5.6 ? '#6f97b4' : s > 0.6 ? '#7ba3bf' : s < -0.6 ? '#e6f3fa' : '#b3d0e0'
 }
 
 const KINDS = {

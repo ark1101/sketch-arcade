@@ -198,23 +198,24 @@ export function anemone(g, home, now) {
   R(g, home.x - 2, home.y - 2, 5, 4, PAL.anemD)
 }
 
-// Silver fish going round and round over a patch of shade as wide as they hide.
-// A third of them swim above anyone inside.
-const SILVERS = Array.from({ length: 12 }, (_, k) => ({ turn: k * 0.618, r: 3 + Math.sqrt((k + 0.5) / 12) * 11, ph: h3(k, 2, 9) * 6 }))
+// A school of silver fish, all going one way over a patch of shade as wide as
+// they hide. A third of them swim above anyone inside.
+const SILVERS = Array.from({ length: 13 }, (_, k) => ({ a: k * 2.4, r: Math.sqrt(k / 12) * 13, ph: h3(k, 2, 9) * 6 }))
 function shoal(g, c, now, above) {
   if (!above) {
-    g.globalAlpha = 0.24
+    g.globalAlpha = 0.26
     g.drawImage(disc(SHOAL_R), Math.round(c.x) - SHOAL_R, Math.round(c.y) - SHOAL_R)
     g.globalAlpha = 1
   }
   SILVERS.forEach((q, k) => {
     if ((k % 3 === 0) !== above) return
-    const a = now * 0.9 + q.turn * Math.PI * 2
-    const r = q.r + Math.sin(now * 0.9 + q.ph) * 1.4
-    const x = c.x + Math.cos(a) * r,
-      y = c.y + Math.sin(a) * r
-    if (!above) shadowOf(g, 'silver', x, y, -Math.sin(a), Math.cos(a), 1, 3)
-    sprite(g, 'silver', x, y, -Math.sin(a), Math.cos(a))
+    // Each hangs back or noses ahead a little as they go.
+    const along = Math.sin(now * 1.1 + q.ph) * 2 + 2,
+      side = Math.cos(now * 0.8 + q.ph) * 1.2
+    const x = c.x + Math.cos(q.a) * q.r + c.dx * along - c.dy * side,
+      y = c.y + Math.sin(q.a) * q.r + c.dy * along + c.dx * side
+    if (!above) shadowOf(g, 'silver', x, y, c.dx, c.dy, 1, 3)
+    sprite(g, 'silver', x, y, c.dx, c.dy, now * 5 + q.ph)
   })
 }
 

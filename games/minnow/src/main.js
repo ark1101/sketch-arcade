@@ -1,6 +1,6 @@
 // Minnow: game flow, steering live, the swim, panels, saving and sharing.
 import { makeReef, AW, AH, SIBLINGS, RIDGES } from './reef.js'
-import { newSwim, step, stepLog, play, scoreOf, recorder, TPS, LIMIT } from './swim.js'
+import { newSwim, step, stepLog, play, scoreOf, recorder, TPS, LIMIT, DART_COOL } from './swim.js'
 import { encodeLog, decodeLog } from './codec.js'
 import { paintReef } from './paint.js'
 import { draw } from './render.js'
@@ -617,12 +617,12 @@ const LEGEND = [
   ['danger', 'Not safe'],
   ['moray', 'About to strike'],
 ]
-const legend = () => `<div class="legend">${LEGEND.map(([k, text]) => `<span><img src="${pic(k)}" width="36" height="24" alt="" />${text}</span>`).join('')}</div>`
+const legend = () => `<div class="legend">${LEGEND.map(([k, text]) => `<span><img src="${pic(k)}" width="36" height="28" alt="" />${text}</span>`).join('')}</div>`
 
 const FATES = { home: 'Home', cuda: 'Eaten by a barracuda', moray: 'Eaten by a moray', late: 'Ran out of time', lost: 'Never found' }
 const fates = () =>
   `<ul class="fates">${told.fish
-    .map((m) => `<li class="${m.fate}"><img src="${pic(m.fate === 'home' ? 'home' : m.fate === 'lost' ? 'lost' : m.fate === 'late' ? 'late' : 'eaten')}" width="36" height="24" alt="" /><span><b>${m.name}</b><small>${FATES[m.fate]}</small></span></li>`)
+    .map((m) => `<li class="${m.fate}"><img src="${pic(m.fate === 'home' ? 'home' : m.fate === 'lost' ? 'lost' : m.fate === 'late' ? 'late' : 'eaten')}" width="36" height="28" alt="" /><span><b>${m.name}</b><small>${FATES[m.fate]}</small></span></li>`)
     .join('')}</ul>`
 
 function renderPanel() {
@@ -675,7 +675,10 @@ ${mode === 'daily' ? board.line(day) + nextMachine('minnow', day, { today }) : '
     note = mode === 'daily' ? `<span>A new reef at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
   }
   $('#call').innerHTML = html
+  // Whoever's on the keyboard keeps their place when a button's redrawn.
+  const was = $('#controls').contains(document.activeElement) && document.activeElement.dataset.act
   $('#controls').innerHTML = controls
+  if (was) $(`#controls [data-act="${{ pause: 'resume', resume: 'pause' }[was] || was}"]`)?.focus({ preventScroll: true })
   $('#note').innerHTML = note
   $('#note').hidden = !note
   tellBetter()
