@@ -6,6 +6,16 @@
 // the entry script pulls in (and the modules those pull in) to a hash of its
 // contents. Change any file and its URL changes, so it's fetched fresh.
 //
+// The page also lists those modules as preloads. Without them a browser finds
+// each one only after reading the file that imports it, a round trip at a time;
+// with them it asks for the lot at once. The list comes after the import map
+// (browsers settle a page's import map before its first module) and names the
+// very same URLs, or each file would be downloaded twice.
+//
+// Files a stylesheet pulls in with url() keep plain names. Those are fonts, and
+// a font a few minutes old still draws the page; only code has to match code.
+// If a font's shapes ever change, give the file a new name.
+//
 //   npm run stamp           rewrite the pages
 //   npm run stamp -- check  only report pages whose stamps are stale (CI)
 //
@@ -28,29 +38,32 @@ export function pages(root = ROOT) {
 const hashOf = (file) => createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10)
 
 // Every relative module specifier in a file: static imports and re-exports,
-// bare `import './x.js'`, and `import('./x.js')` with a plain string.
+// bare `import './x.js'`, and (`lazy`) `import('./x.js')` with a plain string.
 const SPEC = [
   /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]/g,
   /\bimport\s*['"](\.{1,2}\/[^'"]+)['"]/g,
-  /\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g,
 ]
-export function importsOf(file) {
+const LAZY = /\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g
+export function importsOf(file, { lazy = true } = {}) {
   const src = readFileSync(file, 'utf8')
   const out = new Set()
-  for (const re of SPEC) for (const m of src.matchAll(re)) out.add(resolve(dirname(file), m[1].split('?')[0]))
+  for (const re of lazy ? [...SPEC, LAZY] : SPEC) for (const m of src.matchAll(re)) out.add(resolve(dirname(file), m[1].split('?')[0]))
   return [...out].filter((f) => existsSync(f))
 }
 
-// The module graph from one entry script, entry included.
-export function graph(entry) {
+// The module graph from one entry script, entry included. Without `lazy`, only
+// what the page needs before it can start.
+export function graph(entry, opts) {
   const seen = new Set([entry])
   const todo = [entry]
-  while (todo.length) for (const f of importsOf(todo.pop())) if (!seen.has(f)) seen.add(f), todo.push(f)
+  while (todo.length) for (const f of importsOf(todo.pop(), opts)) if (!seen.has(f)) seen.add(f), todo.push(f)
   return [...seen]
 }
 
 const ENTRY = /(<script type="module" src=")(\.[^"?]+)(?:\?v=[^"]*)?("><\/script>)/
-const STYLE = /(<link rel="stylesheet" href=")(\.[^"?]+)(?:\?v=[^"]*)?(" \/>)/g
+// Any of this site's own stylesheets, however many: ./style.css, arcade/hub.css,
+// ../../arcade/lib/theme.css. (Not https://… or //…, which aren't ours to hash.)
+const STYLE = /(<link rel="stylesheet" href=")(?![a-z][a-z+.-]*:|\/)([^"?]+)(?:\?v=[^"]*)?("[^>]*>)/g
 const MAP = /\n?[ \t]*<!-- stamp:start -->[\s\S]*?<!-- stamp:end -->/
 
 // The page as it should be, stamped.
@@ -63,17 +76,20 @@ export function stamped(page, root = ROOT) {
   html = html.replace(STYLE, (all, a, href, b) => (existsSync(join(dir, href)) ? a + href + '?v=' + hashOf(join(dir, href)) + b : all))
   const entry = join(dir, m[2])
   const imports = {}
+  const early = new Set(graph(entry, { lazy: false }))
+  const preloads = []
   for (const f of graph(entry).sort()) {
     if (f === entry) continue
     let rel = relative(dir, f).split('\\').join('/')
     if (!rel.startsWith('.')) rel = './' + rel
     imports[rel] = rel + '?v=' + hashOf(f)
+    if (early.has(f)) preloads.push(`<link rel="modulepreload" href="${imports[rel]}" />`)
   }
   html = html.replace(MAP, '')
   html = html.replace(ENTRY, (all, a, src, b) => a + src + '?v=' + hashOf(entry) + b)
   const indent = (html.match(/\n([ \t]*)<script type="module" src="/) || [, '    '])[1]
   const body = JSON.stringify({ imports }, null, 2).split('\n').join('\n' + indent)
-  const block = `${indent}<!-- stamp:start -->\n${indent}<script type="importmap">\n${indent}${body}\n${indent}</script>\n${indent}<!-- stamp:end -->\n`
+  const block = `${indent}<!-- stamp:start -->\n${indent}<script type="importmap">\n${indent}${body}\n${indent}</script>\n${preloads.map((l) => indent + l + '\n').join('')}${indent}<!-- stamp:end -->\n`
   return html.replace(/([ \t]*)<script type="module" src="/, (all) => block + all)
 }
 

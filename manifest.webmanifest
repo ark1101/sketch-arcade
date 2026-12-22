@@ -1,15 +1,32 @@
 {
+  "id": "/sketch-arcade/",
   "name": "Sketch Arcade",
   "short_name": "Arcade",
   "description": "A little pixel arcade: a new puzzle in every machine, every day, and a story-mode rail shooter.",
-  "start_url": "./",
+  "lang": "en",
+  "start_url": "./?app",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0c0716",
   "theme_color": "#0c0716",
+  "categories": ["games", "entertainment"],
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Frame Job", "description": "Tonight’s museum heist", "url": "games/frame-job/", "icons": [{ "src": "assets/shortcut-frame-job.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Herd", "description": "Today’s flock", "url": "games/herd/", "icons": [{ "src": "assets/shortcut-herd.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Lamplighter", "description": "Tonight’s town, a turn at a time", "url": "games/lamplighter/", "icons": [{ "src": "assets/shortcut-lamplighter.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Floodlight", "description": "The story-mode rail shooter", "url": "games/floodlight/", "icons": [{ "src": "assets/shortcut-floodlight.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "assets/preview/phone-arcade.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "The arcade floor" },
+    { "src": "assets/preview/phone-herd.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Herd: you only steer the dog" },
+    { "src": "assets/preview/phone-minnow.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "Minnow: little fish, big reef" },
+    { "src": "assets/preview/arcade.png", "sizes": "1200x630", "type": "image/png", "form_factor": "wide", "label": "The arcade floor" },
+    { "src": "assets/preview/firebreak.png", "sizes": "1200x630", "type": "image/png", "form_factor": "wide", "label": "Firebreak: hold the line against the wildfire" },
+    { "src": "assets/preview/frame-job.png", "sizes": "1200x630", "type": "image/png", "form_factor": "wide", "label": "Frame Job: a daily art heist" }
   ]
 }

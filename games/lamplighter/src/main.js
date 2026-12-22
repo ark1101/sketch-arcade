@@ -507,7 +507,7 @@ function renderBoard() {
   const pct = Math.round((n.t / NIGHT) * 100)
   $('#board').innerHTML = `<div class="board-head"><span>${esc(town.name)}</span><strong>${n.glow}<small>glow</small></strong></div>
 <ul>
-<li><span class="lbl">Lamps</span><span class="lamps" aria-label="${burning} of ${town.lamps.length} burning">${lamps}</span><b>${burning}<small>/${town.lamps.length}</small></b></li>
+<li><span class="lbl">Lamps</span><span class="lamps" role="img" aria-label="${burning} of ${town.lamps.length} burning">${lamps}</span><b>${burning}<small>/${town.lamps.length}</small></b></li>
 <li><span class="lbl">Night</span><span class="bar time"><i style="width:${pct}%"></i></span><b>${n.t >= NIGHT ? 'Dawn' : clockAt(n.t)}</b></li>
 <li><span class="lbl">Wind</span><span class="wind">${n.t >= NIGHT ? 'Dropped' : windWords(n.t)}</span></li>
 </ul>`
