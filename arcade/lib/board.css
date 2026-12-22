@@ -178,8 +178,8 @@
 }
 
 .hs-scroll {
-  height: min(340px, max(170px, calc(100vh - 410px)));
-  height: min(340px, max(170px, calc(100dvh - 410px)));
+  height: min(340px, max(170px, calc(100vh - 424px)));
+  height: min(340px, max(170px, calc(100dvh - 424px)));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: #56608a transparent;
@@ -249,6 +249,9 @@
   font-size: 11px;
   text-align: right;
   white-space: nowrap;
+}
+.me .hs-day {
+  color: var(--soft);
 }
 #sheet-body .hs-day b {
   margin-right: 4px;
@@ -434,7 +437,7 @@
   .hs-goto::after {
     content: '';
     position: absolute;
-    inset: -14px -10px;
+    inset: -16px -12px;
   }
   .hs-you {
     min-height: 58px;
@@ -447,8 +450,31 @@
   }
 }
 @media (max-width: 400px) {
+  .hs-row,
+  .can-watch .hs-row {
+    grid-template-columns: 3em 3em 1fr auto;
+    gap: 4px;
+  }
+  .can-watch .hs-row {
+    grid-template-columns: 3em 3em 1fr auto 44px;
+  }
+  .hs-day {
+    font-size: 10px;
+  }
+  .hs-score {
+    min-width: 3.4em;
+  }
   #sheet-body .hs-tabs .btn {
     font-size: 14px;
+  }
+}
+@media (max-width: 340px) {
+  .can-watch .hs-row {
+    grid-template-columns: 2.8em 2.8em 1fr auto 40px;
+    padding-inline: 6px 0;
+  }
+  .hs-watch {
+    width: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

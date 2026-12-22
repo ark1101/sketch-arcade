@@ -700,7 +700,11 @@ export function makeBoard({ game, onChange = () => {}, empty = EMPTY, onWatch = 
       const data = await fetchBoard(game)
       const best = bestOf(myBoards(game))
       // Your best day's place, if it isn't up there.
-      if (best && !data.rows.some((r) => isMine(sentRun(game, r.day), r))) data.mine = { ...best, place: await fetchPlace(game, best.score).catch(() => null) }
+      if (best && !data.rows.some((r) => isMine(sentRun(game, r.day), r))) {
+        const at = await fetchPlace(game, best.score).catch(() => null)
+        // A place among the ones shown would mean it's been taken off the board.
+        if (at >= sharedPlaces(data.rows).at(-1)) data.mine = { ...best, place: at }
+      }
       return data
     }
     // The spread of scores is a nicety: the board shows without it.
@@ -854,7 +858,7 @@ export function makeBoard({ game, onChange = () => {}, empty = EMPTY, onWatch = 
     const rec = all ? data.mine : sent(day)
     if (rec?.rank && !data.rows.some((r) => isMine(sentRun(game, r.day), r))) {
       const rank = all ? rec.place : data.you?.place
-      if (rank) rows.push(...(rank > data.rows.length + 1 ? [GAP] : []), line({ day: all ? rec.day : day, score: rec.score, initials: rec.initials, code: rec.code }, rank))
+      if (rank >= places.at(-1)) rows.push(...(rank > data.rows.length + 1 ? [GAP] : []), line({ day: all ? rec.day : day, score: rec.score, initials: rec.initials, code: rec.code }, rank))
     }
     return listHtml(rows, data.rows.some(watchLink))
   }
