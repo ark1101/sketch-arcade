@@ -6,11 +6,12 @@
 //   - with the server gone, every page still opens;
 //   - after a deploy, an online visitor gets all new code, and a game not
 //     opened since is still its old self offline, never half and half;
+//   - a page that arrives ahead of its files isn't kept over the whole one;
 //   - a network that hangs shows the kept page within a few seconds;
 //   - a game that isn't kept says so and offers the ones that are.
 //
 // Needs Playwright. Then: node scripts/offline-smoke.mjs
-import { appendFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -103,6 +104,20 @@ try {
   check((await started(page)) && (await news()) === 'shared+game', 'and the one that was is all new', await news())
   await online(true)
 
+  // Halfway through a deploy: the page is new, but the server still has the old
+  // script under the new name.
+  const moat = join(root, 'games/tide-moat/index.html')
+  const early = readFileSync(moat, 'utf8').replace(/main\.js\?v=\w+/, 'main.js?v=ffffffffff')
+  writeFileSync(moat, early)
+  const stampSeen = () => page.evaluate(() => document.querySelector('script[type=module]').src.split('?v=')[1])
+  await page.goto(base + 'games/tide-moat/')
+  const live = await stampSeen()
+  await page.waitForTimeout(500)
+  await online(false)
+  await page.goto(base + 'games/tide-moat/')
+  check(live === 'ffffffffff' && (await started(page)) && (await stampSeen()) !== live, 'a page ahead of its files isn’t kept over the whole one', await stampSeen())
+  await online(true)
+
   net.hang = true
   const t0 = Date.now()
   await page.goto(base + 'games/downhill/')
@@ -113,18 +128,17 @@ try {
   check(!errors.length, 'no script errors', errors.join(' | '))
   await context.close()
 
-  // Someone who asked their browser to save data gets only what they open.
-  const thrifty = await visitor(browser, { serviceWorkers: 'allow' })
-  await thrifty.context.addInitScript(() => {})
-  await thrifty.page.goto(base + 'games/snowplow/')
-  await until(async () => (await kept(thrifty.page)).pages.length)
+  // Someone whose connection drops moments into their first game.
+  const unlucky = await visitor(browser, { serviceWorkers: 'allow' })
+  await unlucky.page.goto(base + 'games/snowplow/')
+  await until(async () => (await kept(unlucky.page)).pages.length)
   await online(false)
-  const res = await thrifty.page.goto(base + 'games/minnow/')
-  const links = await thrifty.page.locator('main li a').allTextContents()
+  const res = await unlucky.page.goto(base + 'games/minnow/')
+  const links = await unlucky.page.locator('main li a').allTextContents()
   check(res.status() === 503 && links.join() === 'Snowplow', 'a game that isn’t kept says so and offers the one that is', links.join())
-  await thrifty.page.locator('main li a').click()
-  check(await started(thrifty.page), 'which opens')
-  await thrifty.context.close()
+  await unlucky.page.locator('main li a').click()
+  check(await started(unlucky.page), 'which opens')
+  await unlucky.context.close()
 } finally {
   await browser.close()
   server.closeAllConnections()

@@ -68,21 +68,35 @@ No build step and no dependencies. Serve the folder with any static server:
 npm start            # python3 -m http.server 8000, then open http://localhost:8000
 npm test             # node --test: determinism, level sanity, solvability, arcade layout
 npm run stamp        # after changing any page, script or stylesheet (see below)
-node scripts/smoke.mjs  # every page in a real browser (needs Playwright and npm start)
+npm run smoke        # every page loads, every game plays, and it all works offline
+npm run a11y         # axe's accessibility checks on every page
+npm run previews     # remake the pictures link previews and the install prompt show
 ```
+
+The last three drive a real browser, so they need Playwright, which the site itself
+doesn't: `npm i --no-save playwright axe-core && npx playwright install chromium`.
+They serve the site themselves, the way GitHub Pages does (`scripts/serve.mjs`), and
+can't reach the hi-score board. All but the pictures run on every pull request.
 
 **Stamps.** Browsers keep the site's files for ten minutes, so each page pins every
 file it loads to a hash of that file's contents: `?v=<hash>` on its script and
 stylesheet, and an import map for every module the script pulls in. Change a file
 and its URL changes with it, so nobody gets half old code and half new right after a
-deploy. `npm run stamp` rewrites the pages (it's quick and changes nothing if
-nothing changed); a test fails while any stamp is stale.
+deploy. The page also lists every module as a preload, so a browser asks for all of
+them at once instead of finding them a round trip at a time. `npm run stamp` rewrites
+the pages (it's quick and changes nothing if nothing changed); a test fails while any
+stamp is stale.
 
 **Install and offline.** `manifest.webmanifest` lets the arcade be added to a home
-screen, and `sw.js`, a small service worker, keeps a copy of every file a visitor
-has loaded. It always asks the network first, so online visitors get the latest
-version; offline, any game played before on that device still works (only the
-hi-score board needs a connection), and one that hasn't says so.
+screen, and `sw.js`, a small service worker, keeps a copy of it on the device. Pages
+are asked for afresh each time, so online visitors get the latest version; the files
+they name never change, so those come straight from the copy, and a second visit opens
+at once. If the network's gone, or hangs for three seconds, the kept page opens
+instead. A page is only kept along with every file it names, so old and new code never
+mix. After the first game, the other games are fetched in the background too (about
+half a megabyte, once), so the whole arcade works offline: everywhere but on mobile
+data, a slow line or with Data Saver on, and in Safari and Firefox, which don't say,
+only once it's installed. Only the hi-score board needs a connection.
 
 To publish, turn on GitHub Pages for the repository (Settings → Pages → deploy from
 a branch, root folder). The `.nojekyll` file keeps Pages from skipping any files.

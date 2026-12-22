@@ -9,35 +9,79 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run before it. On main, every
+# commit gets its own run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    # One job is enough: Node already runs the test files side by side, and the
+    # lot takes less time than a second machine would to start.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           # The hi-score test compares the game rules with the commit the
           # server runs, so it needs the history.
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Tests
         run: npm test
       - name: Stamps are current
+        if: ${{ !cancelled() }}
         run: npm run stamp -- check
 
   smoke:
-    # Every page in a real browser, desktop and phone: fails on any script error.
+    # The whole site in a real browser. Every check runs even if the one before
+    # it failed, so one look shows everything that's broken.
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Only used here, to test with: the site itself depends on nothing.
+      PLAYWRIGHT: 1.63.0
+      AXE: 4.14.1
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-${{ runner.os }}-${{ env.PLAYWRIGHT }}
       - name: Install a browser
-        run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
-      - name: Load every page
+        id: browser
+        # With the browser cached, this only checks that its libraries are there.
         run: |
-          python3 -m http.server 8000 >/dev/null 2>&1 &
-          sleep 1
-          node scripts/smoke.mjs http://localhost:8000/
+          npm i --no-save --no-audit --no-fund "playwright@$PLAYWRIGHT" "axe-core@$AXE"
+          npx playwright install --with-deps --only-shell chromium
+      - name: Every page loads
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/smoke.mjs
+      - name: Every game plays
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/play-smoke.mjs
+        env:
+          SHOTS: shots
+      - name: It works offline
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/offline-smoke.mjs
+      - name: Everyone can use it
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node scripts/a11y-smoke.mjs
+      - name: Keep pictures of what went wrong
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
