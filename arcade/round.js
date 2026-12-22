@@ -118,19 +118,16 @@ export function makeRound({ look, from, play, blip = () => {} }) {
   // Fetched ahead of time, so the sheet doesn't open with holes in it.
   setTimeout(() => DAILIES.forEach((d) => (new Image().src = iconOf(d.id))), 2000)
 
+  // Said but not shown: the words a row leaves to its colours and stars.
+  const said = (text) => `<span class="sr-only">${text}</span>`
   function row(x, next) {
-    const said = x.done
-      ? 'done, ' + x.score + (x.unit ? ' ' + x.unit : '') + (x.place ? ', ' + place(x.place).toLowerCase() + ' on today’s board' : '')
-      : x.begun
-        ? 'started, not finished'
-        : 'not played yet'
     const right = x.done
-      ? `<span class="round-score">${esc(x.score)}${x.unit ? `<small>${esc(x.unit)}</small>` : ''}</span>`
+      ? `<span class="round-score">${esc(x.score)}${x.unit ? ` <small>${esc(x.unit)}</small>` : ''}</span>${said(', done')}`
       : `<span class="round-go">${x.begun ? 'Carry on' : next ? 'Play next' : 'Play'}</span>`
-    return `<li><button type="button" class="round-row${next ? ' next' : ''}" data-round="play" data-id="${x.id}" style="--c:${x.color}" aria-label="${esc(x.title)}: ${esc(said)}${x.special ? '. Today only: ' + esc(x.special.name) : ''}">
+    return `<li><button type="button" class="round-row${next ? ' next' : ''}" data-round="play" data-id="${x.id}" style="--c:${x.color}">
 <img src="${iconOf(x.id)}" width="32" height="32" alt="">
-<span class="round-name"><b>${esc(x.title)}</b>${x.special ? `<i class="round-special">${esc(x.special.name)}</i>` : ''}</span>
-${x.place ? `<span class="round-place${x.place === 1 ? ' first' : ''}">${place(x.place)}</span>` : ''}${right}${icon(x.done ? 'star' : 'go')}</button></li>`
+<span class="round-name"><b>${esc(x.title)}</b>${said('. ')}${x.special ? `<i class="round-special">${esc(x.special.name)}</i>${said('. ')}` : ''}</span>
+${x.place ? `<span class="round-place${x.place === 1 ? ' first' : ''}">${place(x.place)}${said(' on today’s board, ')}</span>` : ''}${right}${icon(x.done ? 'star' : 'go')}</button></li>`
   }
 
   function list() {
@@ -143,8 +140,8 @@ ${x.place ? `<span class="round-place${x.place === 1 ? ' first' : ''}">${place(x
         ? `${r.left} to go for ${TICKETS_PER_FULL_DAY} bonus tickets`
         : `Finish all ${r.total} for ${TICKETS_PER_FULL_DAY} bonus tickets`
     const { current, best } = r.streak
-    const row1 = current
-      ? `<b>${inARow(current)}</b>${best > current ? ' · best ' + best : current > 1 ? ' · your best yet' : ''}`
+    const run = current
+      ? `${current > 1 ? '<b>' + inARow(current) + '</b>' : '<b>Day 1</b> of a new streak'}${best > current ? ' · best ' + best : current > 1 ? ' · your best yet' : ''}`
       : best
         ? `<b>Start a new streak</b> · best ${best}`
         : '<b>Play one a day</b> for a streak'
@@ -155,7 +152,7 @@ ${x.place ? `<span class="round-place${x.place === 1 ? ' first' : ''}">${place(x
 </header>
 <div class="round-bar" aria-hidden="true">${r.rows.map((x) => `<i${x.done ? ` class="lit" style="--c:${x.color}"` : ''}></i>`).join('')}</div>
 <ol class="round-list">${r.rows.map((x) => row(x, x.id === next?.id)).join('')}</ol>
-<ul class="round-facts"><li class="gold">${icon('ticket')}<span>${bonus}</span></li><li class="hot">${icon('flame')}<span>${row1}</span></li><li>${icon('clock')}<span>New puzzles in <b id="round-wait">${waitFor(msToMidnight())}</b></span></li></ul>
+<ul class="round-facts"><li class="gold">${icon('ticket')}<span>${bonus}</span></li><li class="hot">${icon('flame')}<span>${run}</span></li><li>${icon('clock')}<span>New puzzles in <b id="round-wait">${waitFor(msToMidnight())}</b></span></li></ul>
 <p class="round-note" role="status"></p>
 ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' : 'primary', 'share') + button('picture', 'Picture', '', 'image')}</div>` : ''}`
   }
@@ -179,6 +176,8 @@ ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' 
     dlg.showModal()
     // Straight onto the next machine, so T and then Enter plays on.
     ;(dlg.querySelector('.round-row.next') || dlg.querySelector('#round-title')).focus()
+    // Have the picture's code to hand, so it's quick, and there offline.
+    if (dlg.querySelector('[data-round="picture"]')) import('./daycard.js').catch(() => {})
     clearInterval(timer)
     timer = setInterval(() => {
       const el = dlg.querySelector('#round-wait')
@@ -200,7 +199,6 @@ ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' 
     }
   }
 
-  // The picture's code only loads when somebody asks for one.
   let drawing = false
   async function picture() {
     if (drawing) return
@@ -212,7 +210,7 @@ ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' 
     if (!dlg.open) return
     if (!pic) return say('Could not draw the picture.')
     view = 'picture'
-    dlg.innerHTML = `<div class="round-body"><h2 id="round-title" tabindex="-1">Your day, framed</h2><div class="round-pic">${pic.img}</div><div class="round-row-btns">${pic.buttons(button('back', 'Back'))}</div></div>`
+    dlg.innerHTML = `<div class="round-body"><h2 id="round-title" tabindex="-1">Your day, framed</h2><div class="round-pic" tabindex="0">${pic.img}</div><div class="round-row-btns">${pic.buttons(button('back', 'Back'))}</div></div>`
     dlg.querySelector('#round-title').focus()
   }
 
@@ -240,6 +238,7 @@ ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' 
     if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches('textarea')) return
     if (e.key === 't' || e.key === 'T') {
       e.preventDefault()
+      e.stopPropagation() // or the floor would open it again
       return close()
     }
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]

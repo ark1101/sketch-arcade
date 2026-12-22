@@ -987,9 +987,8 @@ function openRound() {
 function roundButton() {
   const r = lookToday()
   const el = $('#today')
-  fill(el, `${lights(r)}<span class="word">Today</span><b>${r.count}/${r.total}</b>`)
+  fill(el, `${lights(r)}<span class="word">Today</span> <b>${r.count}/${r.total}</b><span class="sr-only"> done</span>`)
   el.classList.toggle('all', !r.left)
-  el.setAttribute('aria-label', 'Today’s round: ' + r.count + ' of ' + r.total + ' done')
 }
 
 // ---------- the day, kept live ----------

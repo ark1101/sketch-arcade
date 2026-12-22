@@ -1064,9 +1064,12 @@ dialog::backdrop {
   }
   .hs-strip {
     margin-top: 4px;
-    padding: 0 6px;
-    flex-wrap: nowrap;
     position: relative;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 0 6px;
+    white-space: nowrap;
+    letter-spacing: 0;
   }
   .hs-strip::after {
     content: '';
@@ -1082,6 +1085,23 @@ dialog::backdrop {
   }
   .btn.primary {
     min-width: 0;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 760px) {
+  .kicker.mint {
+    display: none;
+  }
+}
+/* The narrowest phones: just the lights on the button, and rows without stars. */
+@media (max-width: 350px) {
+  #today .word,
+  #today b {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .round-row .ico {
+    display: none;
   }
 }
 

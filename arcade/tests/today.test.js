@@ -91,6 +91,8 @@ test('one broken save never hides the others', () => {
     'herd:seen-help': 'true',
     'floodlight:1': '{"done":true}',
     'someone-else:1:2026-12-20': '{"done":true,"score":9}',
+    'herd:1:2026-99-99': '{"done":true,"score":9}',
+    'herd:1:2026-02-30': '{"done":true,"score":9}',
   })
   const book = T.readBook(store)
   assert.deepEqual(book.herd, { '2026-12-20': 1185, [DAY]: 1185 })

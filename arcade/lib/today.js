@@ -50,6 +50,12 @@ function scoreOf(game, save) {
   return game.timed && !(v > 0) ? null : v
 }
 
+// Whether a day is on the calendar: a damaged key can match KEY and not be.
+function real(day) {
+  const at = Date.parse(day + 'T12:00:00Z')
+  return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day
+}
+
 // Every day finished in every daily, from one pass over the saves:
 // { herd: { '2026-12-22': 1185, … }, … }. A save that can't be read is skipped
 // on its own and never hides the others.
@@ -64,7 +70,7 @@ export function readBook(store = storage()) {
   for (let i = 0; i < n; i++) {
     const m = KEY.exec(store.key(i) || '')
     const game = m && byId.get(m[1])
-    if (!game) continue
+    if (!game || !real(m[2])) continue
     const score = scoreOf(game, load(store, m[0]))
     if (score != null) book[game.id][m[2]] = score
   }
