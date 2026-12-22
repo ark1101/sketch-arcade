@@ -1203,8 +1203,8 @@ function drawCounter(g, item, v) {
     const on = own && v.saved?.[p.group] === p.id
     const month = !own && !onSale(p, v.day) && MONTH_NAMES[p.month - 1].slice(0, 3).toUpperCase()
     const tag = month ? '#a8a2b8' : on ? '#ffd36b' : own ? '#7cf5c4' : '#f6f3ea'
-    const wide = month ? 2 : 0
-    R(g, x + 3 - wide, y + 11, 9 + wide * 2, 6, tag)
+    const wide = month ? 1 : 0
+    R(g, x + 3 - wide, y + 11, 9 + wide * 2, 6 + wide, tag)
     R(g, x + 3 - wide, y + 17, 9 + wide * 2, 1, shade(tag, -0.45))
     // Out of its month, a seasonal prize says when it's back instead.
     if (month) {

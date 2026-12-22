@@ -549,7 +549,7 @@ const bigFits = (s) => [...s].every((c) => FONTS.big.glyphs[c]) && textWidth(s, 
 
 // `low` leaves the bottom rows free for a label.
 function hiScore(g, u, score, color, low) {
-  const up = low ? 3 : 0 // everything moves up to make room
+  const up = low ? 2 : 0 // everything moves up to make room
 
   R(g, 0, 0, SW, SH, '#0b0918')
   // Stars drifting down, and a frame in the cabinet's colour.
