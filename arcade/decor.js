@@ -206,8 +206,8 @@ function neonShape(k, a, b, on) {
 }
 // Between the track lights, over the ticker, when there's wall to spare.
 export function drawWallNeon(g, [a, b], wallX, AW, bottom, t, flick, still) {
-  if (bottom < 72) return
-  const cy = Math.round((26 + bottom) / 2)
+  if (bottom < 58) return
+  const cy = Math.round((25 + bottom) / 2)
   for (let k = Math.max(0, Math.floor((wallX - WALL_NEON.first - 30) / WALL_NEON.every)); WALL_NEON.first + k * WALL_NEON.every - wallX < AW + 30; k++) {
     // A tube stutters now and then.
     const n = Math.floor(t * 9)

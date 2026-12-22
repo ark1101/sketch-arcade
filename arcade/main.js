@@ -3,7 +3,7 @@
 // tokens and a cat.
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
 import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
-import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS, floorStrip, frameGap } from './scene.js'
+import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS, cardRoom, floorStrip, frameGap } from './scene.js'
 import { onSale, backIn, seasonNews } from './prizes.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
@@ -138,7 +138,7 @@ const claw = { phase: 'idle', x: 10, drop: 0, open: 2, pile: makePile(), held: n
 function resize() {
   const W = window.innerWidth,
     H = window.innerHeight
-  const cardH = card.getBoundingClientRect().height + 16
+  const cardH = Math.max(card.getBoundingClientRect().height + 16, cardRoom(W))
   scale = 2
   for (let s = 6; s >= 2; s--) {
     if ((H - cardH) / s >= 186 && W / s >= 150) {

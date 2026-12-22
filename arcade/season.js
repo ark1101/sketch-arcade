@@ -115,9 +115,10 @@ export function drawHangings(g, season, wallX, AW, room, t, still) {
     }
 }
 
-// Winter's string of warm bulbs, looped under the bunting.
+// Winter's string of warm bulbs, looped under the bunting. It stops either side
+// of the neon sign when that hangs high enough to be in the way.
 const LOOP = 48
-export function drawBulbString(g, wallX, AW, t, still) {
+export function drawBulbString(g, wallX, AW, t, still, sign) {
   const phase = still ? 0 : Math.floor(t * 1.2) % 4
   const tile = cached('string:' + phase, () => {
     const c = makeCanvas(LOOP, 24)
@@ -139,7 +140,11 @@ export function drawBulbString(g, wallX, AW, t, still) {
     }
     return c
   })
-  for (let x = -(((wallX % LOOP) + LOOP) % LOOP); x < AW; x += LOOP) g.drawImage(tile, Math.round(x), 18)
+  for (let x = -(((wallX % LOOP) + LOOP) % LOOP); x < AW; x += LOOP) {
+    const wx = Math.round(x + wallX)
+    if (sign.y < 40 && wx + LOOP > sign.x && wx < sign.x + sign.w - 20) continue
+    g.drawImage(tile, Math.round(x), 18)
+  }
 }
 
 // ---------- on top of the machines ----------
@@ -170,7 +175,7 @@ export function icicles(w, reach, seed) {
       if (Math.min(x, w - 1 - x) >= reach || (x + seed) % 2) continue
       // Along a whole edge they come in clumps.
       const clump = reach < w ? 1 : Math.sin(x * 0.21 + seed) + Math.sin(x * 0.083 + seed * 3)
-      if (clump < 0.35) continue
+      if (clump < 0.8) continue
       const n = 1 + Math.floor(h3(x, seed, 8) * 6 * Math.min(1, 0.4 + clump * 0.5))
       R(g, x, 0, 1, n, '#cfe2fb')
       P(g, x, n - 1, '#8db4e6')

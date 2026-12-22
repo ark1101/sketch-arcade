@@ -511,6 +511,11 @@ function drawCat(g, x, y, cat, t, coat = COATS.ginger, outfit = null) {
 // thirty a second, and a little under that when someone's asked for less motion.
 export const frameGap = (moving, calm) => (moving ? 0 : calm ? 44 : 30)
 
+// The least height, in screen pixels, the room leaves for the card: as much as
+// most games' cards need. Shorter cards show more carpet, so the zoom and the
+// floor hold still as you walk along instead of jumping with every card.
+export const cardRoom = (width) => (width < 700 ? 376 : 393)
+
 // With height to spare the machines stand a little back from the card, so
 // there's carpet to see their light on.
 export const floorStrip = (floorY) => clamp(floorY - 212, 0, 12)
@@ -601,7 +606,7 @@ export function drawRoom(g, s) {
   const above = floorY - 156
   drawWallNeon(g, tubes, wallX, AW, above, t, s.flicker || 0, calm)
   drawHangings(g, season, wallX, AW, above, t, calm)
-  if (season === 'winter') drawBulbString(g, wallX, AW, t, calm)
+  if (season === 'winter' && floorY > 170) drawBulbString(g, wallX, AW, t, calm, signPlace(floorY))
   drawBunting(g, s, wallX, season)
   drawWallDecor(g, s, wallX)
 
@@ -672,7 +677,7 @@ export function drawRoom(g, s) {
     drawCat(g, Math.round(c.x - camX), Math.round(c.y), c, t, coat, outfit)
     if (c.mode === 'sleep')
       for (let k = 0; k < 3; k++) {
-        const u = (t * 0.5 + k / 3 + phase) % 1
+        const u = ((calm ? 0.1 : t * 0.5) + k / 3 + phase) % 1
         g.globalAlpha = 1 - u
         drawText(g, 'Z', c.x - camX + 6 + u * 6 + Math.sin(u * 6) * 1.5, c.y - (outfit === 'pumpkin' ? 16 : 12) - u * 12, '#c9cfe0')
         g.globalAlpha = 1
@@ -1276,8 +1281,8 @@ function drawCounter(g, item, v) {
 
 // The neon sign goes big when the wall is tall enough, small when it isn't.
 export function signPlace(floorY) {
-  const big = floorY - 196 >= 30
-  return big ? { x: 74, y: floorY - 196, k: 2, w: 140, h: 34 } : { x: 74, y: Math.max(28, floorY - 160), k: 1, w: 90, h: 17 }
+  const big = floorY >= 200
+  return big ? { x: 74, y: Math.max(27, floorY - 196), k: 2, w: 140, h: 34 } : { x: 74, y: Math.max(28, floorY - 160), k: 1, w: 90, h: 17 }
 }
 
 // Things that can hang from the ceiling (prizes).
@@ -1286,7 +1291,8 @@ export const CEILINGS = ['disco']
 // A prize: a mirror ball turning over the floor, throwing specks of light
 // across the wall and the carpet.
 function drawDisco(g, s) {
-  const { AW, floorY, t } = s
+  const { AW, floorY } = s
+  const t = s.calm ? 2 : s.t
   const bx = Math.round(AW / 2) + 26,
     by = 20
   const cols = ['#fff6cf', '#3fe0ff', '#ff4fa3', '#ffd36b', '#7cf5c4']
@@ -1412,7 +1418,7 @@ function drawWallDecor(g, s, wallX) {
   // Prize shelf above the change machine.
   const shelfX = ox + 84,
     shelfY = floorY - 132
-  if (shelfX < AW && shelfX + 50 > 0 && s.prizes && shelfY > signY + 20 * k) {
+  if (shelfX < AW && shelfX + 50 > 0 && s.prizes && shelfY - 8 > signY + 17 * k) {
     R(g, shelfX, shelfY, 48, 2, '#8a5a33')
     R(g, shelfX, shelfY + 2, 48, 1, '#4e2f19')
     R(g, shelfX + 4, shelfY + 3, 1, 3, '#4e2f19')
@@ -1424,7 +1430,7 @@ function drawWallDecor(g, s, wallX) {
   const tickY = floorY - 148,
     tickX = ox + 196,
     tickW = Math.max(120, s.worldWidth * WALL_DEPTH - 230)
-  if (tickX < AW && tickX + tickW > 0 && tickY > 40) drawTicker(g, tickX, tickY, tickW, s.ticker || '', t, seasonOn(s.day) === 'winter')
+  if (tickX < AW && tickX + tickW > 0 && tickY > 40) drawTicker(g, tickX, tickY, tickW, s.ticker || '', t, seasonOn(s.day) === 'winter', calm ? Math.min(tickW, AW) : 0)
   // A staff door at the far end.
   const endX = ox + Math.round(s.worldWidth * WALL_DEPTH + (AW * (1 - WALL_DEPTH)) - 50)
   if (endX < AW && endX + 30 > 0) {
@@ -1460,7 +1466,8 @@ const staffDoor = () =>
     drawText(g, 'EXIT', x + 13, 15, '#7cffc0', { center: true })
   })
 
-function drawTicker(g, x, y, w, text, t, snowy) {
+// It scrolls, or with a `page` width, turns a page at a time and holds still.
+function drawTicker(g, x, y, w, text, t, snowy, page) {
   const W = Math.round(w),
     H = 14
   R(g, x - 2, y - 2, W + 4, H + 4, '#3a3448')
@@ -1468,7 +1475,7 @@ function drawTicker(g, x, y, w, text, t, snowy) {
   R(g, x, y, W, H, '#140a0a')
   const img = textImage(text, '#ffb347')
   const span = img.width * 2 + 40
-  const shift = Math.floor((t * 24) % span)
+  const shift = Math.floor((page ? W + Math.floor(t / 4) * Math.round(page * 0.7) : t * 24) % span)
   g.save()
   g.beginPath()
   g.rect(x, y, W, H)

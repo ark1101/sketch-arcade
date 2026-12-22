@@ -547,7 +547,10 @@ const DEMO_TIME = 14, // seconds of demo, then the scores
   CYCLE = DEMO_TIME + SCORE_TIME
 const bigFits = (s) => [...s].every((c) => FONTS.big.glyphs[c]) && textWidth(s, 'big') <= SW - 2
 
-function hiScore(g, u, score, color) {
+// `low` leaves the bottom rows free for a label.
+function hiScore(g, u, score, color, low) {
+  const up = low ? 3 : 0 // everything moves up to make room
+
   R(g, 0, 0, SW, SH, '#0b0918')
   // Stars drifting down, and a frame in the cabinet's colour.
   for (let k = 0; k < 10; k++) {
@@ -565,7 +568,7 @@ function hiScore(g, u, score, color) {
   let x = Math.round((SW - textWidth(title)) / 2)
   for (let i = 0; i < title.length; i++) {
     const ch = title[i]
-    if (ch !== ' ') drawText(g, ch, x, 3, HUES[(i + Math.floor(u * 8)) % HUES.length])
+    if (ch !== ' ') drawText(g, ch, x, 3 - (up ? 1 : 0), HUES[(i + Math.floor(u * 8)) % HUES.length])
     x += textWidth(ch) + 1
   }
   // The best, popping in: today's leader on the shared board, or else your own.
@@ -578,8 +581,8 @@ function hiScore(g, u, score, color) {
     const big = pct || bigFits(best)
     const w = textWidth(num, big ? 'big' : 'small') + (pct ? 1 + textWidth('%') : 0)
     const left = Math.round((SW - w) / 2)
-    drawText(g, num, left, big ? 11 : 12, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
-    if (pct) drawText(g, '%', left + w - textWidth('%'), 13, '#f6f3ea', { outline: '#3a2f63' })
+    drawText(g, num, left, (big ? 11 : 12) - up, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
+    if (pct) drawText(g, '%', left + w - textWidth('%'), 13 - up, '#f6f3ea', { outline: '#3a2f63' })
   }
   // With a leader: their initials, then yours, taking turns.
   if (top) {
@@ -590,21 +593,21 @@ function hiScore(g, u, score, color) {
     else if (textWidth('YOU ' + score.today) <= SW - 2) lines.push('YOU ' + score.today)
     else lines.push('YOU', score.today)
     const k = Math.floor(u / 1.1) % lines.length
-    drawText(g, lines[k], SW / 2, 21, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
+    drawText(g, lines[k], SW / 2, 21 - up, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
     return
   }
   // A story game has no "today": it says how far you've got instead.
   if (score.note) {
-    if (Math.floor(u * 3) % 2 === 0 || score.best) drawText(g, score.note, SW / 2, 21, color, { center: true })
+    if (Math.floor(u * 3) % 2 === 0 || score.best) drawText(g, score.note, SW / 2, 21 - up, color, { center: true })
     return
   }
   // Today, or a nudge to play it.
   if (score.today != null) {
     const line = 'TODAY ' + score.today
     const text = textWidth(line) <= SW - 2 ? line : Math.floor(u / 1.1) % 2 ? score.today : 'TODAY'
-    drawText(g, text, SW / 2, 21, color, { center: true })
+    drawText(g, text, SW / 2, 21 - up, color, { center: true })
   }
-  else if (Math.floor(u * 3) % 2 === 0) drawText(g, score.best ? 'NEW TODAY' : 'PLAY ME!', SW / 2, 21, '#7cf2a0', { center: true })
+  else if (Math.floor(u * 3) % 2 === 0) drawText(g, score.best ? 'NEW TODAY' : 'PLAY ME!', SW / 2, 21 - up, '#7cf2a0', { center: true })
 }
 
 // Draws one screen. `label` is an optional blinking line along the bottom;
@@ -623,7 +626,7 @@ export function drawScreen(g, id, t, { label = null, title = null, score = null,
     g.beginPath()
     g.rect(0, 0, SW, h)
     g.clip()
-    hiScore(g, u, score, color)
+    hiScore(g, u, score, color, !!label)
     g.restore()
     if (h > 0 && h < SH) R(g, 0, h, SW, 1, '#f6f3ea')
   } else if (title && t % 9 < 1.4) titleBand(g, title, t % 9 / 1.4)
