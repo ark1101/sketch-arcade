@@ -17,7 +17,7 @@ import { launch, pool, site, visitor, SCREENS } from './browser.mjs'
 // Turn this on once the ready screen is meant to fit: on a phone, when it's the
 // player's turn, the whole map and the button that starts the run must both be
 // in view without scrolling. `--fit` turns it on for one run.
-const READY_SCREEN_FITS_PHONES = false
+const READY_SCREEN_FITS_PHONES = true
 
 const args = process.argv.slice(2)
 const checkFit = READY_SCREEN_FITS_PHONES || args.includes('--fit')
