@@ -6,10 +6,13 @@
     <meta name="theme-color" content="#0c0716" />
     <meta name="robots" content="noindex" />
     <title>Out of order · Sketch Arcade</title>
+    <!-- GitHub Pages serves this page for any missing address, at any depth, so
+         every link and font starts from the site's root. A copy of the arcade at
+         another address (a fork, or your own machine) finds its own. -->
+    <base href="/sketch-arcade/" />
     <script>
-      // GitHub Pages serves this page for any missing address, at any depth, so
-      // point every link and font at the site's root.
-      document.write('<base href="' + (location.pathname.startsWith('/sketch-arcade/') ? '/sketch-arcade/' : '/') + '" />')
+      if (!location.pathname.startsWith('/sketch-arcade/'))
+        document.querySelector('base').href = location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : '/'
     </script>
     <link rel="icon" href="assets/arcade.svg" type="image/svg+xml" />
     <style>
@@ -77,10 +80,29 @@
           0 0 0 3px #07060d,
           0 6px 0 3px #07060d;
       }
-      a:hover,
+      a:hover {
+        background: #a9ffe0;
+      }
       a:focus-visible {
         background: #a9ffe0;
-        outline: none;
+        outline: 3px solid #ffd24a;
+        outline-offset: 5px;
+      }
+      #links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 22px 18px;
+        justify-content: center;
+        max-width: 34em;
+        margin: 0 auto;
+      }
+      #links .quiet {
+        background: #2a2140;
+        color: #7cf5c4;
+      }
+      #links .quiet:hover,
+      #links .quiet:focus-visible {
+        background: #3a2f5a;
       }
     </style>
   </head>
@@ -116,9 +138,53 @@
           <rect x="13" y="33" width="2" height="2" fill="#07060d" />
         </svg>
         <h1>Out of order</h1>
-        <p>There's no machine at this address. The link may have been cut short, or the page has moved.</p>
-        <a href="./">Back to the arcade</a>
+        <p id="why">There’s no machine at this address. The link may have been cut short, or the page has moved.</p>
+        <nav id="links" aria-label="Where to go instead"><a href="./">Back to the arcade</a></nav>
       </div>
     </main>
+    <script>
+      // If the address was nearly one of the games, offer that one, along with
+      // whatever a friend's link carried after the #. If it was meant for a game
+      // but there's no telling which, offer them all.
+      const GAMES = {
+        'frame-job': 'Frame Job',
+        firebreak: 'Firebreak',
+        snowplow: 'Snowplow',
+        herd: 'Herd',
+        downhill: 'Downhill Line',
+        'ant-trail': 'Ant Trail',
+        'tide-moat': 'Tide Moat',
+        minnow: 'Minnow',
+        lamplighter: 'Lamplighter',
+        floodlight: 'Floodlight',
+      }
+      const plain = (s) => s.toLowerCase().replace(/[^a-z]/g, '')
+      // How many letters to add, drop or change to get from one to the other.
+      const apart = (a, b) => {
+        let row = [...b, ''].map((_, i) => i)
+        for (let i = 1; i <= a.length; i++) {
+          const next = [i]
+          for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]))
+          row = next
+        }
+        return row[b.length]
+      }
+      const path = location.pathname.slice(new URL(document.baseURI).pathname.length)
+      let best = null
+      for (const part of path.split('/').map((s) => plain(s.replace(/\.html?$/, ''))))
+        for (const [id, title] of Object.entries(GAMES))
+          for (const name of [plain(id), plain(title)]) {
+            const n = part.length > 3 && name.startsWith(part) ? 0 : apart(part, name)
+            if (n <= (name.length > 5 ? 2 : 1) && (!best || n < best.n)) best = { id, title, n }
+          }
+      const link = (id, text) => Object.assign(document.createElement('a'), { href: 'games/' + id + '/' + (best ? location.hash : ''), textContent: text })
+      const links = document.querySelector('#links')
+      const found = best ? [link(best.id, 'Play ' + best.title)] : /^games?(\/|$)/.test(path) ? Object.entries(GAMES).map(([id, title]) => link(id, title)) : []
+      if (found.length) {
+        document.querySelector('#why').textContent = best ? 'There’s no machine at this address. Were you after ' + best.title + '?' : 'There’s no machine at this address. These ones all work:'
+        for (const a of links.children) a.className = 'quiet'
+        links.prepend(...found)
+      }
+    </script>
   </body>
 </html>
