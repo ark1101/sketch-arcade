@@ -140,7 +140,9 @@ ${x.place ? `<span class="round-place${x.place === 1 ? ' first' : ''}">${place(x
         ? `${r.left} to go for ${TICKETS_PER_FULL_DAY} bonus tickets`
         : `Finish all ${r.total} for ${TICKETS_PER_FULL_DAY} bonus tickets`
     const { current, best } = r.streak
-    const run = current
+    const run = current && !r.count
+      ? `<b>Play one today</b> to make it ${inARow(current + 1)}`
+      : current
       ? `${current > 1 ? '<b>' + inARow(current) + '</b>' : '<b>Day 1</b> of a new streak'}${best > current ? ' · best ' + best : current > 1 ? ' · your best yet' : ''}`
       : best
         ? `<b>Start a new streak</b> · best ${best}`

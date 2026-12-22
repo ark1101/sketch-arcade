@@ -146,7 +146,11 @@ if (globalThis.document && globalThis.addEventListener) {
   // listen to all of them, ahead of the page's own handlers.
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, unlock, { capture: true, passive: true })
   document.addEventListener('visibilitychange', back)
-  addEventListener('pageshow', back)
+  addEventListener('pageshow', (e) => {
+    // Coming back with the Back button: another page may have changed the level.
+    if (e.persisted) apply(saved())
+    back()
+  })
   addEventListener('storage', (e) => {
     if (e.key == null || e.key === 'arcade:volume' || e.key === 'arcade:sound') apply(saved())
   })

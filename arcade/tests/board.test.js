@@ -210,6 +210,7 @@ const put = (key, v) => data.set(key, JSON.stringify(v))
 const was = { fetch: globalThis.fetch, localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage') }
 
 beforeEach(() => {
+  mock.timers.reset() // a skipped test never gets to its afterEach
   data = new Map([['arcade:initials', '"ZOE"']])
   calls = []
   answer = (b) => json(200, { score: 200, initials: b.initials, rank: 3 })
@@ -390,4 +391,18 @@ test('a full or locked store still lets a run be signed', async () => {
 test('days step over months and years', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01')
   assert.equal(addDays('2028-03-01', -1), '2028-02-29')
+})
+
+test('a browser that blocks storage still gets a page', async () => {
+  const { tidy } = await import('../tidy.js')
+  const { myBoards, queuedRuns } = await import('../board.js')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('blocked')
+    },
+  })
+  assert.deepEqual(myBoards('herd'), [])
+  assert.deepEqual(queuedRuns(), [])
+  assert.equal(tidy(), 0)
 })

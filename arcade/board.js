@@ -22,10 +22,11 @@ const sentKey = (game, day) => 'arcade:hs:' + game + ':' + day
 export const sentRun = (game, day) => load(sentKey(game, day))
 
 // Every board this browser has signed for one game, newest day first.
-export function myBoards(game, store = globalThis.localStorage) {
+export function myBoards(game, store) {
   const out = []
   const head = 'arcade:hs:' + game + ':'
   try {
+    store ??= globalThis.localStorage // asking can throw, where it's blocked
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i)
       if (!k?.startsWith(head)) continue
@@ -334,9 +335,10 @@ export function settled(rec, code, answer) {
 
 // Runs waiting to be sent again, from every game. One whose day the server
 // no longer takes is dropped (with nothing else in it, its entry goes too).
-export function queuedRuns(store = globalThis.localStorage, now = Date.now()) {
+export function queuedRuns(store, now = Date.now()) {
   const out = []
   try {
+    store ??= globalThis.localStorage
     const keys = []
     for (let i = 0; i < store.length; i++) keys.push(store.key(i))
     for (const key of keys) {
