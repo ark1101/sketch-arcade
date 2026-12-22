@@ -286,7 +286,7 @@ main.wrap {
   height: 32px;
 }
 #radio b {
-  font-size: 10px;
+  font-size: 11px;
 }
 #radio span {
   font-size: 13px;
@@ -382,9 +382,6 @@ main.wrap {
     min-height: 52px;
     font-size: 18px;
   }
-  #radio span {
-    font-size: 11px;
-  }
   #radio .face {
     width: 24px;
     height: 24px;
@@ -402,10 +399,10 @@ main.wrap {
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 10px;
+    font-size: 11px;
   }
   #radio b {
-    font-size: 8px;
+    font-size: 11px;
   }
   .logo-sub {
     margin: 4px 0 8px;

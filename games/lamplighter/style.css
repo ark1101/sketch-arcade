@@ -74,6 +74,28 @@
   grid-column: 2;
   grid-row: 3;
 }
+/* On a phone the pad keeps to two lines, laid out like a keyboard's arrow keys. */
+@supports selector(:has(*)) {
+  @media (max-width: 820px), (orientation: landscape) and (max-height: 520px) {
+    :root:has(#controls .dpad) {
+      --dock-more: 1;
+    }
+    #controls .dpad {
+      grid-template-columns: repeat(3, minmax(0, 104px));
+      grid-template-rows: repeat(2, var(--line-h));
+      gap: 6px;
+      margin: 0;
+      touch-action: none;
+    }
+    .dpad [data-m='z'] {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .dpad [data-m='s'] {
+      grid-row: 2;
+    }
+  }
+}
 .legend i.gust {
   height: 2px;
   background: repeating-linear-gradient(90deg, #bfe6ff 0 3px, transparent 3px 7px);

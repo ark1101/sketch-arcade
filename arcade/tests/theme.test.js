@@ -14,9 +14,18 @@ const fonts = bare(read('arcade/lib/fonts.css'))
 const sheet = (g) => bare(read(`games/${g}/style.css`))
 const defined = (css) => new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
 const used = (css) => new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))
-// The simple rules at the top level of a sheet: selector and body, spaces squeezed.
-const rules = (css) =>
-  [...css.replace(/@[^{;]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1], m[2]].map((s) => s.replace(/\s+/g, ' ').trim()))
+// The plain rules of a sheet, leaving out @media and the like: selector and body, spaces squeezed.
+const rules = (css) => {
+  const out = []
+  for (let i = 0, open; (open = css.indexOf('{', i)) >= 0; ) {
+    let end = open + 1
+    for (let depth = 1; depth; end++) depth += { '{': 1, '}': -1 }[css[end]] || 0
+    const [head, body] = [css.slice(i, open), css.slice(open + 1, end - 1)].map((s) => s.replace(/\s+/g, ' ').trim())
+    if (!head.startsWith('@')) out.push([head, body])
+    i = end
+  }
+  return out
+}
 
 test('every game links the fonts, the theme and its own sheet, in that order', () => {
   assert.ok(games.length >= 10)
@@ -53,4 +62,25 @@ test('every token a sheet uses is one the theme has', () => {
 test('a game’s sheet doesn’t repeat a rule the theme already has', () => {
   const shared = new Set(rules(theme).map((r) => r.join('{')))
   for (const g of games) for (const r of rules(sheet(g))) assert.ok(!shared.has(r.join('{')), `${g} repeats ${r[0]}`)
+})
+
+test('nothing is set smaller than 11px', () => {
+  for (const [name, css] of [['theme', theme], ...games.map((g) => [g, sheet(g)])])
+    for (const [, size] of css.matchAll(/font(?:-size)?:[^;{}]*?([\d.]+)px/g)) assert.ok(+size >= 11 || +size === 0, `${name}: ${size}px`)
+})
+
+// On a phone the theme docks #controls and sizes #map by what's left (see
+// "playing on a phone" in theme.css). It goes by these names.
+test('every game with a map and a panel can use the phone layout', () => {
+  assert.match(theme, /@supports selector\(:has\(\*\)\)/)
+  for (const t of ['--dock-h', '--dock-more', '--map-h', '--line-h']) assert.ok(defined(theme).has(t), t)
+  for (const t of ['100svh', 'env(safe-area-inset-bottom', 'overscroll-behavior']) assert.ok(theme.includes(t), t)
+  const docked = games.filter((g) => read(`games/${g}/index.html`).includes('id="controls"'))
+  assert.ok(docked.length >= 9)
+  for (const g of docked) {
+    const html = read(`games/${g}/index.html`)
+    for (const id of ['bar', 'modes', 'layout', 'stage', 'ribbon', 'map', 'side', 'board', 'panel', 'call', 'note', 'sheet', 'sheet-body']) assert.ok(html.includes(`id="${id}"`), `${g} #${id}`)
+    assert.match(html, /viewport-fit=cover/, g + ' leaves the notch to the page')
+    assert.ok(read(`games/${g}/src/main.js`).includes('class="row"'), g)
+  }
 })

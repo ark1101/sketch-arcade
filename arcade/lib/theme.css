@@ -34,6 +34,8 @@
   --orange: #ff9a3c;
   --yellow: #ffd36b;
   --label: 'Silkscreen', 'Pixelify Sans', monospace;
+  --top-h: 68px;
+  --gutter: 16px;
   color-scheme: dark;
   --frame-panel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%23151b31'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%232b3558'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%232b3558'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%230c1022'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%230c1022'/%3E%3C/svg%3E");
   --frame-well: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='8' fill='%230f1426'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23080a16'/%3E%3Crect x='1' y='2' width='1' height='8' fill='%23080a16'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%23222b49'/%3E%3Crect x='10' y='2' width='1' height='8' fill='%23222b49'/%3E%3C/svg%3E");
@@ -48,6 +50,8 @@
   --frame-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23ffeab0'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23ffeab0'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23e2b44c'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%23c0902d'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%23c0902d'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%237d5a18'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
   --frame-gold-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='0' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='11' y='1' width='1' height='10' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='1' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='1' width='8' height='1' fill='%23fff3cf'/%3E%3Crect x='1' y='2' width='1' height='6' fill='%23fff3cf'/%3E%3Crect x='2' y='2' width='8' height='6' fill='%23efc566'/%3E%3Crect x='10' y='2' width='1' height='6' fill='%23c99a35'/%3E%3Crect x='1' y='8' width='10' height='1' fill='%23c99a35'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%237d5a18'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
   --frame-gold-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Crect x='1' y='1' width='10' height='1' fill='%2307060d'/%3E%3Crect x='0' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='11' y='2' width='1' height='9' fill='%2307060d'/%3E%3Crect x='1' y='11' width='10' height='1' fill='%2307060d'/%3E%3Crect x='1' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='2' width='1' height='1' fill='%2307060d'/%3E%3Crect x='1' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='10' y='10' width='1' height='1' fill='%2307060d'/%3E%3Crect x='2' y='2' width='8' height='1' fill='%23ffeab0'/%3E%3Crect x='1' y='3' width='1' height='6' fill='%23ffeab0'/%3E%3Crect x='2' y='3' width='8' height='6' fill='%23d6a843'/%3E%3Crect x='10' y='3' width='1' height='6' fill='%23c0902d'/%3E%3Crect x='1' y='9' width='10' height='1' fill='%23c0902d'/%3E%3Crect x='2' y='10' width='8' height='1' fill='%237d5a18'/%3E%3C/svg%3E");
+  /* Dither from nothing to the panel's colour: there's more underneath. */
+  --fade: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='10' shape-rendering='crispEdges' fill='%23151b31'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='0' y='2' width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3Crect x='0' y='4' width='1' height='1'/%3E%3Crect x='2' y='4' width='1' height='1'/%3E%3Crect x='1' y='5' width='1' height='1'/%3E%3Crect x='3' y='5' width='1' height='1'/%3E%3Crect x='0' y='6' width='4' height='1'/%3E%3Crect x='1' y='7' width='3' height='1'/%3E%3Crect x='0' y='8' width='4' height='1'/%3E%3Crect x='0' y='9' width='4' height='1'/%3E%3C/svg%3E");
 }
 * {
   box-sizing: border-box;
@@ -85,7 +89,7 @@ button {
 .wrap {
   max-width: 1040px;
   margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 max(var(--gutter), env(safe-area-inset-right, 0px)) 0 max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 
 /* ---------- frames ---------- */
@@ -110,6 +114,7 @@ dialog {
 /* ---------- header ---------- */
 
 header {
+  padding-top: env(safe-area-inset-top, 0px);
   box-shadow: 0 2px 0 #26304f, 0 4px 0 var(--ink);
   background: rgba(7, 6, 13, 0.35);
 }
@@ -117,7 +122,7 @@ header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 68px;
+  height: var(--top-h);
 }
 h1 {
   display: flex;
@@ -450,7 +455,7 @@ a.icon-btn {
   padding: 1px 4px;
   background: #2a3150;
   color: var(--muted);
-  font: 400 10px var(--label);
+  font: 400 11px var(--label);
   font-style: normal;
   box-shadow: 0 0 0 2px var(--ink);
 }
@@ -669,16 +674,44 @@ footer {
 }
 dialog {
   width: min(580px, calc(100vw - 24px));
-  max-height: calc(100vh - 48px);
+  max-height: calc(var(--vh) - 32px);
   padding: 0;
   color: var(--text);
   background: none;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 96px;
 }
 dialog::backdrop {
   background: repeating-conic-gradient(rgba(3, 4, 10, 0.88) 0 25%, rgba(3, 4, 10, 0.62) 0 50%) 0 0 / 4px 4px;
 }
 #sheet-body {
-  padding: 14px 16px;
+  padding: 14px 16px 0;
+}
+#sheet-body::after {
+  content: '';
+  display: block;
+  height: 14px;
+}
+/* The way out stays in sight however long the sheet is, and the words fade out
+   behind it while there are more to read. */
+#sheet-body > .row:has([data-act='close'], [data-board='close']) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 20px -16px -14px !important; /* over the gap the games set on it */
+  padding: 0 16px 14px;
+  background: var(--panel);
+}
+#sheet-body > .row:has([data-act='close'], [data-board='close'])::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 20px;
+  background: var(--fade) 0 0 / 8px 20px repeat-x;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 dialog:has(.card) {
   width: min(880px, calc(100vw - 24px));
@@ -688,9 +721,16 @@ dialog:has(.card) {
   width: auto;
   max-width: 100%;
   height: auto;
-  max-height: 68vh;
+  max-height: max(160px, min(68vh, calc(var(--vh) - 246px)));
   margin: 0 auto;
   border: 4px solid var(--ink);
+}
+/* The share picture (arcade/card.js): the whole of it, with the buttons under it. */
+#sheet-body .share-card {
+  width: auto;
+  max-width: 100%;
+  max-height: max(160px, calc(var(--vh) - 246px));
+  margin: 10px auto 24px;
 }
 a.btn {
   text-decoration: none;
@@ -742,7 +782,7 @@ a.btn {
   pointer-events: none;
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + var(--dock-h));
   z-index: 10;
   max-width: calc(100vw - 24px);
   padding: 2px 8px;
@@ -762,11 +802,28 @@ textarea.copy {
   font: 400 14px/1.4 'Pixelify Sans', monospace;
 }
 
+/* ---------- less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 820px) {
+  :root {
+    --top-h: 52px;
+  }
   #layout {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
   #layout > #stage,
   #layout > #side {
@@ -777,9 +834,6 @@ textarea.copy {
   #side #panel {
     order: -1;
   }
-  .top {
-    height: 58px;
-  }
   h1 {
     font-size: 26px;
   }
@@ -788,9 +842,9 @@ textarea.copy {
     height: 32px;
   }
 }
-@media (max-width: 400px) {
-  .wrap {
-    padding: 0 8px;
+@media (max-width: 420px) {
+  :root {
+    --gutter: 8px;
   }
   h1 {
     gap: 8px;
@@ -811,7 +865,26 @@ textarea.copy {
     min-width: 0;
   }
 }
+@media (max-width: 385px) {
+  h1 {
+    gap: 6px;
+    font-size: 20px;
+  }
+}
+@media (max-width: 365px) {
+  h1 {
+    font-size: 18px;
+  }
+}
 @media (max-width: 340px) {
+  h1 {
+    gap: 4px;
+    font-size: 14px;
+  }
+  h1 img {
+    width: 24px;
+    height: 24px;
+  }
   .btn {
     gap: 6px;
     padding-inline: 2px;
@@ -823,5 +896,409 @@ textarea.copy {
   }
   #call h2 {
     font-size: 28px;
+  }
+}
+/* A finger needs 44px. */
+@media (pointer: coarse) {
+  .btn.small {
+    min-height: 44px;
+  }
+}
+
+/* ---------- playing on a phone: the map and its buttons on one screen ----------
+
+   The buttons (#controls) are docked at the bottom of the screen and the map
+   takes the room that's left, so nobody has to scroll to reach a button in
+   the middle of a run. The words and the board scroll underneath.
+
+   Each child of #controls is a line of the dock. A few pairs share one: a
+   main button and the row after it, the speeds and the button after them, the
+   two rows of a finished run. --dock-lines counts what's left, so the map
+   knows how tall the dock is. A game that lays its dock out differently sets
+   --dock-more (lines more, or fewer) for as long as it does. */
+
+:root {
+  --vh: 100vh;
+  --dock-h: 0px;
+}
+@supports (height: 100svh) {
+  :root {
+    /* The smallest the screen gets, so the map doesn't move as the browser's bars come and go. */
+    --vh: 100svh;
+  }
+}
+
+@supports selector(:has(*)) {
+  @media (max-width: 820px), (orientation: landscape) and (max-height: 520px) {
+    :root:has(#controls) {
+      --bar-h: 44px;
+      --bar-gap: 8px;
+      --line-h: 52px;
+      --kids: 1;
+      --shared-go: 0;
+      --shared-speeds: 0;
+      --shared-holds: 0;
+      --shared-done: 0;
+      --dock-more: 0;
+      --dock-lines: calc(var(--kids) - var(--shared-go) - var(--shared-speeds) - var(--shared-holds) - var(--shared-done) + var(--dock-more));
+      --gauge-h: 0px; /* a meter along the dock's top edge */
+      --dock-h: calc(var(--gauge-h) + var(--dock-lines) * (var(--line-h) + 6px) + 10px + env(safe-area-inset-bottom, 0px));
+      /* What's above and around the map: the header, the bar, the ribbon and the frame. */
+      --round-map: calc(var(--top-h) + env(safe-area-inset-top, 0px) + var(--bar-h) + var(--bar-gap) * 2 + 40px);
+      --result-h: 0px; /* room under the map for a result */
+      --map-h: max(200px, calc(var(--vh) - var(--round-map) - var(--dock-h) - var(--result-h)));
+      scroll-padding-bottom: calc(var(--dock-h) + 12px);
+    }
+    :root:has(#controls > :nth-child(2)) {
+      --kids: 2;
+    }
+    :root:has(#controls > :nth-child(3)) {
+      --kids: 3;
+    }
+    :root:has(#controls > :nth-child(4)) {
+      --kids: 4;
+    }
+    :root:has(#controls > :nth-child(5)) {
+      --kids: 5;
+    }
+    :root:has(#controls > .btn.primary + .row) {
+      --shared-go: 1;
+    }
+    :root:has(#controls > .speeds + .btn) {
+      --shared-speeds: 1;
+    }
+    :root:has(#controls > .holds + [data-act='pause']) {
+      --shared-holds: 1;
+    }
+    :root:has(#controls > .row > [data-act='share']) {
+      --shared-done: 1;
+    }
+    /* A finished run: a smaller map, so the score shows too. */
+    :root:has(#controls [data-act='share']) {
+      --result-h: 236px;
+    }
+    /* A pull that starts by the map mustn't reload the page. */
+    :root:has(#controls):not(:has([data-act='share'])) {
+      overscroll-behavior-y: none;
+    }
+
+    .top {
+      height: var(--top-h);
+    }
+    #bar {
+      flex-wrap: nowrap;
+      min-height: var(--bar-h);
+      margin: var(--bar-gap) 0;
+    }
+    .where {
+      gap: 2px 14px;
+    }
+    #modes {
+      flex: none;
+      gap: 6px;
+    }
+    #ribbon {
+      height: 22px;
+      padding: 2px 2px 6px;
+    }
+    #map {
+      width: min(100%, calc(var(--map-h) * 240 / 304));
+      margin: 0 auto;
+    }
+    /* Once the map only shows how it went, a finger on it scrolls the page. */
+    #map.locked {
+      touch-action: pan-y pinch-zoom;
+    }
+
+    /* The dock's lines. */
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0;
+      touch-action: pan-y;
+    }
+    #controls > * {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+    #controls > .btn.primary:has(+ .row) {
+      flex: 5 1 0;
+    }
+    #controls > .btn.primary + .row {
+      flex: 6 1 0;
+    }
+    #controls > .speeds:has(+ .btn),
+    #controls > .holds:has(+ [data-act='pause']) {
+      flex: 5 1 0;
+    }
+    #controls > .speeds + .btn,
+    #controls > .holds + [data-act='pause'] {
+      flex: 2 1 0;
+    }
+    #controls > .row:has(> [data-act='share']),
+    #controls > .row:has(> [data-act='share']) + .row {
+      flex: 1 1 0;
+    }
+    /* Nothing scrolls away from under a thumb while something's running. */
+    #controls:has([data-act='pause']:not(:disabled)),
+    #controls .holds {
+      touch-action: none;
+    }
+
+    /* The dock's buttons: one height, with the icon over the word where there are several. */
+    #controls .btn {
+      height: var(--line-h);
+      min-width: 0;
+      min-height: 0;
+      padding: 0 0 2px;
+      font-size: 15px;
+      line-height: 1;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #controls .btn:active,
+    #controls .btn[aria-pressed='true'] {
+      padding: 2px 0 0;
+    }
+    #controls .btn.primary {
+      gap: 8px;
+      font-size: 18px;
+    }
+    #controls .row > .btn.primary {
+      flex: 2;
+    }
+    #controls .row > .btn:not(.primary):not(.small),
+    #controls .row > .btn[data-act='share'],
+    #controls > .holds + [data-act='pause'] {
+      flex-direction: column;
+      flex-grow: 1;
+      gap: 3px;
+      font-size: 13px;
+    }
+    #controls > .speeds:has(+ .btn) .ico,
+    #controls > .speeds + .btn .ico {
+      display: none;
+    }
+  }
+
+  /* Upright: the dock runs across the bottom of the screen. */
+  @media (max-width: 820px) and (orientation: portrait), (max-width: 820px) and (min-height: 521px) {
+    :root:has(#controls) body {
+      padding-bottom: var(--dock-h);
+    }
+    #controls {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      padding: 0 max(0px, calc(50vw - 268px)) env(safe-area-inset-bottom, 0px);
+      border: 8px solid transparent;
+      border-image: var(--frame-panel) 4 fill / 8px stretch;
+      image-rendering: pixelated;
+    }
+    /* What there's left to spend rides on top of the buttons. */
+    :root:has(#call .meter) {
+      --gauge-h: 26px;
+    }
+    #controls {
+      padding-top: var(--gauge-h);
+    }
+    #call > .meter,
+    #call > .meters {
+      position: fixed;
+      left: max(14px, calc(50vw - 254px));
+      right: max(14px, calc(50vw - 254px));
+      bottom: calc(var(--dock-h) - 8px - 20px);
+      z-index: 6;
+      height: 20px;
+      margin: 0;
+    }
+    #call > .meters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    #call .meters .meter {
+      margin: 0;
+    }
+    #call .meter {
+      gap: 8px;
+    }
+    #call .meter > span:first-child {
+      gap: 0;
+      font-size: 0; /* the picture says it; the word is still there to be read out */
+    }
+    #call .meter b {
+      font-size: 18px;
+      line-height: 20px;
+    }
+    #call .blocks {
+      flex-wrap: nowrap;
+    }
+    #call .blocks i {
+      flex: 0 1 8px;
+      min-width: 0;
+    }
+    /* While it runs, the board is the part worth a glance. */
+    :root:has(#controls [data-act='pause']:not(:disabled)) #side #panel,
+    :root:has(#controls .speeds) #side #panel {
+      order: 0;
+    }
+  }
+  @media (max-width: 820px) and (max-height: 700px) and (min-height: 521px) {
+    :root:has(#controls) {
+      --top-h: 48px;
+      --bar-gap: 4px;
+    }
+  }
+
+  /* On its side: the map on the left, and the buttons at the foot of the panel beside it. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root:has(#controls) {
+      --top-h: 46px;
+      --bar-h: 0px;
+      --bar-gap: 6px;
+      --line-h: 48px;
+      --result-h: 0px;
+      --map-h: calc(var(--vh) - var(--round-map) - env(safe-area-inset-bottom, 0px));
+    }
+    #layout {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px;
+    }
+    #layout > #stage {
+      position: sticky;
+      top: 6px;
+      width: calc(var(--map-h) * 240 / 304 + 16px);
+    }
+    #layout > #side {
+      max-width: none;
+    }
+    #panel {
+      display: flex;
+      flex-direction: column;
+    }
+    #side #panel {
+      order: -1;
+    }
+    #controls {
+      position: sticky;
+      bottom: 0;
+      z-index: 5;
+      order: 1;
+      margin-top: 20px;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--panel);
+    }
+    #controls::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 100%;
+      height: 20px;
+      background: var(--fade) 0 0 / 8px 20px repeat-x;
+      image-rendering: pixelated;
+      pointer-events: none;
+    }
+    /* The bar moves up into the header, between the title and the buttons. */
+    h1 {
+      gap: 8px;
+      font-size: 20px;
+    }
+    h1 img {
+      width: 28px;
+      height: 28px;
+    }
+    nav {
+      gap: 4px;
+    }
+    .icon-btn {
+      width: 44px;
+      min-height: 44px;
+    }
+    #bar {
+      --edge: max(0px, calc(50vw - 520px));
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 1px);
+      left: calc(var(--edge) + max(var(--gutter), env(safe-area-inset-left, 0px)) + 212px);
+      right: calc(var(--edge) + max(var(--gutter), env(safe-area-inset-right, 0px)) + 200px);
+      height: 44px;
+      margin: 0;
+    }
+  }
+  /* No room for the name as well: its picture stands in, and the word is still read out. */
+  @media (orientation: landscape) and (max-height: 520px) and (max-width: 780px) {
+    :root:has(#controls) h1 {
+      font-size: 0;
+    }
+    #bar {
+      left: calc(max(var(--gutter), env(safe-area-inset-left, 0px)) + 40px);
+    }
+  }
+}
+
+/* ---------- system colours (Windows' high contrast) ---------- */
+
+@media (forced-colors: active) {
+  /* The frames are pictures in our colours; the system's own borders do the job here. */
+  * {
+    border-image: none !important;
+  }
+  .px-panel,
+  #stage,
+  #board,
+  #panel,
+  dialog,
+  .ledger,
+  .stats div,
+  #board li,
+  #toast {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  #controls {
+    border-color: Canvas;
+    background: Canvas;
+  }
+  #controls::before,
+  #sheet-body > .row::before {
+    display: none;
+  }
+  .btn,
+  .icon-btn {
+    border: 2px solid ButtonBorder;
+    background: ButtonFace;
+  }
+  .btn[aria-pressed='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  .btn:disabled {
+    opacity: 1;
+    border-color: GrayText;
+    color: GrayText;
+  }
+  .btn:focus-visible,
+  .icon-btn:focus-visible,
+  #map:focus-visible {
+    outline: 3px solid Highlight;
+  }
+  #sheet-body > .row {
+    background: Canvas;
+  }
+  /* Colour is all these have to say. */
+  .bar,
+  .blocks i,
+  .legend i {
+    forced-color-adjust: none;
+  }}
+@media (forced-colors: active) and (max-width: 820px) {
+  #controls {
+    outline: 1px solid CanvasText;
   }
 }

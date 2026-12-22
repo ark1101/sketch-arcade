@@ -24,7 +24,7 @@
   padding: 1px 3px;
   background: #2a3150;
   color: var(--soft);
-  font: 400 10px var(--label);
+  font: 400 11px var(--label);
   font-style: normal;
   box-shadow: 0 0 0 2px var(--ink);
 }

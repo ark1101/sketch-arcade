@@ -65,6 +65,23 @@
 #map.dropping {
   cursor: cell;
 }
+/* On a phone the orders share the dock's first line. */
+:root:has(#controls #drop-btn) {
+  --dock-more: -1;
+}
+#controls > .row:has(#drop-btn),
+#controls > .row:has(#drop-btn) + .row {
+  flex: 1 1 0;
+}
+#controls > .btn.primary + .row:has(#drop-btn) {
+  flex: 0.6 1 0;
+}
+#controls > .btn.primary:has(+ .row > #drop-btn) {
+  flex: 1 1 0;
+}
+#call .blocks i {
+  flex-basis: 4px;
+}
 #drop-btn[aria-pressed='true'] {
   color: #7fd4ff;
 }
