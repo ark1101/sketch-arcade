@@ -1204,6 +1204,11 @@ textarea.copy {
       image-rendering: pixelated;
       pointer-events: none;
     }
+    /* The buttons are at the foot of the screen here, so a message goes to the top. */
+    #toast {
+      top: calc(var(--top-h) + 8px);
+      bottom: auto;
+    }
     /* The bar moves up into the header, between the title and the buttons. */
     h1 {
       gap: 8px;
