@@ -1,66 +1,14 @@
-// Synthesized sound for the arcade: short effects, and a tiny sequencer that
-// plays the jukebox's chiptunes. Nothing sounds until the visitor acts.
-let ctx = null,
-  sfxGain = null,
-  musicGain = null,
-  enabled = true
+// Synthesized sound for the arcade floor: short effects, and the jukebox's
+// chiptunes. The shared desk (lib/mixer.js) does the rest: the volume, waiting
+// for the first tap, and resting while the page is away.
+import { tone as voice, noise as hiss, loop, ready, setSound, isOn, unlock } from './lib/mixer.js'
+export { unlock, setSound as setEnabled, isOn as isEnabled }
 
-function audio() {
-  if (ctx) return ctx
-  const AC = window.AudioContext || window.webkitAudioContext
-  if (!AC) return null
-  ctx = new AC()
-  sfxGain = ctx.createGain()
-  sfxGain.gain.value = 0.5
-  sfxGain.connect(ctx.destination)
-  musicGain = ctx.createGain()
-  musicGain.gain.value = 0.32
-  musicGain.connect(ctx.destination)
-  return ctx
-}
-export function unlock() {
-  const a = audio()
-  if (a && a.state === 'suspended') a.resume()
-}
-export function setEnabled(on) {
-  enabled = on
-  if (sfxGain) sfxGain.gain.value = on ? 0.5 : 0
-}
-export const isEnabled = () => enabled
-
-function tone(freq, start, len, { wave = 'square', vol = 0.08, to = null, out = sfxGain } = {}) {
-  const o = ctx.createOscillator(),
-    g = ctx.createGain()
-  o.type = wave
-  o.frequency.setValueAtTime(freq, start)
-  if (to) o.frequency.exponentialRampToValueAtTime(to, start + len)
-  g.gain.setValueAtTime(0, start)
-  g.gain.linearRampToValueAtTime(vol, start + 0.005)
-  g.gain.exponentialRampToValueAtTime(0.0008, start + len)
-  o.connect(g)
-  g.connect(out)
-  o.start(start)
-  o.stop(start + len + 0.02)
-}
-function noise(start, len, vol = 0.06, out = sfxGain, hi = false) {
-  const n = Math.max(1, Math.floor(ctx.sampleRate * len))
-  const buf = ctx.createBuffer(1, n, ctx.sampleRate)
-  const d = buf.getChannelData(0)
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n)
-  const s = ctx.createBufferSource()
-  s.buffer = buf
-  const g = ctx.createGain()
-  g.gain.value = vol
-  if (hi) {
-    const f = ctx.createBiquadFilter()
-    f.type = 'highpass'
-    f.frequency.value = 5000
-    s.connect(f)
-    f.connect(g)
-  } else s.connect(g)
-  g.connect(out)
-  s.start(start)
-}
+// `at` is seconds from now. Notes on the floor ring on a little, and the whole
+// lot is turned down to sit with the games.
+const LOUD = 0.5
+const tone = (freq, at, len, { vol = 0.08, ...opts }) => voice({ freq, at, len: len * 1.4, wave: 'square', vol: vol * LOUD, ...opts })
+const noise = (at, len, vol = 0.06, hi = false) => hiss({ at, len, vol: vol * LOUD, type: hi ? 'highpass' : 'lowpass', freq: hi ? 5000 : 12000, attack: 0.002 })
 
 const SFX = {
   select: (t, n = 0) => tone(440 * 2 ** ((n % 8) / 12), t, 0.06, { wave: 'square', vol: 0.05 }),
@@ -104,14 +52,14 @@ const SFX = {
   zoom: (t) => tone(220, t, 0.7, { wave: 'triangle', vol: 0.05, to: 1760 }),
   // The counter bell: a bright strike with a long, slightly detuned ring.
   ding: (t) => {
-    tone(2637, t, 0.9, { wave: 'sine', vol: 0.07 })
-    tone(2650, t, 0.7, { wave: 'sine', vol: 0.04 })
-    tone(5274, t, 0.25, { wave: 'sine', vol: 0.02 })
+    tone(2637, t, 0.9, { wave: 'sine', vol: 0.045 })
+    tone(2650, t, 0.7, { wave: 'sine', vol: 0.026 })
+    tone(5274, t, 0.25, { wave: 'sine', vol: 0.013 })
   },
   // The ticket printer chattering, n tickets long.
   print: (t, n = 4) => {
     for (let i = 0; i < Math.min(n, 16); i++) {
-      noise(t + i * 0.07, 0.03, 0.05, sfxGain, true)
+      noise(t + i * 0.07, 0.03, 0.05, true)
       tone(180, t + i * 0.07, 0.03, { wave: 'square', vol: 0.02 })
     }
   },
@@ -123,10 +71,7 @@ const SFX = {
 }
 
 export function sfx(name, arg) {
-  if (!enabled) return
-  const a = audio()
-  if (!a || a.state !== 'running') return
-  SFX[name]?.(a.currentTime + 0.01, arg)
+  if (ready()) SFX[name]?.(0.01, arg)
 }
 
 // ---------- the jukebox ----------
@@ -163,30 +108,24 @@ export const SONGS = [
 
 let seq = null
 export function playSong(index) {
-  const a = audio()
-  if (!a) return
   unlock()
   stopSong()
   const song = SONGS[index % SONGS.length]
-  const step = 60 / song.bpm / 2
-  let next = a.currentTime + 0.05,
-    i = 0
-  const timer = setInterval(() => {
-    while (next < a.currentTime + 0.25) {
-      const b = song.bass[i % 16],
-        l = song.lead[i % 16]
-      if (b != null) tone(N(b - 12), next, step * 1.6, { wave: 'triangle', vol: 0.16, out: musicGain })
-      if (l != null) tone(N(l), next, step * 0.9, { wave: 'square', vol: 0.05, out: musicGain })
-      if (i % 4 === 0) noise(next, 0.05, 0.05, musicGain)
-      if (i % 4 === 2) noise(next, 0.03, 0.03, musicGain, true)
-      next += step
-      i++
-    }
-  }, 40)
-  seq = { timer, index }
+  const len = 60 / song.bpm / 2
+  const music = { bus: 'music' }
+  const stop = loop((n, when) => {
+    const b = song.bass[n % 16],
+      l = song.lead[n % 16]
+    if (b != null) voice({ ...music, when, freq: N(b - 12), len: len * 2, vol: 0.05 })
+    if (l != null) voice({ ...music, when, freq: N(l), len: len * 1.2, vol: 0.016, wave: 'square' })
+    if (n % 4 === 0) hiss({ ...music, when, len: 0.05, vol: 0.016, type: 'lowpass', freq: 12000, attack: 0.002 })
+    if (n % 4 === 2) hiss({ ...music, when, len: 0.03, vol: 0.01, type: 'highpass', freq: 5000, attack: 0.002 })
+    return len
+  })
+  seq = { stop, index }
 }
 export function stopSong() {
-  if (seq) clearInterval(seq.timer)
+  seq?.stop()
   seq = null
 }
 export const playingSong = () => (seq ? seq.index : null)

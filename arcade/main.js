@@ -6,7 +6,8 @@ import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from '.
 import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
-import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+import { sfx, unlock, playSong, stopSong, SONGS } from './audio.js'
+import { soundButton } from './lib/soundbutton.js'
 import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
@@ -1299,25 +1300,12 @@ document.addEventListener('click', (e) => {
       join: fl ? 'Finish an arcade run to get on the board: your best of the day stands.' : undefined,
     })
   }
-  else if (act === 'sound') {
-    setEnabled(!isEnabled())
-    store.set('sound', isEnabled())
-    soundButton()
-    if (isEnabled()) sfx('select', 4)
-  }
+  else if (act === 'sound') pressSound()
 })
-
-function soundButton() {
-  const b = $('[data-act=sound]')
-  b.setAttribute('aria-pressed', String(isEnabled()))
-  b.title = isEnabled() ? 'Sound on' : 'Sound off'
-  b.classList.toggle('off', !isEnabled())
-}
+const pressSound = soundButton($('[data-act=sound]'), { cue: () => sfx('select', 4) })
 
 // ---------- start ----------
 
-setEnabled(store.get('sound', true))
-soundButton()
 checkTickets({ delay: 1.6 })
 renderCard()
 loadLeaders()

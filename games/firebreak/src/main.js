@@ -13,7 +13,8 @@ import { draw, updateEffects, resetEffects } from './render.js'
 import { AW, AH, T, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
-import { sound, setSound, unlock, dig as digSound, whoosh, thunder, crackle, splash } from './audio.js'
+import { sound, unlock, dig as digSound, whoosh, thunder, crackle, splash } from './audio.js'
+import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
@@ -35,8 +36,6 @@ const ICONS = {
   eye: ['.........', '..#####..', '.#.....#.', '#...#...#', '#..###..#', '#...#...#', '.#.....#.', '..#####..', '.........'],
   help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
   stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
-  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
   replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
@@ -98,8 +97,6 @@ let fresh = new Float32Array(N),
   marks = [], // short-lived map marks: { c, kind, age }
   warned = new Set(),
   driver = null
-// One sound switch for the whole arcade (each game used to keep its own).
-let soundOn = read('arcade:sound') ?? read('firebreak:sound') ?? true
 let lastFrame = performance.now()
 
 const live = () => phase === 'ready' || phase === 'run' || phase === 'paused'
@@ -984,12 +981,7 @@ function toast(text) {
   toast.timer = setTimeout(() => (el.hidden = true), 2400)
 }
 
-function updateSoundButton() {
-  const b = $('nav [data-act=sound]')
-  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff', 20)
-  b.setAttribute('aria-pressed', String(soundOn))
-  setSound(soundOn)
-}
+const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick'), old: 'firebreak:sound' })
 
 // ---------- actions ----------
 
@@ -1054,11 +1046,7 @@ document.addEventListener('click', (e) => {
     case 'close':
       return sheet.close()
     case 'sound':
-      soundOn = !soundOn
-      write('arcade:sound', soundOn)
-      updateSoundButton()
-      if (soundOn) sound('tick')
-      return
+      return pressSound()
   }
 })
 
@@ -1109,7 +1097,6 @@ window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
-updateSoundButton()
 loadAndWatch()
 tick()
 setInterval(tick, 30000)

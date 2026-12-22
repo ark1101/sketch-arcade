@@ -5,7 +5,8 @@ import { MISSIONS, PROLOGUE, CAST, ENDINGS, SELL_PRICE } from './story.js'
 import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
 import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
-import { sound, setSound, unlock, startMusic, stopMusic, setMood } from './audio.js'
+import { sound, unlock, startMusic, stopMusic, setMood } from './audio.js'
+import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { ctx2d, clamp, AW, AH } from './pixel.js'
 import { encodeRun } from './code.js'
 import { ARCADE_AREAS } from './arcade.js'
@@ -25,8 +26,6 @@ const coarse = matchMedia('(pointer: coarse)').matches
 const ICONS = {
   help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
   stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
-  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
   arcade: ['...###...', '...###...', '....#....', '....#....', '....#....', '.#######.', '##.....##', '#########', '.........'],
   pause: ['.........', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.........'],
   play: ['..#......', '..##.....', '..###....', '..####...', '..#####..', '..####...', '..###....', '..##.....', '..#......'],
@@ -54,8 +53,6 @@ let raid = null,
 let paused = false
 let acc = 0,
   last = performance.now()
-// One sound switch for the whole arcade (each game used to keep its own).
-let soundOn = read('arcade:sound') ?? read('floodlight:sound') ?? true
 let toggleDuck = read('floodlight:toggle') ?? false
 // Light-gun mode: the mouse is locked to the screen and moves the sight, which
 // gets knocked off line when you're hit.
@@ -351,7 +348,7 @@ function startArea() {
   radioNow = null
   handle(raid.events)
   raid.events.length = 0
-  if (soundOn) startMusic('raid')
+  startMusic('raid')
   canvas.focus({ preventScroll: true })
   wantLock()
 }
@@ -706,7 +703,7 @@ function pause(on) {
   } else {
     hideOverlay()
     stage.classList.add('aiming')
-    if (soundOn) startMusic(raid.enemies.some((e) => e.kind === 'boss' && !e.dead) ? 'boss' : 'raid')
+    startMusic(raid.enemies.some((e) => e.kind === 'boss' && !e.dead) ? 'boss' : 'raid')
     last = performance.now()
     canvas.focus({ preventScroll: true })
     wantLock()
@@ -1043,12 +1040,7 @@ document.addEventListener('click', (e) => {
     case 'stats':
       return openSheet(statsHTML())
     case 'sound':
-      soundOn = !soundOn
-      write('arcade:sound', soundOn)
-      setSound(soundOn)
-      if (soundOn && screen === 'raid' && !paused) startMusic('raid')
-      paintNav()
-      return
+      return pressSound()
     case 'toggle-duck':
       toggleDuck = !toggleDuck
       duckToggled = false
@@ -1122,10 +1114,8 @@ function statsHTML() {
     <div class="row">${btn('close', 'Close', 'primary')}</div>`
 }
 
+const pressSound = soundButton($('nav [data-act="sound"]'), { size: 22, cue: () => sound('tick'), old: 'floodlight:sound' })
 function paintNav() {
-  const b = document.querySelector('nav [data-act="sound"]')
-  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff', 22)
-  b.setAttribute('aria-pressed', String(soundOn))
   document.querySelector('nav [data-act="help"]').innerHTML = icon('help', 22)
   document.querySelector('nav [data-act="stats"]').innerHTML = icon('stats', 22)
   $('#to-arcade').innerHTML = icon('arcade', 22)
@@ -1133,7 +1123,6 @@ function paintNav() {
 
 // ---------- go ----------
 
-setSound(soundOn)
 paintNav()
 foot()
 title()
