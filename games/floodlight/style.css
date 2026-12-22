@@ -427,31 +427,10 @@ main.wrap {
     min-height: 36px;
   }
 }
-/* A narrow window: a smaller header so the nav fits. */
-@media (max-width: 420px) {
-  .wrap {
-    padding: 0 8px;
-  }
-  h1 {
-    gap: 8px;
-    font-size: 22px;
-  }
-  h1 img {
-    width: 28px;
-    height: 28px;
-  }
-  nav {
-    gap: 4px;
-  }
-  .icon-btn {
-    width: 44px;
-    min-height: 44px;
-  }
-}
 /* A phone on its side: a slim header, and the game as tall as the screen allows. */
 @media (max-height: 520px) and (orientation: landscape) {
   .top {
-    height: 44px;
+    height: 46px;
   }
   h1 {
     gap: 8px;
@@ -465,15 +444,15 @@ main.wrap {
     gap: 4px;
   }
   .icon-btn {
-    width: 38px;
-    min-height: 36px;
+    width: 44px;
+    min-height: 44px;
   }
   main.wrap {
     padding-top: 6px;
   }
   #stage {
-    width: min(100%, calc((100vh - 70px) * 16 / 9 + 16px));
-    width: min(100%, calc((100dvh - 70px) * 16 / 9 + 16px));
+    width: min(100%, calc((100vh - 72px) * 16 / 9 + 16px));
+    width: min(100%, calc((100dvh - 72px) * 16 / 9 + 16px));
   }
 }
 /* Phones held upright: suggest turning them. */
