@@ -45,8 +45,12 @@ export function tidy(store = globalThis.localStorage, today = new Date().toISOSt
         // Sent but never placed: nothing to show for it.
         store.removeItem(key)
         n++
-      } else if (v.code) {
+      } else if (v.code || v.next) {
+        // `next` and `queued` are runs that were still waiting to be sent, far
+        // too late now (see board.js). The place it took stays.
         delete v.code
+        delete v.next
+        delete v.queued
         store.setItem(key, JSON.stringify(v))
         n++
       }
