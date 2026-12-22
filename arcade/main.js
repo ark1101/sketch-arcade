@@ -1211,8 +1211,10 @@ const moving = () =>
   Math.abs(items[sel].cx - spot) > 0.5
 
 function frame(now) {
+  // Asked for first, so an error while drawing costs one frame, not the room.
+  requestAnimationFrame(frame)
   // Idling, the room needs fewer frames than the camera, claw or a coin does.
-  if (now - last < frameGap(moving(), reduced)) return requestAnimationFrame(frame)
+  if (now - last < frameGap(moving(), reduced)) return
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
   t += dt
@@ -1279,7 +1281,6 @@ function frame(now) {
     else intro = null
   }
   zoomTransform()
-  requestAnimationFrame(frame)
 }
 
 // ---------- input ----------
