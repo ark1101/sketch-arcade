@@ -3,14 +3,15 @@
 // tokens and a cat.
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
 import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
-import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS, cardRoom, floorStrip, frameGap } from './scene.js'
-import { onSale, backIn, seasonNews } from './prizes.js'
+import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
 import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
 import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
+import { cardRoom, floorStrip, frameGap } from './scene.js'
+import { onSale, backIn, seasonNews } from './prizes.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -564,12 +565,14 @@ function renderCard() {
     const on = own && shop.look[p.group] === p.id
     kicker = `<span class="kicker gold">Prize counter · ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}</span>`
     body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
-    const away = !own && !onSale(p, today) // a seasonal prize, out of its month
-    const state = own ? (on ? 'In use' : 'Yours') : away ? backIn(p) + ', for ' + p.price + ' tickets' : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
+    const state = own ? (on ? 'In use' : 'Yours') : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
     facts = `<p class="facts"><b>${esc(p.name)}</b> · ${state}. ${esc(p.note)}</p>`
     let main
-    if (away) main = btn('shopMain', backIn(p), 'primary', 'disabled')
-    else if (!own)
+    if (!own && !onSale(p, today)) {
+      // A seasonal prize, out of its month.
+      facts = `<p class="facts"><b>${esc(p.name)}</b> · ${backIn(p)}, for ${p.price} tickets. ${esc(p.note)}</p>`
+      main = btn('shopMain', backIn(p), 'primary', 'disabled')
+    } else if (!own)
       main =
         ticketCount >= p.price
           ? btn('shopMain', 'Buy for ' + p.price + ' tickets', 'primary')
@@ -1066,7 +1069,15 @@ function updateCat(cat, other) {
 
 const camX = () => Math.round(camC - AW / 2)
 
-const moving = () => !!(drag || zoom || insert || intro || claw.phase !== 'idle' || flicker > 0 || floorTokens.some((f) => f.refund) || [cat, visitor].some((c) => c?.mode === 'jump') || Math.abs(cameraFor(items[sel].cx, AW, worldWidth) - camC) > 0.3 || Math.abs(items[sel].cx - spot) > 0.5)
+// Whether anything's on the move that needs every frame.
+const moving = () =>
+  !!(drag || zoom || insert || intro) ||
+  flicker > 0 ||
+  claw.phase !== 'idle' ||
+  floorTokens.some((f) => f.refund) ||
+  [cat, visitor].some((c) => c?.mode === 'jump') ||
+  Math.abs(cameraFor(items[sel].cx, AW, worldWidth) - camC) > 0.3 ||
+  Math.abs(items[sel].cx - spot) > 0.5
 
 function frame(now) {
   // Idling, the room needs fewer frames than the camera, claw or a coin does.
