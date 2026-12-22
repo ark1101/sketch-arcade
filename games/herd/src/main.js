@@ -1,7 +1,8 @@
 // Herd: game flow, working the dog live, panels, saving and sharing.
 import { makeField, AW, AH } from './field.js'
-import { newHerd, step, stepLog, progress, play, scoreOf, recorder, TPS, LIMIT, PEN_POINTS, TIME_POINTS, BLACK_POINTS } from './flock.js'
+import { newHerd, step, stepLog, progress, play, scoreOf, recorder, TPS, BARK_COOL, LIMIT, PEN_POINTS, TIME_POINTS, BLACK_POINTS } from './flock.js'
 import { encodeLog, decodeLog } from './codec.js'
+import { aim, barkNow, barkSoon } from './steer.js'
 import { paintGround, paintFences } from './paint.js'
 import { draw, updateEffects, resetEffects, floatText } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
@@ -137,6 +138,7 @@ function load() {
 function reset() {
   herd = newHerd(field)
   rec = recorder()
+  barkQueued = false
   result = null
   acc = 0
   savedAt = 0
@@ -158,13 +160,17 @@ function toReady() {
 
 // ---------- input ----------
 
+const LIFT = 38 // how far above a finger she runs, in CSS pixels
 function artXY(e) {
   const r = canvas.getBoundingClientRect()
-  return [clamp(((e.clientX - r.left) / r.width) * AW, 0, AW), clamp(((e.clientY - r.top) / r.height) * AH, 0, AH)]
+  const k = AW / r.width
+  return aim((e.clientX - r.left) * k, (e.clientY - r.top) * k, e.pointerType === 'touch' ? LIFT * k : 0)
 }
 
-const live = () => phase === 'ready' || phase === 'run'
+// Anything you'd do to steer her also starts the clock, or ends a pause.
+const live = () => phase === 'ready' || phase === 'run' || phase === 'paused'
 function begin() {
+  if (phase === 'paused') return pauseRun(false)
   if (phase !== 'ready') return
   unlock()
   phase = 'run'
@@ -181,7 +187,10 @@ canvas.addEventListener('pointerdown', (e) => {
     bark()
     return
   }
-  if (e.button !== 0) return
+  if (e.button === 0) steer(e)
+})
+function steer(e) {
+  if (!live()) return
   try {
     canvas.setPointerCapture(e.pointerId)
   } catch {
@@ -190,8 +199,11 @@ canvas.addEventListener('pointerdown', (e) => {
   pointer = { id: e.pointerId, xy: artXY(e) }
   begin()
   e.preventDefault()
-})
+}
 canvas.addEventListener('pointermove', (e) => {
+  // While one mouse button is held, the others arrive as moves.
+  if (e.button === 2 && e.buttons & 2) bark()
+  if (e.button === 0) e.buttons & 1 ? steer(e) : endPointer(e)
   const xy = artXY(e)
   if (pointer && e.pointerId === pointer.id) pointer.xy = xy
   else hover = e.pointerType === 'mouse' && phase !== 'run' ? sheepAt(xy) : null
@@ -222,7 +234,7 @@ const KEY_DIRS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0,
 function wanted() {
   if (wantedHook) {
     const w = wantedHook(herd)
-    if (w.bark) barkQueued = true
+    if (w.bark) bark()
     return w.to
   }
   if (pointer) return pointer.xy
@@ -241,7 +253,7 @@ function wanted() {
 
 function bark() {
   if (!live()) return
-  barkQueued = true
+  if (phase !== 'paused' && barkSoon(herd.dog.cool)) barkQueued = true
   begin()
 }
 
@@ -249,6 +261,7 @@ function pauseRun(on) {
   if (on && phase === 'run') {
     phase = 'paused'
     pointer = null
+    barkQueued = false
     keys.clear()
   } else if (!on && phase === 'paused') phase = 'run'
   else return
@@ -259,8 +272,10 @@ function pauseRun(on) {
 
 function tickRun() {
   const before = herd.sheep.map((s) => [s.alarm, s.penned])
-  const cmd = rec.note(herd.tick + 1, wanted(), barkQueued)
-  barkQueued = false
+  const to = wanted()
+  const now = barkQueued && barkNow(herd.dog.cool)
+  if (now) barkQueued = false
+  const cmd = rec.note(herd.tick + 1, to, now)
   step(field, herd, cmd)
   if (cmd.bark && herd.dog.barked === herd.tick - 1) {
     sound('bark')
@@ -462,7 +477,7 @@ function renderPanel() {
     if (phase === 'ready')
       html = `<p class="kicker">${fresh ? 'Twelve sheep, two gates, one pen' : where}</p><h2>${fresh ? 'Work the dog' : 'Pick up where you left off'}</h2><p class="lede">${
         coarse
-          ? `Touch the field and hold: ${dogName} runs to your finger and lies down when you let go. Tap with a second finger, or <b>Bark</b>, to put the wind up every sheep near her.`
+          ? `Touch the field and hold: ${dogName} runs to just above your finger, where you can see her, and lies down when you let go. Tap with a second finger, or <b>Bark</b>, to put the wind up every sheep near her.`
           : `Hold the mouse button on the field and ${dogName} runs to the pointer; let go and she lies down. Arrow keys work too. <b>Bark</b> with Space or the right button.`
       } The clock starts when she does.</p>${fresh ? specialTip() : ''}${challenge}`
     else if (phase === 'run') html = `<p class="kicker">${where}</p><h2>Away, ${dogName}!</h2><p class="lede">Sheep run from her and stick together. Come at them from behind to drive them on, from the side to turn them.</p>`
@@ -594,13 +609,21 @@ const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('ti
 
 // ---------- actions ----------
 
+// The Bark button barks as it goes down. A click would come late, and never at
+// all from a second finger while the first is steering.
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !e.target.closest('[data-act=bark]')) return
+  unlock()
+  bark()
+})
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]')
   if (!b) return
   unlock()
   switch (b.dataset.act) {
     case 'bark':
-      return bark()
+      return e.detail ? undefined : bark() // from the keyboard, or a screen reader
     case 'pause':
       return pauseRun(true)
     case 'resume':
@@ -652,6 +675,8 @@ document.addEventListener('keydown', (e) => {
     keys.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
+    // Before the off, Space still presses whichever button has the focus.
+    if (phase !== 'run' && e.target.closest?.('button, a, summary')) return
     e.preventDefault()
     if (!e.repeat) bark()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
@@ -672,9 +697,13 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pagehide', () => (phase === 'run' || phase === 'paused') && saveRun())
 
+// Her breath, filling back up along the bottom of the button. It's never
+// disabled: that would drop the keyboard's focus, and a tap a moment early counts.
 function renderBarkButton() {
   const b = $('#bark-btn')
-  if (b) b.disabled = herd.dog.cool > 0
+  if (!b) return
+  b.classList.toggle('spent', herd.dog.cool > 0)
+  b.style.setProperty('--breath', (1 - herd.dog.cool / BARK_COOL).toFixed(2))
 }
 
 function tick() {

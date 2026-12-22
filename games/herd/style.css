@@ -29,3 +29,20 @@
   background: repeating-linear-gradient(90deg, #ffffff 0 2px, transparent 2px 6px);
   box-shadow: none;
 }
+
+/* Out of breath: Bark goes dim, and a bar along the bottom fills as she gets it back. */
+#bark-btn {
+  position: relative;
+}
+#bark-btn.spent {
+  filter: saturate(0.5) brightness(0.62);
+}
+#bark-btn.spent::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: calc((100% - 8px) * var(--breath, 0));
+  height: 4px;
+  background: #fff;
+}
