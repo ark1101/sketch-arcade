@@ -8,7 +8,8 @@ import { makeRound, roundOf, lights } from './round.js'
 import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
-import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+import { sfx, unlock, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+import { soundButton } from './lib/soundbutton.js'
 import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, LOWER_WINS, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
@@ -924,12 +925,11 @@ function shopMain() {
       music.song = songIndex(p.id)
       music.playing = true
       playSong(music.song)
-      toast(p.name + ' is in the jukebox now. Here it is!')
+      toast(p.name + ' is in the jukebox now. ' + (isEnabled() ? 'Here it is!' : 'Turn the sound on to hear it.'))
     } else toast(p.name + ' is yours!')
   } else if (p.group === 'song') {
     music.song = songIndex(p.id)
-    music.playing = true
-    playSong(music.song)
+    playTune()
   } else {
     shop = { ...shop, look: toggle(shop.look, p.id) }
     store.set('shop', shop)
@@ -1049,16 +1049,24 @@ addEventListener('storage', (e) => {
 
 // ---------- jukebox, tokens ----------
 
+// With the sound off a tune plays on in silence, and is heard from wherever it
+// has got to once the sound's back.
+function playTune() {
+  music.playing = true
+  playSong(music.song)
+  if (!isEnabled()) toast('Sound is off. Turn it on to hear ' + SONGS[music.song].name + '.')
+}
 function toggleMusic() {
-  music.playing = !music.playing
-  if (music.playing) playSong(music.song)
-  else stopSong()
+  if (music.playing) {
+    music.playing = false
+    stopSong()
+  } else playTune()
   renderCard()
 }
 function nextSong() {
   const list = songsInside()
   music.song = list[(list.indexOf(music.song) + 1) % list.length]
-  if (music.playing) playSong(music.song)
+  if (music.playing) playTune()
   renderCard()
 }
 
@@ -1437,13 +1445,9 @@ document.addEventListener('click', (e) => {
       join: fl ? 'Finish an arcade run to get on the board: your best of the day stands.' : undefined,
     })
   }
-  else if (act === 'sound') {
-    setEnabled(!isEnabled())
-    store.set('sound', isEnabled())
-    soundButton()
-    if (isEnabled()) sfx('select', 4)
-  }
+  else if (act === 'sound') pressSound()
 })
+const pressSound = soundButton($('[data-act=sound]'), { cue: () => sfx('select', 4) })
 
 // The dots are small for a finger, so it can also slide along them.
 let scrubbed = false
@@ -1457,17 +1461,8 @@ $('#card .map').addEventListener('pointermove', (e) => {
   select(Number(go))
 })
 
-function soundButton() {
-  const b = $('[data-act=sound]')
-  b.setAttribute('aria-pressed', String(isEnabled()))
-  b.title = isEnabled() ? 'Sound on' : 'Sound off'
-  b.classList.toggle('off', !isEnabled())
-}
-
 // ---------- start ----------
 
-setEnabled(store.get('sound', true))
-soundButton()
 checkTickets({ delay: 1.6 })
 renderCard()
 roundButton()

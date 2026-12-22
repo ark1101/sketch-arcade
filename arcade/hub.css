@@ -242,13 +242,6 @@ button {
 .icon:active {
   border-image-source: var(--frame-btn-down);
 }
-.icon .no,
-.icon.off .on {
-  display: none;
-}
-.icon.off .no {
-  display: block;
-}
 .icon.off {
   color: var(--muted);
 }

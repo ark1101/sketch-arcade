@@ -13,7 +13,8 @@ import { encodeRuns, decodeRuns } from './codec.js'
 import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
 import { hint, solveByRoom } from './solver.js'
-import { sound, setSound, unlock } from './audio.js'
+import { sound, unlock } from './audio.js'
+import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
@@ -32,8 +33,6 @@ const ICONS = {
   eye: ['.........', '..#####..', '.#.....#.', '#...#...#', '#..###..#', '#...#...#', '.#.....#.', '..#####..', '.........'],
   help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
   stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
-  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
   replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
@@ -76,8 +75,6 @@ let scale = 1,
   dirty = true,
   clock = 0,
   lastTime = performance.now()
-// One sound switch for the whole arcade (each game used to keep its own).
-let soundOn = (read('arcade:sound') ?? read('frame-job:sound')) !== false
 let overlayCache = { key: '', value: null }
 // A friend's runs from their share link, replayed and scored here, and the
 // wing of theirs being watched (with the game to come back to).
@@ -716,12 +713,7 @@ function toast(text) {
   toast.timer = setTimeout(() => (t.hidden = true), 2400)
 }
 
-function updateSoundButton() {
-  const b = $('nav [data-act=sound]')
-  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff', 20)
-  b.setAttribute('aria-pressed', String(soundOn))
-  setSound(soundOn)
-}
+const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick'), old: 'frame-job:sound' })
 
 // ---------- sheets ----------
 
@@ -948,10 +940,7 @@ function handle(act) {
     case 'close':
       return sheet.close()
     case 'sound':
-      soundOn = !soundOn
-      write('arcade:sound', soundOn)
-      updateSoundButton()
-      return
+      return pressSound()
   }
   renderPanel()
   updateRibbon()
@@ -1087,7 +1076,6 @@ if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
-updateSoundButton()
 resize()
 loadAndWatch()
 tick()

@@ -41,11 +41,14 @@
     <script type="importmap">
     {
       "imports": {
-        "./arcade/audio.js": "./arcade/audio.js?v=a16818cb53",
+        "./arcade/audio.js": "./arcade/audio.js?v=a90dd63c82",
         "./arcade/board.js": "./arcade/board.js?v=23c9e772c9",
         "./arcade/games.js": "./arcade/games.js?v=4e4eda5d2c",
         "./arcade/initials.js": "./arcade/initials.js?v=a36da452f3",
+        "./arcade/lib/mixer.js": "./arcade/lib/mixer.js?v=ec18560266",
         "./arcade/lib/pixel.js": "./arcade/lib/pixel.js?v=d140c7b58b",
+        "./arcade/lib/soundbutton.js": "./arcade/lib/soundbutton.js?v=d81013fd95",
+        "./arcade/lib/store.js": "./arcade/lib/store.js?v=7f6d2feae7",
         "./arcade/pixel.js": "./arcade/pixel.js?v=06927c750f",
         "./arcade/prizes.js": "./arcade/prizes.js?v=b713e156fa",
         "./arcade/scene.js": "./arcade/scene.js?v=14cd1bff31",
@@ -56,7 +59,7 @@
     }
     </script>
     <!-- stamp:end -->
-    <script type="module" src="./arcade/main.js?v=1f597cd64b"></script>
+    <script type="module" src="./arcade/main.js?v=a0e49b6b3b"></script>
   </head>
   <body>
     <main>
@@ -72,9 +75,8 @@
       <div class="hud-right">
         <button type="button" id="tickets" data-act="tickets" title="Tickets for the prize counter"><i class="ticket" aria-hidden="true"></i><b>0</b><span class="sr-only"> tickets, go to the prize counter</span></button>
         <span id="tokens" title="Tokens for the prize claw"><i class="coin" aria-hidden="true"></i><b>0</b><span class="sr-only"> tokens</span></span>
-        <button class="icon" data-act="sound" aria-label="Sound" aria-pressed="true">
+        <button class="icon" data-act="sound" aria-label="Sound">
           <svg class="on" aria-hidden="true" width="20" height="20" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h1v9H3zM2 1h1v7H2zM0 2h2v5H0zM5 2h1v1H5zM6 3h1v3H6zM5 6h1v1H5zM7 1h1v1H7zM8 2h1v5H8zM7 7h1v1H7z"/></svg>
-          <svg class="no" aria-hidden="true" width="20" height="20" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="M3 0h1v9H3zM2 1h1v7H2zM0 2h2v5H0zM5 2h1v1H5zM8 2h1v1H8zM6 3h2v1H6zM6 5h2v1H6zM5 6h1v1H5zM8 6h1v1H8zM7 4h-1v1h1z"/></svg>
         </button>
       </div>
     </header>
