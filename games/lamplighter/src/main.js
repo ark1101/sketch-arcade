@@ -42,6 +42,7 @@ const ICONS = {
   wind: ['.........', '.######..', '.......#.', '#####..#.', '......#..', '.#####...', '......#..', '..##..#..', '....##...'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.undo = ['..#......', '.##......', '#######..', '.##....#.', '..#.....#', '........#', '........#', '.......#.', '..#####..']
 ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 const iconPaths = {}
 for (const [name, rows] of Object.entries(ICONS))
@@ -289,6 +290,25 @@ function move(m) {
     return
   }
   takeTurn(night, m)
+  render()
+}
+
+// Practice only: take back her last step, wind and all, by replaying the night
+// without it. Dailies never get this.
+const canUndo = () => mode === 'practice' && !watching && night.t > 0 && (phase === 'ready' || phase === 'done')
+
+function undo() {
+  if (!canUndo()) return sound('nope')
+  anim = null
+  queued = null
+  const res = play(town, night.log.slice(0, -1))
+  if (!res) return
+  night = res.night
+  result = null
+  resetEffects()
+  settle()
+  phase = 'ready'
+  sound('step')
   render()
 }
 
@@ -560,6 +580,7 @@ function renderPanel() {
     const challenge = shared && fresh ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend ended with ${shared.result.burning} of ${shared.result.of} lamps burning.</p>` : ''
     html = `<p class="kicker">${n.t + 1 < NIGHT ? 'Turn ' + (n.t + 1) + ' of ' + NIGHT : 'Last turn'} · ${clockAt(n.t)}</p><h2>${head}</h2><p class="lede">${lede}</p>${fresh ? specialTip() : ''}${challenge}`
     controls = dpad()
+    if (mode === 'practice') controls += btn('undo', 'Step back', 'small', 'undo', fresh ? 'disabled' : '')
     if (shared && fresh) controls += btn('watchshared', 'Watch their night', '', 'eye')
     note = `<div class="legend"><span><i class="gust"></i>Wind after this step</span><span><i class="risk"></i>Lamp it’ll put out</span></div>`
   } else if (phase === 'watch') {
@@ -574,7 +595,7 @@ function renderPanel() {
       retry && counted?.done ? `<div><span>Your counted night</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
-    if (mode === 'practice') controls += btn('newpractice', 'New town', '', 'next')
+    if (mode === 'practice') controls += `<div class="row">${btn('undo', 'Step back', '', 'undo')}${btn('newpractice', 'New town', '', 'next')}</div>`
     else if (shared) controls += btn('watchshared', 'Watch their night', '', 'eye')
     note = mode === 'daily' ? `<span>A new town at midnight. ${retry ? 'Only your first night counts.' : ''}</span>` : ''
   }
@@ -638,8 +659,8 @@ function help() {
 <p><b>You can see it coming.</b> Bright arrows at the edge show the gusts after your next step, with the lamps they’ll reach marked. Dim arrows show the step after that.</p>
 <p><b>Stand in the way.</b> A gust stops at her, so every lamp behind her stays lit, and so does the one she’s standing at.</p>
 <p><b>Glow.</b> After every turn, each lamp still burning adds one. Light them early and keep them lit.</p>
-<p><b>Daily.</b> Everyone gets the same town and the same wind each day, and only your first night counts. Practice towns never run out.</p>
-<p><b>Keys.</b> Arrows or WASD step, Space waits.</p>`)
+<p><b>Daily.</b> Everyone gets the same town and the same wind each day, and only your first night counts. Practice towns never run out, and there you can take a step back.</p>
+<p><b>Keys.</b> Arrows or WASD step, Space waits.${mode === 'practice' ? ' Backspace or U steps back.' : ''}</p>`)
 }
 
 function stats() {
@@ -687,6 +708,8 @@ document.addEventListener('click', (e) => {
   switch (b.dataset.act) {
     case 'move':
       return move(b.dataset.m)
+    case 'undo':
+      return undo()
     case 'speed':
       speed = Number(b.dataset.v)
       return renderPanel()
@@ -733,6 +756,13 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  if (mode === 'practice' && (e.code === 'Backspace' || e.code === 'KeyU' || (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey)))) {
+    e.preventDefault()
+    if (!e.repeat || e.code !== 'KeyU') undo()
+    return
+  }
+  // Ctrl+Z and friends are never a move: on a counted night that would waste a turn.
+  if (e.ctrlKey || e.metaKey || e.altKey) return
   const m = KEYS[e.code]
   if (!m) return
   // Space and Enter on a focused button press that button instead.
@@ -782,6 +812,7 @@ if (!read('lamplighter:seen-help')) {
 window.__lamplighter = {
   state: () => ({ phase, mode, day, t: night.t, log: night.log, glow: night.glow, lit: [...night.lit], at: [night.x, night.y], score: result?.score ?? null, busy: !!anim }),
   move: (m) => move(m),
+  undo: () => undo(),
   town: () => town,
 }
 

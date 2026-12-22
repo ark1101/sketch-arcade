@@ -244,9 +244,14 @@ with no map at all (a word or number puzzle).
 - **More stash**: a second sidearm for bosses, a scope that slows the bracket you
   aim at.
 
+## Lamplighter, shipped since launch
+
+- **Step back in practice:** a *Step back* button (or Backspace, U, Ctrl+Z) takes
+  back her last step, wind and all, even from dawn. Dailies don't get it, and
+  Ctrl+Z there no longer counts as a wait.
+
 ## Lamplighter, later
 
-- **Undo in practice.** Practice towns could allow a step back; dailies shouldn't.
 - **More weather.** Fog that hides the dim arrows, or a lull where nothing blows
   for three turns, as other special days if Wednesday gets crowded.
 - **A lamp that's hard to light:** an oil lamp that needs two turns beside it.

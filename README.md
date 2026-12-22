@@ -625,6 +625,9 @@ same town and the same wind each day; practice towns are random.
 - **Wet Wednesday.** Two showers drift across town, a tile a turn. Lamps under the
   rain go out, except the one she's standing at.
 - **Keys.** Arrows or WASD step, Space waits. Or tap a street, or swipe.
+- **Step back (practice only).** *Step back*, Backspace, U or Ctrl+Z takes back
+  the last step and the wind that followed it, even from dawn. A daily night has
+  no take-backs.
 
 Share links carry the night's moves (`#day/2026-12-16/142/1zzneen…`), one letter a
 turn, so a friend's night replays exactly to check the score and can be watched at
