@@ -13,6 +13,8 @@ import { soundButton } from './lib/soundbutton.js'
 import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, LOWER_WINS, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
+import { cardRoom, floorStrip, frameGap } from './scene.js'
+import { onSale, backIn, seasonNews } from './prizes.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -154,7 +156,7 @@ function refillClaw() {
 function resize() {
   const W = window.innerWidth,
     H = window.innerHeight
-  const cardH = card.getBoundingClientRect().height + 16
+  const cardH = Math.max(card.getBoundingClientRect().height + 16, cardRoom(W))
   scale = 2
   for (let s = 6; s >= 2; s--) {
     if ((H - cardH) / s >= 186 && W / s >= 150) {
@@ -166,6 +168,7 @@ function resize() {
   AW = Math.ceil(W / scale)
   AH = Math.ceil(H / scale)
   floorY = clamp(AH - Math.ceil(cardH / scale), Math.min(150, AH - 14), AH - 14)
+  floorY -= floorStrip(floorY)
   if (canvas.width !== AW || canvas.height !== AH) {
     canvas.width = AW
     canvas.height = AH
@@ -353,7 +356,7 @@ function tickerText() {
     mn = gameStats('minnow'),
     ll = gameStats('lamplighter'),
     fl = floodlightSave()
-  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), 'NEW! LAMPLIGHTER: ONE STEP, THEN THE WIND', 'FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME', 'LAMPLIGHTER: STAND IN THE WIND']
+  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), ...seasonNews(today), 'NEW! LAMPLIGHTER: ONE STEP, THEN THE WIND', 'FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME', 'LAMPLIGHTER: STAND IN THE WIND']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -570,7 +573,11 @@ function renderCard() {
     const state = own ? (on ? 'In use' : 'Yours') : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
     facts = `<p class="facts"><b>${esc(p.name)}</b> · ${state}. ${esc(p.note)}</p>`
     let main
-    if (!own)
+    if (!own && !onSale(p, today)) {
+      // A seasonal prize, out of its month.
+      facts = `<p class="facts"><b>${esc(p.name)}</b> · ${backIn(p)}, for ${p.price} tickets. ${esc(p.note)}</p>`
+      main = btn('shopMain', backIn(p), 'primary', 'disabled')
+    } else if (!own)
       main =
         ticketCount >= p.price
           ? btn('shopMain', 'Buy for ' + p.price + ' tickets', 'primary')
@@ -908,7 +915,7 @@ function shopMain() {
   const p = SHOP[browse]
   const it = items[indexOf('counter')]
   if (!shop.owned.includes(p.id)) {
-    const res = buy(shop, p.id, ticketCount)
+    const res = buy(shop, p.id, ticketCount, today)
     if (res.error) {
       sfx('reject')
       return toast(res.error)
@@ -1193,7 +1200,19 @@ function updateCat(cat, other) {
 
 const camX = () => Math.round(camC - AW / 2)
 
+// Whether anything's on the move that needs every frame.
+const moving = () =>
+  !!(drag || zoom || insert || intro) ||
+  flicker > 0 ||
+  claw.phase !== 'idle' ||
+  floorTokens.some((f) => f.refund) ||
+  [cat, visitor].some((c) => c?.mode === 'jump') ||
+  Math.abs(cameraFor(items[sel].cx, AW, worldWidth) - camC) > 0.3 ||
+  Math.abs(items[sel].cx - spot) > 0.5
+
 function frame(now) {
+  // Idling, the room needs fewer frames than the camera, claw or a coin does.
+  if (now - last < frameGap(moving(), reduced)) return requestAnimationFrame(frame)
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
   t += dt
@@ -1243,6 +1262,8 @@ function frame(now) {
     daily: dailyDay !== today,
     specials: Object.fromEntries(specialsOn(today).map((s) => [s.game, s.tag])),
     worldWidth,
+    day: today,
+    calm: reduced,
   }
   g.save()
   if (shake && t - shake.at < 0.35) {

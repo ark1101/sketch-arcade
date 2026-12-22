@@ -104,12 +104,12 @@ test('tickets add up, and prizes cost what they say', async () => {
   assert.equal(odd.look.cat, 'ginger', 'cannot wear what you do not own')
   assert.equal(odd.look.neon, 'classic')
   const { PEG } = await import('../scene.js')
-  assert.ok(SHOP.length <= PEG.cols * 2, 'the pegboard has two rows of hooks')
+  assert.ok(SHOP.length <= PEG.cols * PEG.rows, 'a hook for every prize')
 })
 
 test('every prize has something to show for it', async () => {
   const { SHOP } = await import('../prizes.js')
-  const { COATS, NEON, paintCarpet, CEILINGS, FINISHES } = await import('../scene.js')
+  const { COATS, NEON, paintCarpet, CEILINGS, FINISHES, OUTFITS } = await import('../scene.js')
   const { SONGS } = await import('../audio.js')
   for (const p of SHOP) {
     if (p.group === 'cat') assert.ok(COATS[p.id], p.id)
@@ -119,6 +119,7 @@ test('every prize has something to show for it', async () => {
     else if (p.group === 'ceiling') assert.ok(CEILINGS.includes(p.id), p.id)
     else if (p.group === 'cabinet') assert.ok(FINISHES[p.id], p.id)
     else if (p.group === 'visitor') assert.ok(COATS[p.id], p.id)
+    else if (p.group === 'outfit') assert.ok(OUTFITS.includes(p.id), p.id)
     else assert.fail('unknown group ' + p.group)
     assert.ok(p.price > 0 && p.price % 5 === 0, p.id + ' costs a round number')
   }
