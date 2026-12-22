@@ -46,3 +46,8 @@
   height: 4px;
   background: #fff;
 }
+
+/* The last ten seconds. */
+#clock.late {
+  color: var(--red);
+}

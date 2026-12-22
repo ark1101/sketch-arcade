@@ -1,10 +1,11 @@
 // Herd: game flow, working the dog live, panels, saving and sharing.
-import { makeField, AW, AH } from './field.js'
+import { makeField, fenceY, AW, AH } from './field.js'
 import { newHerd, step, stepLog, progress, play, scoreOf, recorder, TPS, BARK_COOL, LIMIT, PEN_POINTS, TIME_POINTS, BLACK_POINTS } from './flock.js'
 import { encodeLog, decodeLog } from './codec.js'
 import { aim, barkNow, barkSoon } from './steer.js'
 import { paintGround, paintFences } from './paint.js'
-import { draw, updateEffects, resetEffects, floatText } from './render.js'
+import { draw, updateEffects, resetEffects, busy, floatText, callout, sparkle, confetti } from './render.js'
+import { strays, through } from './strays.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
@@ -64,7 +65,7 @@ let mode = 'daily',
   shared = null // a friend's run from the link: { log, result }
 let field = null,
   ground = null,
-  fenceLayer = null
+  layers = null
 let phase = 'intro' // intro · ready · run · paused · done · watch
 let herd = null,
   rec = null,
@@ -76,7 +77,10 @@ let watching = null // { herd, log, i, label, back }
 let counted = null,
   retry = false
 let hover = null
-let lastFrame = performance.now()
+let lastFrame = performance.now(),
+  lastDraw = 0,
+  cheerLeft = 0, // seconds of celebrating left, once they're all in
+  doneAt = 0
 let lastBaa = 0,
   savedAt = 0
 
@@ -99,7 +103,7 @@ function load() {
   if (h.mode === 'practice' && !h.id) history.replaceState(null, '', '#practice/' + seedId)
   field = makeField(mode === 'daily' ? day : 'practice:' + seedId)
   ground = paintGround(field)
-  fenceLayer = paintFences(field)
+  layers = paintFences(field)
   resetEffects()
   shared = null
   if (h.digs) {
@@ -139,6 +143,10 @@ function reset() {
   herd = newHerd(field)
   rec = recorder()
   barkQueued = false
+  barkRing = null
+  cheerLeft = 0
+  was = null
+  lost = []
   result = null
   acc = 0
   savedAt = 0
@@ -146,7 +154,7 @@ function reset() {
 
 function startIntro() {
   phase = 'intro'
-  introLeft = reduced ? 0 : 1.6
+  introLeft = reduced ? 0 : special() ? 2.4 : 1.6
   if (!introLeft) return toReady()
   sound('bark')
   render()
@@ -270,36 +278,17 @@ function pauseRun(on) {
 
 // ---------- running ----------
 
+let barkRing = null // the bark being heard: { x, y, age }
+let was = null // where everyone stood a tick ago, to glide between ticks
+let lost = [], // sheep to point at, and for how long each has been off alone
+  alone = []
+
 function tickRun() {
-  const before = herd.sheep.map((s) => [s.alarm, s.penned])
   const to = wanted()
   const now = barkQueued && barkNow(herd.dog.cool)
   if (now) barkQueued = false
   const cmd = rec.note(herd.tick + 1, to, now)
-  step(field, herd, cmd)
-  if (cmd.bark && herd.dog.barked === herd.tick - 1) {
-    sound('bark')
-    floatText(herd.dog.x, herd.dog.y - 10, 'WOOF', '#ffe9a8')
-    barkRing = { x: herd.dog.x, y: herd.dog.y, age: 0 }
-  }
-  herd.sheep.forEach((s, i) => {
-    if (s.penned && !before[i][1]) {
-      floatText(s.x, s.y - 8, '+' + PEN_POINTS, '#fff4c8')
-      sound('pen')
-    } else if (s.alarm >= 1 && before[i][0] < 0.3) {
-      const now = performance.now()
-      if (now - lastBaa > 700) {
-        lastBaa = now
-        floatText(s.x, s.y - 8, 'BAA', '#ffffff')
-        sound('baa')
-      }
-    }
-  })
-  const why = progress(field, herd)
-  if (why === 'gate') {
-    sound('gate')
-    toast(herd.gate >= field.fences.length ? 'Through the last gate! Now into the pen.' : 'Through the first gate!')
-  }
+  const why = tell(herd, () => step(field, herd, cmd))
   // Keep today's run safe from a reload.
   if (herd.tick - savedAt >= 60) saveRun()
   if (why === 'done' || why === 'time') {
@@ -308,7 +297,65 @@ function tickRun() {
   }
   return false
 }
-let barkRing = null
+
+// Moves a run on by a tick and shows what came of it, live or played back.
+function tell(h, move) {
+  const before = h.sheep.map((s) => [s.alarm, s.penned])
+  was = [...h.sheep, h.dog].map((o) => [o.x, o.y])
+  const gate = h.gate,
+    past = through(field, h)
+  move()
+  if (h.dog.barked === h.tick - 1) {
+    sound('bark')
+    floatText(h.dog.x, h.dog.y - 18, 'WOOF!', '#ffe9a8')
+    barkRing = { x: h.dog.x, y: h.dog.y, age: 0 }
+  }
+  h.sheep.forEach((s, i) => {
+    if (s.penned && !before[i][1]) penned(h, s)
+    else if (s.alarm >= 1 && before[i][0] < 0.3) {
+      const now = performance.now()
+      if (now - lastBaa > 700) {
+        lastBaa = now
+        floatText(s.x, s.y - 14, 'BAA', '#ffffff')
+        sound('baa')
+      }
+    }
+  })
+  const why = progress(field, h)
+  if (why === 'gate') {
+    const f = field.fences[h.gate - 1]
+    sound('gate')
+    callout(h.gate >= field.fences.length ? 'NOW THE PEN!' : 'ALL THROUGH!', Math.round(fenceY(f, AW / 2)) + 12)
+    if (!reduced) for (const side of [-15, 15]) sparkle(f.gx + side, fenceY(f, f.gx + side) - 8, 10)
+    const kicker = $('#call .kicker')
+    if (kicker && phase === 'run') kicker.textContent = heading(h)
+  } else if (h.gate === gate && gate < field.fences.length && through(field, h) > past) {
+    sound('step')
+  }
+  // A tick for each of the last ten seconds.
+  const left = LIMIT - h.tick
+  if (left > 0 && left <= 10 * TPS && left % TPS === 0 && why !== 'done') sound(left <= 3 * TPS ? 'last' : 'clock')
+  spotStrays(h)
+  return why
+}
+
+function penned(h, s) {
+  const n = h.sheep.filter((o) => o.penned).length
+  const worth = PEN_POINTS + (s.stubborn ? BLACK_POINTS : 0)
+  floatText(s.x, s.y - 14, '+' + worth, s.stubborn ? '#7fe0ff' : '#fff4c8')
+  if (!reduced) sparkle(s.x, s.y - 4, s.stubborn ? 16 : 7, s.stubborn ? ['#7fe0ff', '#ffffff'] : undefined)
+  sound('pen' + n)
+}
+
+// A sheep counts as lost once she's been off alone a second and a half.
+function spotStrays(h) {
+  const off = new Set(strays(field, h))
+  h.sheep.forEach((_, i) => (alone[i] = off.has(i) ? (alone[i] || 0) + 1 : 0))
+  lost = [...off].filter((i) => alone[i] > TPS * 1.5)
+}
+
+// What to do next, in a few words.
+const heading = (h) => (h.gate >= field.fences.length ? 'Into the pen' : h.gate ? 'Through the second gate' : 'Through the first gate')
 
 function saveRun() {
   if (mode !== 'daily' || retry || counted?.done || !herd.tick) return
@@ -325,7 +372,17 @@ function finish(res, { quiet = false } = {}) {
     counted = { log: res.log, tick: herd.tick, done: true, score: res.score, penned: res.penned, seconds: res.seconds }
     write(keyFor(day), counted)
   }
-  if (!quiet) sound(res.all ? 'good' : res.penned >= res.of / 2 ? 'okay' : 'bad')
+  lost = []
+  was = null
+  doneAt = quiet ? -1e6 : lastFrame
+  if (!quiet) {
+    toast(null)
+    sound(res.all ? 'good' : res.penned >= res.of / 2 ? 'okay' : 'bad')
+    if (res.all) {
+      cheerLeft = 3.2
+      if (!reduced) confetti(field.pen.x + field.pen.w / 2, field.pen.y + 10)
+    }
+  }
   render()
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))
 }
@@ -335,16 +392,17 @@ function finish(res, { quiet = false } = {}) {
 function watch(run, label) {
   watching = { herd: newHerd(field), log: run.log, i: 0, label, back: phase }
   resetEffects()
+  was = null
+  lost = []
+  alone = []
+  acc = 0
   phase = 'watch'
   speed = 1
   render()
 }
 function tickWatch() {
   const w = watching
-  w.i = stepLog(field, w.herd, w.log, w.i)
-  if (w.herd.dog.barked === w.herd.tick - 1) barkRing = { x: w.herd.dog.x, y: w.herd.dog.y, age: 0 }
-  const why = progress(field, w.herd)
-  if (why === 'gate') sound('gate')
+  const why = tell(w.herd, () => (w.i = stepLog(field, w.herd, w.log, w.i)))
   if (why === 'done' || why === 'time') {
     stopWatching()
     return true
@@ -354,6 +412,9 @@ function tickWatch() {
 function stopWatching() {
   const back = watching.back
   watching = null
+  was = null
+  lost = []
+  resetEffects()
   phase = back
   render()
 }
@@ -362,12 +423,14 @@ function stopWatching() {
 
 let panelTimer = 0
 function frame(now) {
+  requestAnimationFrame(frame)
   const dt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
+  const moving = phase === 'run' || phase === 'watch'
   if (phase === 'intro') {
     introLeft -= dt
     if (introLeft <= 0) toReady()
-  } else if (phase === 'run' || phase === 'watch') {
+  } else if (moving) {
     acc += dt * TPS * (phase === 'watch' ? speed : 1)
     let n = Math.floor(acc)
     acc -= n
@@ -380,36 +443,54 @@ function frame(now) {
       if (phase === 'run') renderBarkButton()
     }
   }
-  if (barkRing && (barkRing.age += dt) > 0.6) barkRing = null
+  if (barkRing && (barkRing.age += dt) > 0.75) barkRing = null
+  if (cheerLeft > 0) cheerLeft -= dt
+  // A field where nothing's happening is still alive, but twelve pictures a
+  // second are plenty for grass in the wind. Behind a sheet, none are needed.
+  if (!moving && now !== lastDraw) {
+    if (sheet.open && lastDraw) return
+    if (now - lastDraw < (busy() || cheerLeft > 0 || (phase === 'done' && now - doneAt < 5000) ? 30 : 80)) return
+  }
+  paint(now, moving)
+}
+
+function paint(now, moving) {
   const shown = phase === 'watch' ? watching.herd : herd
+  // The rules move everyone 30 times a second; in between they glide.
+  const mix = moving && was ? Math.min(1, acc) : 1
   const view = {
     field,
     ground,
-    fences: fenceLayer,
+    layers,
     herd: shown,
     now: now / 1000,
-    moving: phase === 'run' || phase === 'watch',
-    running: phase === 'run' || phase === 'watch',
-    planning: phase === 'ready',
-    live: phase === 'run' || phase === 'paused' || phase === 'ready',
-    pointer: pointer?.xy || null,
+    at: (i, o) => {
+      const [x, y] = mix < 1 ? was[i < 0 ? was.length - 1 : i] : [o.x, o.y]
+      return [Math.round(x + (o.x - x) * mix), Math.round(y + (o.y - y) * mix)]
+    },
+    moving,
+    live: phase === 'ready' || phase === 'run' || phase === 'paused' || phase === 'watch',
+    waiting: phase === 'ready',
+    over: phase === 'done',
+    went: (now - doneAt) / 1000,
+    cheer: cheerLeft > 0,
+    shut: phase === 'done' && result.all,
     bark: barkRing,
-    draft: null,
+    strays: lost,
     hover: phase !== 'run' ? hover : null,
-    overlays: true,
     reduced,
     label: labelNow(shown),
   }
-  updateEffects(dt, view)
+  updateEffects(Math.min(0.1, (now - lastDraw) / 1000), view)
+  lastDraw = now
   draw(g, view)
-  requestAnimationFrame(frame)
 }
 
 function labelNow(h) {
-  if (phase === 'intro') return { text: field.name.toUpperCase() }
+  if (phase === 'intro') return { text: field.name.toUpperCase(), sub: special()?.name.toUpperCase() }
   if (phase === 'paused') return { text: 'PAUSED' }
   if (phase === 'done') return result.all ? { text: 'ALL PENNED!', color: '#fff4c8', bg: '#3f6b2a' } : { text: "TIME'S UP", color: '#ffd6d0', bg: '#6b2a2a' }
-  if (phase === 'watch') return { text: watching.label.toUpperCase() }
+  if (phase === 'watch') return { text: watching.label.toUpperCase(), small: true }
   return null
 }
 
@@ -431,8 +512,20 @@ function renderBar() {
 
 function renderRibbon() {
   const h = phase === 'watch' ? watching.herd : herd
-  $('#place').textContent = field.name
-  $('#clock').textContent = mmss(h.tick) + ' / ' + mmss(LIMIT)
+  // On a phone this line is all there is to go by while she works.
+  const n = through(field, h)
+  $('#place').textContent =
+    phase === 'ready' && !h.tick
+      ? 'Hold the field to send ' + field.dogName
+      : phase === 'intro' || phase === 'done'
+        ? field.name
+        : h.gate < field.fences.length
+          ? `Gate ${h.gate + 1}: ${n} of ${h.sheep.length} through`
+          : `${n} of ${h.sheep.length} penned`
+  const left = LIMIT - h.tick
+  const clock = $('#clock')
+  clock.textContent = phase === 'done' ? mmss(h.tick) + ' / ' + mmss(LIMIT) : mmss(left) + ' left'
+  clock.classList.toggle('late', phase !== 'done' && left <= 10 * TPS)
 }
 
 function renderBoard() {
@@ -457,8 +550,9 @@ function renderBoard() {
 }
 
 // Today's special, if it's a special day.
+const special = () => (mode === 'daily' && field.stubborn ? specialOn('herd', day) : null)
 function specialTip() {
-  const sp = mode === 'daily' && field.stubborn ? specialOn('herd', day) : null
+  const sp = special()
   return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} Pen her for ${BLACK_POINTS} extra.</p>` : ''
 }
 
@@ -471,7 +565,7 @@ function renderPanel() {
     html = `<p class="kicker">${esc(field.name)}</p><h2>Bring them in</h2><p class="lede">Twelve sheep, two gates and a pen, and ${dogName} is ready to work.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'run' || phase === 'paused') {
-    const where = herd.gate < field.fences.length ? (herd.gate === 0 ? 'Through the first gate' : 'Through the second gate') : 'Into the pen'
+    const where = heading(herd)
     const fresh = herd.tick === 0
     const challenge = shared && fresh ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend penned ${shared.result.penned} in ${mmss(shared.result.herd.tick)}.</p>` : ''
     if (phase === 'ready')
@@ -599,6 +693,7 @@ ${
 
 function toast(text) {
   const el = $('#toast')
+  if (!text) return (el.hidden = true)
   el.textContent = text
   el.hidden = false
   clearTimeout(toast.timer)
