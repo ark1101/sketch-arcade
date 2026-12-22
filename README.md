@@ -181,10 +181,10 @@ sends a run's **share code**, never a score:
 2. It rebuilds that day's level and replays the run with the game's own rules,
    `games/<id>/src/verify.js`, which use the same simulation the page plays. The score
    the replay earns is the score that's stored. A code that doesn't replay to a
-   finished run is turned down.
+   finished run is turned down. (Frame Job's routes get a second check in the
+   function itself, so none can be drawn through a wall.)
 3. Only today's puzzle is accepted (a day either side, for time zones), one entry
-   per player per puzzle, and the exact same run can't be signed twice, so copying a
-   leader's run from the board gets you nowhere.
+   per player per puzzle, and the exact same run can't be signed twice.
 4. Floodlight has no daily puzzle, so its arcade run can be signed as often as you
    like and your best of the day stands. Each run's fights are seeded with the day,
    so a code copied from another day's board replays to a different (usually much
@@ -208,8 +208,11 @@ sign it, like a very good player.
 ### Housekeeping
 
 - **Rate limit:** each address gets 20 tries a minute at the submit function, since
-  every try is a full replay. Only a keyed hash of the address is kept, for an hour
+  every try is a full replay. The address is the one Supabase's network saw, not the
+  one a caller claims. Only a keyed hash of it is kept, for about an hour
   (`submit_attempts`, which only the function can touch).
+- **Testing it:** `arcade/tests/submit.test.js` runs the function against a pretend
+  database, so nothing is sent anywhere.
 - **Pulling an entry:** for initials that slip past the list, or a bot, run
   `update public.scores set hidden = true where id = <id>;` in the Supabase SQL
   editor. The entry disappears from every board and stops counting towards places,
