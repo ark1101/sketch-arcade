@@ -62,7 +62,8 @@ export async function drawCard({ wings, heading, detail, total }) {
   const cols = Math.max(2, wings.length)
   const CARD_W = M * 2 + MAP_W * cols + GAP * (cols - 1)
   const inset = ((cols - wings.length) * (MAP_W + GAP)) / 2
-  // Name the characters, so the digit faces load as well as the letters.
+  // Name the characters: the digits and the redrawn letters (F, S, T, e) come in
+  // files of their own, which only load for text that uses them.
   const sample = 'Frame Job 0123456789 PTS'
   if (document.fonts)
     await Promise.all([`700 48px ${TITLE}`, `600 24px ${TITLE}`, `20px ${LABEL}`].map((f) => document.fonts.load(f, sample).catch(() => null)))

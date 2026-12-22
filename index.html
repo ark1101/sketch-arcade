@@ -36,6 +36,11 @@
             .catch(() => {}),
         )
     </script>
+    <!-- The lettering most of the page uses, fetched early so it's there at the first paint. -->
+    <link rel="preload" href="./assets/fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/arcade-caps-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./arcade/lib/fonts.css" />
     <link rel="stylesheet" href="./arcade/hub.css?v=97d7a40228" />
     <!-- stamp:start -->
     <script type="importmap">
