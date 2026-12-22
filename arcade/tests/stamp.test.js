@@ -32,8 +32,12 @@ test('every module is preloaded once, by the exact URL the import map gives it',
     const html = stamped(page)
     const early = preloadsOf(html)
     assert.ok(early.length > 5, page)
+    // A module that's only wanted later (`import('./x.js')`) waits its turn.
+    const entry = join(ROOT, page, '..', html.match(/<script type="module" src="([^"?]+)/)[1])
+    const first = new Set(graph(entry, { lazy: false }))
+    const wanted = Object.entries(mapOf(html)).filter(([name]) => first.has(join(ROOT, page, '..', name)))
     // A preload under any other name would download the file a second time.
-    assert.deepEqual(early, Object.values(mapOf(html)), page)
+    assert.deepEqual(early, wanted.map(([, url]) => url), page)
     // A browser settles the import map before the first module it hears of.
     assert.ok(html.indexOf('type="importmap"') < html.indexOf('rel="modulepreload"'), page)
     assert.ok(html.lastIndexOf('rel="modulepreload"') < html.indexOf('<script type="module"'), page)
