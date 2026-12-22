@@ -20,7 +20,7 @@ globalThis.document = { createElement: () => stubCanvas() }
 const { seasonOn, monthOf, festiveOn, gapProp, SEASONS, DECOR, flagsFor, MONTH_NAMES } = await import('../season.js')
 const { SHOP, onSale, backIn, seasonNews, buy, toggle, preview, cleanState, DEFAULT_LOOK } = await import('../prizes.js')
 const { layout, GAMES } = await import('../games.js')
-const { drawRoom, PEG, pegSlot, frameGap, floorStrip, PLUSH_KINDS, FINISHES, NEON } = await import('../scene.js')
+const { drawRoom, PEG, pegSlot, frameGap, floorStrip, tickerPages, textWidth, PLUSH_KINDS, FINISHES, NEON } = await import('../scene.js')
 const { topperRows, TOPPER } = await import('../decor.js')
 
 const days = Array.from({ length: 366 }, (_, k) => new Date(Date.UTC(2028, 0, 1 + k)).toISOString().slice(0, 10))
@@ -178,4 +178,19 @@ test('machines step back from the card only where there is height to spare', () 
   assert.equal(floorStrip(212), 0)
   assert.ok(floorStrip(220) > 0)
   assert.equal(floorStrip(400), 12)
+})
+
+test('with less motion the ticker turns whole words at a time', () => {
+  const text = 'WELCOME TO SKETCH ARCADE  *  NEW! LAMPLIGHTER: A STEP, THEN THE WIND  *  TIDE MOAT: SAVE THE SANDCASTLE'
+  const starts = [...text.matchAll(/\S+/g)].map((m) => [m[0], m.index ? textWidth(text.slice(0, m.index)) + 1 : 0])
+  for (const width of [90, 180, 300, 2000]) {
+    const pages = tickerPages(text, width)
+    for (const [from, to] of pages) assert.ok(to > from && to - from <= width, width + ': ' + from + '-' + to)
+    for (const [word, from] of starts) {
+      if (word === '*') continue
+      assert.ok(pages.some(([a, b]) => from >= a && from + textWidth(word) <= b), word + ' is whole on a page at ' + width)
+    }
+  }
+  assert.equal(tickerPages(text, 2000).length, 1)
+  assert.deepEqual(tickerPages('', 100), [])
 })

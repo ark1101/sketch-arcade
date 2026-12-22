@@ -1430,7 +1430,7 @@ function drawWallDecor(g, s, wallX) {
   const tickY = floorY - 148,
     tickX = ox + 196,
     tickW = Math.max(120, s.worldWidth * WALL_DEPTH - 230)
-  if (tickX < AW && tickX + tickW > 0 && tickY > 40) drawTicker(g, tickX, tickY, tickW, s.ticker || '', t, seasonOn(s.day) === 'winter', calm ? Math.min(tickW, AW) : 0)
+  if (tickX < AW && tickX + tickW > 0 && tickY > 40) drawTicker(g, tickX, tickY, tickW, s.ticker || '', t, seasonOn(s.day) === 'winter', calm ? AW : 0)
   // A staff door at the far end.
   const endX = ox + Math.round(s.worldWidth * WALL_DEPTH + (AW * (1 - WALL_DEPTH)) - 50)
   if (endX < AW && endX + 30 > 0) {
@@ -1466,8 +1466,25 @@ const staffDoor = () =>
     drawText(g, 'EXIT', x + 13, 15, '#7cffc0', { center: true })
   })
 
-// It scrolls, or with a `page` width, turns a page at a time and holds still.
-function drawTicker(g, x, y, w, text, t, snowy, page) {
+// Where each page of the ticker starts and ends along its text, for a strip
+// with room for `width`. Pages break between words, never inside one.
+export function tickerPages(text, width) {
+  const pages = []
+  for (const m of text.matchAll(/\S+/g)) {
+    if (!/\w/.test(m[0])) continue // the stars between headlines
+    const from = textWidth(text.slice(0, m.index)) + (m.index ? 1 : 0),
+      to = from + textWidth(m[0]),
+      last = pages.at(-1)
+    if (last && to - last[0] <= width) last[1] = to
+    else pages.push([from, to])
+  }
+  return pages
+}
+
+let paged = { key: null, pages: [] }
+
+// It scrolls, or in a calm room `AW` wide, turns a page at a time and holds still.
+function drawTicker(g, x, y, w, text, t, snowy, AW) {
   const W = Math.round(w),
     H = 14
   R(g, x - 2, y - 2, W + 4, H + 4, '#3a3448')
@@ -1475,12 +1492,19 @@ function drawTicker(g, x, y, w, text, t, snowy, page) {
   R(g, x, y, W, H, '#140a0a')
   const img = textImage(text, '#ffb347')
   const span = img.width * 2 + 40
-  const shift = Math.floor((page ? W + Math.floor(t / 4) * Math.round(page * 0.7) : t * 24) % span)
+  const shift = Math.floor((t * 24) % span)
   g.save()
   g.beginPath()
   g.rect(x, y, W, H)
   g.clip()
-  for (let k = 0; k < 2 + Math.ceil(W / span); k++) g.drawImage(img, x + W - shift + k * span - span, y + 2, img.width * 2, img.height * 2)
+  if (AW) {
+    const left = Math.max(x, 0) + 6,
+      room = Math.floor((Math.min(x + W, AW) - 6 - left) / 2),
+      key = room + '|' + text
+    if (paged.key !== key) paged = { key, pages: tickerPages(text, room) }
+    const [from, to] = paged.pages[Math.floor(t / 4) % paged.pages.length] || [0, 0]
+    if (to > from) g.drawImage(img, from, 0, to - from, img.height, left, y + 2, (to - from) * 2, img.height * 2)
+  } else for (let k = 0; k < 2 + Math.ceil(W / span); k++) g.drawImage(img, x + W - shift + k * span - span, y + 2, img.width * 2, img.height * 2)
   g.restore()
   // LED grid.
   const grid = cached('leds:' + W, W, H, (lg) => {
