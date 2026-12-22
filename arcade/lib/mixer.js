@@ -141,7 +141,7 @@ function back() {
   }
 }
 
-if (globalThis.document) {
+if (globalThis.document && globalThis.addEventListener) {
   // Which events count as "the visitor acted" differs between browsers, so
   // listen to all of them, ahead of the page's own handlers.
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, unlock, { capture: true, passive: true })
@@ -153,7 +153,6 @@ if (globalThis.document) {
 }
 
 export const ready = () => !!ctx && level !== 'off' && (ctx.state === 'running' || performance.now() < wakeUntil)
-export const now = () => ctx?.currentTime ?? 0
 
 // ---------- voices ----------
 
