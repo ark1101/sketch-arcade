@@ -27,13 +27,17 @@
   background: #5fb24f;
   clip-path: polygon(50% 0, 100% 45%, 88% 45%, 88% 100%, 12% 100%, 12% 45%, 0 45%);
 }
+/* Told apart by shape too: a warning mark, or a cross and no roof to speak of. */
 .cab.danger {
-  background: var(--yellow);
+  background:
+    linear-gradient(var(--ink) 0 0) 7px 4px / 2px 5px no-repeat,
+    linear-gradient(var(--ink) 0 0) 7px 11px / 2px 2px no-repeat,
+    var(--yellow);
   animation: throb 0.8s steps(2) infinite;
 }
 .cab.lost {
-  background: #3b3230;
-  box-shadow: none;
+  background: #c43a4a;
+  clip-path: polygon(13% 0, 50% 37%, 87% 0, 100% 13%, 63% 50%, 100% 87%, 87% 100%, 50% 63%, 13% 100%, 0 87%, 37% 50%, 0 13%);
 }
 .phases {
   display: flex;
@@ -65,22 +69,294 @@
 #map.dropping {
   cursor: cell;
 }
-/* On a phone the orders share the dock's first line. */
-:root:has(#controls #drop-btn) {
-  --dock-more: -1;
+
+/* ---------- the wind, over the map ---------- */
+
+#wind {
+  display: none;
 }
-#controls > .row:has(#drop-btn),
-#controls > .row:has(#drop-btn) + .row {
-  flex: 1 1 0;
+.windy #ribbon {
+  display: block;
+  padding: 0 0 8px;
 }
-#controls > .btn.primary + .row:has(#drop-btn) {
-  flex: 0.6 1 0;
+.windy #place,
+.windy #clock {
+  display: none;
 }
-#controls > .btn.primary:has(+ .row > #drop-btn) {
-  flex: 1 1 0;
+.windy #wind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 8px;
+  background: #0f1426;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 2px 0 #080a16;
+  color: var(--text);
+}
+#wind .ico {
+  color: var(--yellow);
+}
+.w-now,
+.w-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.w-next {
+  text-align: right;
+}
+.w-next .ico {
+  color: #7fd4ff !important;
+}
+#wind small {
+  display: block;
+  color: var(--soft);
+  font: 400 11px/1.1 var(--label);
+}
+#wind b {
+  display: block;
+  font: 700 17px/1 'Pixelify Sans', sans-serif;
+  text-transform: none;
+}
+#wind strong {
+  min-width: 28px;
+  font: 700 30px/1 'Pixelify Sans', sans-serif;
+  text-align: center;
+}
+/* The seconds to go, as a fuse: rope, with a spark at the end that's burning. */
+.w-fuse {
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+}
+.w-fuse i {
+  position: relative;
+  display: block;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, #c9a46d 0 4px, #8a6a48 4px 6px);
+}
+.w-fuse i::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 4px;
+  height: 4px;
+  background: #fff8d0;
+  box-shadow: 4px 0 0 #ffac34, -4px 0 0 #ffac34, 0 4px 0 #ffe070, 0 8px 0 #ffac34, 4px 4px 0 #ff7120, 0 -4px 0 #ff7120;
+  animation: spark 0.3s steps(1) infinite;
+}
+@keyframes spark {
+  50% {
+    box-shadow: 4px 4px 0 #ffac34, -4px 4px 0 #ffac34, 0 4px 0 #fff8d0, 4px -4px 0 #ff7120, -4px 0 0 #ff7120;
+  }
+}
+/* Five seconds to go: the whole bar speaks up. */
+#wind.soon {
+  background: #ffc23a;
+  color: var(--ink);
+  text-shadow: none;
+  animation: alarm 1s steps(1) infinite;
+}
+#wind.soon small,
+#wind.soon .ico {
+  color: var(--ink) !important;
+  filter: none;
+}
+#wind.just {
+  background: #17415e;
+}
+@keyframes alarm {
+  50% {
+    background: #ff8a2a;
+  }
+}
+
+/* ---------- a finished fight ---------- */
+
+.best {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink), inset 0 2px 0 #ffeab0, inset 0 -2px 0 #7d5a18;
+  color: #2a1c00;
+}
+.best .ico {
+  filter: none;
+  animation: throb 0.8s steps(2) 6;
+}
+#call h3 {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+}
+.costs {
+  color: var(--soft);
+}
+.costs .worst {
+  color: var(--text);
+}
+.costs em {
+  display: inline-block;
+  padding: 0 6px;
+  background: var(--red);
+  color: var(--ink);
+  font: 400 11px/1.5 var(--label);
+  text-transform: uppercase;
+}
+#call .ledger.costs + .tip {
+  margin-top: 0;
+}
+#call > .btn {
+  width: 100%;
+  margin-bottom: 14px;
+}
+.onward {
+  margin: 8px 0 14px;
+}
+
+/* ---------- keys ---------- */
+
+#note {
+  flex-wrap: wrap;
+}
+.keys {
+  margin: 0;
+  font: 400 12px/1.9 var(--label);
+}
+.keys b {
+  margin-right: 4px;
+  color: var(--soft);
+  font-weight: 400;
+}
+kbd {
+  padding: 1px 5px 2px;
+  background: #222b4a;
+  box-shadow: 0 0 0 1px var(--ink), inset 0 1px 0 #3e4b7c;
+  color: var(--text);
+  font: inherit;
+}
+kbd:not(:first-of-type) {
+  margin-left: 6px;
+}
+kbd + kbd {
+  margin-left: 0;
+}
+@media (pointer: coarse) {
+  .keys {
+    display: none;
+  }
+}
+#toast {
+  width: max-content;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.short {
+  display: none;
+}
+
+/* ---------- on a phone ---------- */
+
+@media (min-width: 821px) and (min-height: 521px) {
+  /* The wind's bar is taller than the plain line it stands in for. */
+  #layout {
+    grid-template-columns: minmax(0, min(496px, calc((100vh - 222px) * 0.79 + 16px))) minmax(300px, 1fr);
+  }
+}
+@media (max-width: 820px), (orientation: landscape) and (max-height: 520px) {
+  :root:has(#stage.windy) {
+    --wind-more: 18px;
+  }
+  :root:has(#controls) {
+    --round-map: calc(var(--top-h) + env(safe-area-inset-top, 0px) + var(--bar-h) + var(--bar-gap) * 2 + 40px + var(--wind-more, 0px));
+  }
+  .windy #ribbon {
+    height: 40px;
+    padding: 0;
+  }
+  .windy #wind {
+    height: 34px;
+    gap: 8px;
+    padding: 0 6px;
+  }
+  #call h2 {
+    font-size: 27px;
+  }
+  .long {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+}
+@media (max-width: 820px) and (orientation: portrait), (max-width: 820px) and (min-height: 521px) {
+  /* The drops left sit by the picture, so the word fits. */
+  #controls #drop-btn {
+    position: relative;
+  }
+  #controls #drop-btn .n {
+    position: absolute;
+    left: calc(50% + 12px);
+    top: 0;
+    margin: 0;
+    color: #7fd4ff;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  #controls #drop-btn .n::before {
+    content: none;
+  }
+  /* A live fight: every order and the speeds on one line, so the map stays the
+     size it was when you marked it. */
+  :root:has(#controls > .row + .row + .speeds) {
+    --dock-more: -2;
+  }
+  #controls:has(> .row + .row + .speeds) > .row {
+    display: contents;
+  }
+  #controls:has(> .row + .row + .speeds) .btn {
+    flex: 1 1 0;
+    padding-inline: 0;
+    font-size: 13px;
+  }
+  #controls:has(> .row + .row + .speeds) .btn.small {
+    font-size: 15px;
+  }
+  /* Paused: the speeds can wait. */
+  :root:has(#controls > [data-act='resume']) {
+    --dock-more: -1;
+  }
+  #controls > [data-act='resume'] ~ .speeds {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  :root:has(#controls > .row + .row + .speeds) {
+    --dock-more: -1;
+  }
+  #controls:has(> .row + .row + .speeds) .btn.small {
+    flex-basis: 30%;
+  }
 }
 #call .blocks i {
   flex-basis: 4px;
+}
+#drop-btn .n::before {
+  content: '· ';
+}
+#drop-btn .n {
+  margin-left: -4px;
 }
 #drop-btn[aria-pressed='true'] {
   color: #7fd4ff;
