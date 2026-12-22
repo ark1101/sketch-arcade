@@ -7,7 +7,8 @@ import { draw, updateEffects, resetEffects, floatText, puff, sparkle } from './r
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
-import { sound, setSound, unlock, gust as gustSound, snuff, rain as rainSound } from './audio.js'
+import { sound, unlock, gust as gustSound, snuff, rain as rainSound } from './audio.js'
+import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
@@ -26,8 +27,6 @@ const ICONS = {
   eye: ['.........', '..#####..', '.#.....#.', '#...#...#', '#..###..#', '#...#...#', '.#.....#.', '..#####..', '.........'],
   help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
   stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
-  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
   replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
@@ -76,7 +75,6 @@ let watching = null // { night, log, label, back, wait }
 let speed = 1
 let introLeft = 0
 let hover = null
-let soundOn = read('arcade:sound') ?? true
 let lastFrame = performance.now()
 
 const cur = () => (watching ? watching.night : night)
@@ -671,12 +669,7 @@ function toast(text) {
   toast.timer = setTimeout(() => (el.hidden = true), 2400)
 }
 
-function updateSoundButton() {
-  const b = $('nav [data-act=sound]')
-  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff', 20)
-  b.setAttribute('aria-pressed', String(soundOn))
-  setSound(soundOn)
-}
+const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick') })
 
 // ---------- actions ----------
 
@@ -723,11 +716,7 @@ document.addEventListener('click', (e) => {
     case 'close':
       return sheet.close()
     case 'sound':
-      soundOn = !soundOn
-      write('arcade:sound', soundOn)
-      updateSoundButton()
-      if (soundOn) sound('tick')
-      return
+      return pressSound()
   }
 })
 
@@ -766,7 +755,6 @@ window.addEventListener('hashchange', loadAndWatch)
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
-updateSoundButton()
 loadAndWatch()
 tick()
 setInterval(tick, 30000)

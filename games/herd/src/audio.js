@@ -1,77 +1,24 @@
-// Small synthesized sounds: tones for the interface, a whistle, a bark and
-// a bleat, and filtered noise for the wind. Nothing plays until the player has touched the page.
-let ctx = null,
-  enabled = false,
-  noiseBuf = null
+// Herd's sounds: a whistle, a bark, a bleat, a country tune for a full pen,
+// and filtered noise for the wind.
+import { UI, cuePlayer, newBest, noise, setSound, unlock } from '../../../arcade/lib/mixer.js'
+export { setSound, unlock }
+
+const good = [
+  { notes: [587, 740, 880, 740, 988, 880, [740, 1175]], wave: 'triangle', len: 0.1, vol: 0.039, hold: 4 },
+  { notes: [147, 0, 220, 0, 196, 0, 147], wave: 'triangle', len: 0.1, vol: 0.039, hold: 4 },
+]
 const cues = {
-  tick: { notes: [880], wave: 'triangle', len: 0.04, vol: 0.03 },
-  undo: { notes: [440, 330], wave: 'triangle', len: 0.06, vol: 0.03 },
-  nope: { notes: [196], wave: 'square', len: 0.07, vol: 0.025 },
-  whistle: { notes: [1480, 1975], wave: 'sine', len: 0.13, vol: 0.05 },
-  bark: { notes: [260, 200], wave: 'square', len: 0.06, vol: 0.03 },
-  baa: { notes: [370, 349, 330, 311], wave: 'sawtooth', len: 0.07, vol: 0.018 },
-  pen: { notes: [784, 1047], wave: 'triangle', len: 0.07, vol: 0.03 },
-  gate: { notes: [523, 659, 784], wave: 'triangle', len: 0.09, vol: 0.04 },
-  good: { notes: [523, 659, 784, 1047], wave: 'triangle', len: 0.11, vol: 0.04 },
-  okay: { notes: [523, 659, 587], wave: 'triangle', len: 0.12, vol: 0.035 },
-  bad: { notes: [330, 262, 196], wave: 'sawtooth', len: 0.16, vol: 0.035 },
+  ...UI,
+  whistle: { notes: [1480, 1975], wave: 'sine', len: 0.14, vol: 0.037, to: 1.04 },
+  bark: { notes: [280, 210], wave: 'square', len: 0.07, vol: 0.032, to: 0.8 },
+  baa: { notes: [370, 349, 330, 311], wave: 'sawtooth', len: 0.08, vol: 0.025 },
+  pen: { notes: [784, 1047], wave: 'triangle', len: 0.08, vol: 0.045, hold: 1.6 },
+  gate: { notes: [523, 659, 784], wave: 'triangle', len: 0.09, vol: 0.043, hold: 2 },
+  good,
+  okay: { notes: [587, 740, 659], wave: 'triangle', len: 0.12, vol: 0.05, hold: 2.5 },
+  bad: { notes: [294, 262, 220, 196], wave: 'sawtooth', len: 0.14, vol: 0.056, hold: 2 },
+  best: newBest(good, 0.75),
 }
-export function setSound(on) {
-  enabled = on
-  if (on) unlock()
-}
-export function unlock() {
-  if (!enabled) return
-  try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-  } catch {
-    enabled = false
-  }
-}
-const ready = () => enabled && ctx && ctx.state === 'running'
+export const sound = cuePlayer(cues)
 
-export function sound(name) {
-  if (!ready()) return
-  const cue = cues[name] || cues.tick
-  cue.notes.forEach((f, i) => {
-    const t = ctx.currentTime + i * cue.len * 0.9
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.type = cue.wave
-    osc.frequency.setValueAtTime(f, t)
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(cue.vol, t + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + cue.len)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + cue.len + 0.02)
-  })
-}
-
-// Filtered white noise: `type` and `freq` shape it, `to` sweeps the filter.
-function noise({ len, vol, type = 'bandpass', freq = 1000, to = freq, q = 1, at = 0 }) {
-  if (!ready()) return
-  if (!noiseBuf) {
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const d = noiseBuf.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  }
-  const t = ctx.currentTime + at
-  const src = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain()
-  src.buffer = noiseBuf
-  filter.type = type
-  filter.Q.value = q
-  filter.frequency.setValueAtTime(freq, t)
-  filter.frequency.exponentialRampToValueAtTime(to, t + len)
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, len / 4))
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  src.connect(filter).connect(gain).connect(ctx.destination)
-  src.start(t, Math.random())
-  src.stop(t + len + 0.05)
-}
-
-export const whoosh = () => noise({ len: 0.7, vol: 0.08, freq: 300, to: 2400, q: 0.8 })
+export const whoosh = () => noise({ len: 0.7, vol: 0.1, freq: 300, to: 2400, q: 0.8 })
