@@ -68,7 +68,7 @@
     ></canvas>
     <div id="flash" aria-hidden="true"></div>
     <header class="hud">
-      <span></span>
+      <button type="button" id="today" data-act="round" aria-haspopup="dialog" aria-keyshortcuts="t" aria-label="Today’s round" title="Today’s round"></button>
       <div class="hud-right">
         <button type="button" id="tickets" data-act="tickets" title="Tickets for the prize counter"><i class="ticket" aria-hidden="true"></i><b>0</b><span class="sr-only"> tickets, go to the prize counter</span></button>
         <span id="tokens" title="Tokens for the prize claw"><i class="coin" aria-hidden="true"></i><b>0</b><span class="sr-only"> tokens</span></span>
@@ -80,7 +80,7 @@
     </header>
     <section id="card" aria-label="The machine in the spotlight"></section>
     </main>
-    <nav class="sr-only" aria-label="Games">
+    <nav class="sr-only games" aria-label="Games">
       <ul>
         <li><a href="games/frame-job/">Play Frame Job, a daily art heist</a></li>
         <li><a href="games/firebreak/">Play Firebreak, a daily wildfire puzzle</a></li>
@@ -95,6 +95,7 @@
       </ul>
     </nav>
     <div id="toast" role="status" hidden></div>
+    <div id="say" class="sr-only" role="status"></div>
     <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
     <noscript><p class="noscript">Sketch Arcade needs JavaScript. <a href="games/frame-job/">Play Frame Job</a>.</p></noscript>
   </body>
