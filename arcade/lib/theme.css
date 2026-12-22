@@ -694,7 +694,7 @@ dialog::backdrop {
 }
 /* The way out stays in sight however long the sheet is, and the words fade out
    behind it while there are more to read. */
-#sheet-body > .row:has([data-act='close'], [data-board='close']) {
+#sheet-body .row:has(> [data-act='close'], > [data-board='close'], > [data-board='save']) {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -702,7 +702,7 @@ dialog::backdrop {
   padding: 0 16px 14px;
   background: var(--panel);
 }
-#sheet-body > .row:has([data-act='close'], [data-board='close'])::before {
+#sheet-body .row:has(> [data-act='close'], > [data-board='close'], > [data-board='save'])::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1204,6 +1204,11 @@ textarea.copy {
       image-rendering: pixelated;
       pointer-events: none;
     }
+    /* The buttons are at the foot of the screen here, so a message goes to the top. */
+    #toast {
+      top: calc(var(--top-h) + 8px);
+      bottom: auto;
+    }
     /* The bar moves up into the header, between the title and the buttons. */
     h1 {
       gap: 8px;
@@ -1265,7 +1270,7 @@ textarea.copy {
     background: Canvas;
   }
   #controls::before,
-  #sheet-body > .row::before {
+  #sheet-body .row::before {
     display: none;
   }
   .btn,
@@ -1288,7 +1293,7 @@ textarea.copy {
   #map:focus-visible {
     outline: 3px solid Highlight;
   }
-  #sheet-body > .row {
+  #sheet-body .row {
     background: Canvas;
   }
   /* Colour is all these have to say. */
