@@ -1530,6 +1530,12 @@ requestAnimationFrame((now) => {
   frame(now)
 })
 
+// A game whose day is all played out sends its player here (lib/parts.js).
+if (location.hash === '#today') {
+  history.replaceState(null, '', location.pathname + location.search)
+  openRound()
+}
+
 // For the browser checks.
 window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], visitor: visitorIn(lookNow()) ? visitor.mode : null, visitorAt: visitor && [visitor.x, visitor.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }
 
