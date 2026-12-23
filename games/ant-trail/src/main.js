@@ -986,7 +986,8 @@ document.addEventListener('keydown', (e) => {
     undo()
   } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('a, button')) {
     e.preventDefault()
-    go()
+    // Still held from the last button: that's not a yes to these trails.
+    if (!e.repeat) go()
   } else if (isArrow(e.key) && phase === 'plan' && document.activeElement === document.body) {
     canvas.focus({ preventScroll: true })
     penKey(e)

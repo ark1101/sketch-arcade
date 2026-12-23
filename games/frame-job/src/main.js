@@ -1319,9 +1319,18 @@ document.addEventListener('keyup', (e) => {
 })
 window.addEventListener('blur', () => editing() && letGo())
 
+let held = null // Enter or Space, pressed in the game and not let go of yet
+document.addEventListener('keyup', (e) => {
+  if (e.key === held) held = null
+})
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('dialog')) return
-  if (e.target.closest?.('a, button') && (e.key === 'Enter' || e.key === ' ')) return
+  const pressing = e.key === 'Enter' || e.key === ' '
+  if (pressing && !e.repeat) held = editing() || anim ? e.key : null
+  if (e.target.closest?.('a, button') && pressing) return
+  // One press does one thing: held on to, it mustn't choose for you at the next
+  // doorway, or scroll the result away.
+  if (e.repeat && e.key === held) return e.preventDefault()
   const k = e.key.toLowerCase()
   if (editing()) {
     if (ARROWS[k]) steer(ARROWS[k], e.shiftKey)

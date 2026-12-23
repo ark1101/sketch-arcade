@@ -972,8 +972,12 @@ document.addEventListener('click', (e) => {
 
 const STEER_KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }
 const STANCE_KEYS = { ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake' }
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+  // Still held from the run: it mustn't scroll the time away.
+  if (e.repeat && held.has(e.code) && !live()) return e.preventDefault()
+  if (live() && (STEER_KEYS[e.code] || STANCE_KEYS[e.code] || e.code === 'Space')) held.add(e.code)
   const onButton = e.target.closest?.('button, a')
   if (STEER_KEYS[e.code] && live()) {
     e.preventDefault()
@@ -1003,12 +1007,14 @@ document.addEventListener('keydown', (e) => {
   }
 })
 document.addEventListener('keyup', (e) => {
+  held.delete(e.code)
   // Let go of one arrow with the other still down, and that one takes over.
   const k = steerKeys.indexOf(e.code)
   if (k >= 0) steerKeys.splice(k, 1)
   if (STANCE_KEYS[e.code]) stanceKeys.delete(STANCE_KEYS[e.code])
 })
 window.addEventListener('blur', () => {
+  held.clear()
   letGo()
   pauseRun(true)
 })
