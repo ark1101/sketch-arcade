@@ -694,6 +694,7 @@ function specialTip() {
   return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} Run the trail out past it and ants take a sandwich crumb straight home, while the ${field.picnic.crumbs} last.</p>` : ''
 }
 
+let shownControls = ''
 function renderPanel() {
   let html = '',
     controls = '',
@@ -763,7 +764,8 @@ ${best ? `<p class="best">Your best garden yet! It was ${best.was}.</p>` : ''}
   if ($('#call').innerHTML !== html) $('#call').innerHTML = html
   // The buttons are drawn afresh, so whoever's on one with the keyboard stays on it.
   const { act, v } = $('#controls').contains(document.activeElement) ? document.activeElement.dataset : {}
-  $('#controls').innerHTML = controls
+  // If nothing's changed they stay put: one of them may be halfway through a click.
+  if (controls !== shownControls) $('#controls').innerHTML = shownControls = controls
   if (act) ($(`#controls [data-act="${act}"]${v ? `[data-v="${v}"]` : ''}:not(:disabled)`) || (phase === 'plan' ? canvas : $('#controls .btn:not(:disabled)')))?.focus({ preventScroll: true })
   $('#note').innerHTML = note
   $('#note').hidden = !note
