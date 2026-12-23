@@ -28,9 +28,10 @@ export function history() {
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : -1))
 }
-// The best day before this one, or null if this is the first.
-export function bestBefore(day) {
-  const past = history().filter((p) => p.day < day)
+// The best of the other days, or null if this is the first. Later ones too: a
+// friend's link can bring back a day from before your best.
+export function bestOther(day) {
+  const past = history().filter((p) => p.day !== day)
   return past.length ? past.reduce((a, b) => (b.score > a.score ? b : a)) : null
 }
 export function streak(days, today) {

@@ -8,7 +8,7 @@ import { trench, within, cost, whereabouts, touches, foresee, outlook, leansOn, 
 import { newLog, replay, worst, advice } from '../src/report.js'
 import { steps as howSteps } from '../src/howto.js'
 import { looks } from '../src/sprites.js'
-import { bestBefore, finishedSave, keyFor, write } from '../src/store.js'
+import { bestOther, finishedSave, keyFor, write } from '../src/store.js'
 
 const DAYS = ['2026-12-23', '2026-12-24', '2027-01-08', '2027-03-02']
 const NONE = [[], [], [], []]
@@ -165,15 +165,16 @@ test('how to play is a few short lines, with the keys only where there are some'
   }
 })
 
-test('the best day before this one, if there is one', () => {
+test('the best of the other days, if there is one', () => {
   const held = new Map()
   globalThis.localStorage = { get length() { return held.size }, key: (i) => [...held.keys()][i], getItem: (k) => held.get(k) ?? null, setItem: (k, v) => held.set(k, v) }
-  assert.equal(bestBefore('2026-12-23'), null)
+  assert.equal(bestOther('2026-12-23'), null)
   held.set('tide-moat:1:2026-12-20', JSON.stringify({ steps: NONE, done: true, score: 71 }))
   held.set('tide-moat:1:2026-12-21', JSON.stringify({ steps: NONE, done: true, score: 40 }))
   held.set('tide-moat:1:2026-12-22', JSON.stringify({ steps: [[]] }))
   held.set('tide-moat:1:2026-12-23', JSON.stringify({ steps: NONE, done: true, score: 99 }))
-  assert.equal(bestBefore('2026-12-23').score, 71)
+  assert.equal(bestOther('2026-12-23').score, 71)
+  assert.equal(bestOther('2026-12-20').score, 99, 'a day a link brings back has the later ones to beat too')
   delete globalThis.localStorage
 })
 

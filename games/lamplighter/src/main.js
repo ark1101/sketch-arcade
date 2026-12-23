@@ -10,7 +10,7 @@ import { tileCenter, wayOf, LAMP_UP } from './paint.js'
 import { openTown, draw, stepLights, stirring, updateEffects, resetEffects, floatText, sparks, smoke, mote, burst } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestOther, streak, shareText, share } from './store.js'
 import { sound, unlock, gust as gustSound, snuff, rain as rainSound } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -425,10 +425,10 @@ function finish(res, { quiet = false } = {}) {
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))
 }
 
-// The best day before this one, if today's counted night has beaten it.
+// The best of the other days, if this one's counted night has beaten it.
 function beaten() {
   if (mode !== 'daily' || retry || !counted?.done) return null
-  const old = bestBefore(day)
+  const old = bestOther(day)
   return old && counted.score > old.score ? old : null
 }
 
