@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeTown, NIGHT, TILE, OX, OY, HOUSE, STREET, idx, inside, isStreet } from '../src/town.js'
-import { newNight, step, canMove, threat } from '../src/night.js'
+import { newNight, step, canMove, threat, play } from '../src/night.js'
 import { stepHints, wayToDark } from '../src/hints.js'
 import { storyOf, advice, lostTo } from '../src/report.js'
 import { solve, stroll } from '../src/solver.js'
@@ -143,6 +143,23 @@ test('the sky darkens from sunset to midnight, then pales', () => {
   for (let t = 29; t < 40; t++) assert.ok(sum(t) <= sum(t + 1), 'getting lighter at ' + t)
   assert.deepEqual(skyAt(-20), skyAt(-6))
   assert.deepEqual(skyAt(99), skyAt(40))
+})
+
+test('a step the results call better could have ended the night brighter', () => {
+  // On this night the step that saved most lamps walked away from better ones.
+  const town = makeTown('practice:lv39'),
+    { log } = stroll(town)
+  let told = 0
+  for (const [t, l] of [[town, log], ...DAYS.map((day) => [makeTown(day), stroll(makeTown(day)).log])]) {
+    const story = storyOf(t, l)
+    const worst = story.blows.reduce((a, b) => (b.dark > (a?.dark ?? 2) ? b : a), null)
+    if (!worst?.dodge) continue
+    told++
+    const from = (m) => solve(t, { beam: 60, from: play(t, l.slice(0, worst.t - 1) + m).night }).score
+    assert.ok(from(worst.dodge) > from(l[worst.t - 1]), `${worst.dodge} at ${worst.t}`)
+  }
+  assert.ok(told, 'some nights have one')
+  assert.ok(!/would have been better/.test(advice(town, storyOf(town, log), 0, 999)))
 })
 
 test('looking ahead asks the rules, and changes nothing', () => {

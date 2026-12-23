@@ -2,7 +2,8 @@
 // turn, what put them out, and what would have scored more. Replays the moves
 // through the rules, so it can't disagree with the score.
 import { SIDE_NAMES } from './town.js'
-import { newNight, step, canMove, clockAt, MOVES } from './night.js'
+import { newNight, step, canMove, clockAt, play, MOVES } from './night.js'
+import { solve } from './solver.js'
 
 const WAYS = { n: 'north', e: 'east', s: 'south', w: 'west' }
 const copy = (st) => ({ ...st, lit: st.lit.slice() })
@@ -49,8 +50,17 @@ export function storyOf(town, log) {
     })
     story.glow.push(res.glow)
   }
+  // A step that saves a lamp can leave her stranded. The results only call one
+  // better if the night could have ended brighter for it.
+  const worst = costliest(story)
+  if (worst?.dodge) {
+    const from = (m) => solve(town, { beam: 60, from: play(town, log.slice(0, worst.t - 1) + m).night }).score
+    if (from(worst.dodge) <= from(log[worst.t - 1])) worst.dodge = null
+  }
   return story
 }
+// The gust or shower that cost most, if any cost more than two turns of light.
+const costliest = (story) => story.blows.reduce((a, b) => (b.dark > (a?.dark ?? 2) ? b : a), null)
 
 export const lostTo = (story) => ({
   wind: story.blows.reduce((n, b) => n + (b.from ? b.lamps.length : 0), 0),
@@ -62,7 +72,7 @@ export const lostTo = (story) => ({
 export function advice(town, story, score, par) {
   if (!story.glow.some((n) => n)) return 'Not a lamp was lit. Her pole lights the one she’s at and any right beside her.'
   if (score >= par) return `Hardly a night in ${town.name} could go better.`
-  const worst = story.blows.reduce((a, b) => (b.dark > (a?.dark ?? 2) ? b : a), null)
+  const worst = costliest(story)
   const third = story.glow.findIndex((n) => n >= 3) + 1
   const good = `A careful night here makes about ${par}.`
   if (!third) return `There were never three lamps burning at once. ${good}`
