@@ -413,7 +413,7 @@ function firstToFinish() {
   return false
 }
 function go(sure = false) {
-  if (!planning()) return
+  if (!planning() || drawing) return // Enter, with the line still in hand
   unlock()
   if (!route.length) {
     sound('nope')
