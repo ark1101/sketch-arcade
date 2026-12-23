@@ -95,6 +95,13 @@
   width: 10px;
 }
 
+/* On its side a phone's map is too narrow for the town's name as well. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #place {
+    display: none;
+  }
+}
+
 /* ---------- the pad ---------- */
 
 .pads {
@@ -297,4 +304,14 @@ kbd {
   width: 8px;
   height: 8px;
   margin: 0 6px 0 8px;
+}
+@media (forced-colors: active) {
+  .lampdot,
+  .bars i,
+  .bars i::before,
+  .bars i::after,
+  .hours i,
+  .sign {
+    forced-color-adjust: none;
+  }
 }

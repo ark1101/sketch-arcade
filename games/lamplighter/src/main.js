@@ -142,6 +142,8 @@ function load() {
 function reset() {
   night = newNight(town)
   result = null
+  allLit = false
+  cheer = null
   settle()
 }
 
@@ -208,6 +210,7 @@ function takeTurn(n, m) {
   const res = step(town, n, m)
   if (!res) return null
   if (m !== 'z') me.way = m
+  cheer = null
   const walk = reduced ? 0 : m === 'z' ? 0.08 : 0.2
   const reaching = reduced || !res.lit.length ? 0 : 0.2
   const windy = res.gusts.length || res.rain.length
@@ -606,7 +609,7 @@ function rainTiles(t) {
 }
 
 function bannerNow() {
-  if (cheer) return { text: cheer.text, color: '#2a1c00', back: Math.floor(cheer.left * 5) % 2 ? '#ffd36b' : '#fff2b8', y: 140, big: true }
+  if (cheer) return { text: cheer.text, color: '#2a1c00', back: reduced || Math.floor(cheer.left * 5) % 2 ? '#ffd36b' : '#fff2b8', y: 140, big: true }
   if (phase === 'intro') return { text: town.name.toUpperCase(), big: true, y: 140 }
   if (phase === 'done' && !anim) return { text: 'DAWN', color: '#ffe9c8', back: '#5a3a5a' }
   return null
@@ -766,8 +769,8 @@ function renderPanel() {
   } else if (phase === 'done') {
     const r = result
     const kick = retry ? 'Just for fun' : mode === 'practice' ? 'Practice' : prettyDay(day)
-    const verdict = r.burning === r.of ? 'Every lamp lit' : r.burning >= r.of - 2 ? 'A bright town' : r.burning >= r.of / 2 ? 'Half lit' : r.burning ? 'A dim dawn' : 'Dark till dawn'
-    html = `<p class="kicker ${r.burning >= r.of - 2 ? '' : 'gold'}">${kick} · dawn</p><h2>${verdict}</h2>
+    const verdict = r.burning === r.of ? 'Every lamp lit' : r.score >= par ? 'As bright as it gets' : r.burning >= r.of - 2 ? 'A bright town' : r.burning >= r.of / 2 ? 'Half lit' : r.burning ? 'A dim dawn' : 'Dark till dawn'
+    html = `<p class="kicker ${r.burning >= r.of - 2 || r.score >= par ? '' : 'gold'}">${kick} · dawn</p><h2>${verdict}</h2>
 <div class="ledger"><div class="sum"><span>Glow, all night</span><span>${r.score}</span></div><div><span>Burning at dawn</span><span>${r.burning}/${r.of}</span></div><div><span>Most lit at once</span><span>${r.best}/${r.of}</span></div>${
       retry && counted?.done ? `<div><span>Your counted night</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${bestLine()}${nightChart()}<p class="lede">${advice(town, story, r.score, par)}</p>${mode === 'daily' ? board.line(day) + nextMachine('lamplighter', day, { today }) : ''}`
@@ -906,7 +909,6 @@ document.addEventListener('click', (e) => {
       return stopWatching()
     case 'retry':
       retry = mode === 'daily'
-      allLit = false
       resetEffects()
       reset()
       return toReady()

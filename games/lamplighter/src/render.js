@@ -103,9 +103,10 @@ export function mote(x, y) {
 }
 // The whole town alight.
 export function burst(x, y) {
-  spray(26, (k, n) => {
-    const a = (k / n) * 6.28
-    return { x, y, vx: Math.cos(a) * (30 + wild(16)), vy: Math.sin(a) * 30 - 24, g: 46, life: 0.9 + Math.random() * 0.5, c: ['#ffd36b', '#fff7d0', '#ff9a3c', '#7cf5c4', '#ff8fb0'][k % 5], s: 2 }
+  spray(26, (k) => {
+    const a = Math.random() * 6.28,
+      v = 14 + Math.random() * 40
+    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 26, g: 46, life: 0.8 + Math.random() * 0.8, c: ['#ffd36b', '#fff7d0', '#ff9a3c', '#7cf5c4', '#ff8fb0'][k % 5], s: k % 3 ? 2 : 1 }
   })
 }
 
@@ -514,15 +515,17 @@ function gusts(g, anim, now) {
 // ---------- dawn ----------
 
 // Sunrise comes up the town from the east, a column at a time.
-let sunny = null
 function dawnLight(g, u) {
-  sunny ??= makeCanvas(AW, AH)
-  const s = ctx2d(sunny)
-  s.globalCompositeOperation = 'source-over'
-  s.drawImage(scene.base, 0, 0)
-  s.globalCompositeOperation = 'multiply'
-  s.fillStyle = `rgb(${skyAt(39)})`
-  s.fillRect(0, 0, AW, AH)
+  if (!scene.sunny) {
+    scene.sunny = makeCanvas(AW, AH)
+    const s = ctx2d(scene.sunny)
+    s.drawImage(scene.base, 0, 0)
+    s.globalCompositeOperation = 'multiply'
+    s.fillStyle = `rgb(${skyAt(39)})`
+    s.fillRect(0, 0, AW, AH)
+  }
+  const { sunny } = scene
+  if (u >= 1) return g.drawImage(sunny, 0, 0)
   const edge = Math.round(AW - u * (AW + 64))
   if (edge < AW) g.drawImage(sunny, Math.max(0, edge + 32), 0, AW, AH, Math.max(0, edge + 32), 0, AW, AH)
   for (let x = Math.max(0, edge); x < Math.min(AW, edge + 32); x += 2) {
