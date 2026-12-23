@@ -35,6 +35,11 @@ export function crackle(burning, dt) {
   if (Math.random() < rate * dt) noise({ len: 0.03 + Math.random() * 0.05, vol: 0.03 + Math.random() * 0.04, type: 'highpass', freq: 1500 + Math.random() * 2500 })
   if (Math.random() < Math.min(4, burning * 0.05) * dt) noise({ len: 0.5, vol: 0.04, type: 'lowpass', freq: 260, to: 140 })
 }
+// The tanker coming in, passing over and going.
+export const engines = () => {
+  noise({ len: 1.5, vol: 0.09, type: 'lowpass', freq: 130, to: 420 })
+  noise({ len: 1.6, vol: 0.09, type: 'lowpass', freq: 420, to: 110, at: 1.45 })
+}
 // Water hitting the ground from the air.
 export const splash = () => {
   noise({ len: 0.25, vol: 0.057, type: 'highpass', freq: 3000, to: 1200 })
