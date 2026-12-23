@@ -229,42 +229,45 @@ export function review(f, steps, score) {
       had = c.crumbs
     }
   })
-  let routes = null,
-    tries = null
+  let tries = null
   const gaps = [0, 1, 2].flatMap((a) => [3, 4, 5].map((b) => [f.gaps[a], f.gaps[b]]))
   const [nest, food] = [f.nest, f.food].map((o) => [o.x, o.y])
 
-  // Every pair of gaps there is, one at a time, then the pairs worth a try.
-  function scout() {
-    routes ??= []
-    const at = routes.length
-    if (at < gaps.length) {
-      const [a, b] = gaps[at]
+  // Every pair of gaps there is, then the pairs worth a try. Finding a way is
+  // slow, so it stops for breath after each one.
+  function* scout() {
+    const routes = []
+    for (const [a, b] of gaps) {
       const path = route(f, nest, food, { via: [[b.x, b.y], [a.x, a.y]] })
       routes.push({ a, b, path, t: path ? pace(f, path) : Infinity })
-      return
+      yield
     }
     const pairs = []
     const shared = (g, h) => (g !== h ? 0 : g.w > 14 ? 40 : 120)
     for (const o of routes) for (const h of routes) pairs.push({ o, h, t: o.t + h.t + shared(o.a, h.a) + shared(o.b, h.b) })
     pairs.sort((x, y) => x.t - y.t)
-    tries = []
+    const list = []
     const own = plan(f)
-    if (own) tries.push(own)
+    if (own) list.push(own)
+    yield
     const known = new Set()
     for (const { o, h, t } of pairs) {
-      if (tries.length > TRIES || t === Infinity) break
+      if (list.length > TRIES || t === Infinity) break
       const key = o.path.join() + '|' + h.path.join()
       if (known.has(key)) continue
       known.add(key)
       const home = route(f, food, nest, { avoid: o.path, via: [[h.a.x, h.a.y], [h.b.x, h.b.y]] })
-      if (home) tries.push({ out: o.path, home })
+      if (home) list.push({ out: o.path, home })
+      yield
       // On Picnic Sunday, the same again with the sandwich on the way.
-      if (!f.picnic || tries.length > 4) continue
+      if (!f.picnic || list.length > 4) continue
       const out = route(f, nest, food, { via: [[o.b.x, o.b.y], [f.picnic.x, f.picnic.y], [o.a.x, o.a.y]] })
-      if (out && home) tries.push({ out, home })
+      if (out && home) list.push({ out, home })
+      yield
     }
+    tries = list
   }
+  const scouting = scout()
   function next() {
     const { out, home } = tries.shift()
     const steps = [[[0, out]], [[1, home]], []]
@@ -289,7 +292,7 @@ export function review(f, steps, score) {
           job.held.stuck = !!job.held.spot && job.held.spot.n > t.ticks * STUCK
           return false
         }
-      } else if (!tries) scout()
+      } else if (!tries) scouting.next()
       else if (tries.length) next()
       else job.done = true
     }
