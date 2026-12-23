@@ -173,6 +173,8 @@ function artXY(e) {
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
   if (phase !== 'plan' || e.button !== 0) return
+  // One line at a time: a palm or a second finger isn't part of it.
+  if (drawing && drawing.id !== e.pointerId) return
   canvas.setPointerCapture(e.pointerId)
   pen = null
   strokes[editing].push(drafts[editing].length)
@@ -185,11 +187,11 @@ canvas.addEventListener('pointermove', (e) => {
   const d = drafts[editing]
   const xy = artXY(e)
   const last = d[d.length - 1]
-  if ((xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 >= 9) d.push(xy)
+  if (!last || (xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 >= 9) d.push(xy)
   if (d.length > 900) d.length = 900
 })
-function endStroke() {
-  if (!drawing) return
+function endStroke(e) {
+  if (e.pointerId !== drawing?.id) return
   drawing = null
   drawn()
 }
@@ -374,6 +376,7 @@ function go() {
     return render()
   }
   steps.push(step)
+  drawing = null // sent by key with the line still under the mouse
   for (const [w, p] of step) setTrail(colony, w, p)
   if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { steps })
   drafts = [[], []]
