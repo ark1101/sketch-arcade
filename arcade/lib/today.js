@@ -77,6 +77,15 @@ export function readBook(store = storage()) {
   return book
 }
 
+// The days in a race's book ({ day: time }) whose times stand as records. The first
+// Downhill Line had you draw the skier's way down: those saves hold `paths`, and
+// they were quicker by a different game's rules.
+export function raceTimes(id, days, store = storage()) {
+  return Object.keys(days)
+    .filter((day) => !load(store, saveKey(id, day))?.paths)
+    .map((day) => days[day])
+}
+
 // The dailies finished on a day, in floor order, with their scores:
 // { 'frame-job': 838, herd: 1185 }. A finished game can score 0, so test with
 // `id in done`, not with the score.

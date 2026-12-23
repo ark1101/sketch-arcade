@@ -3,7 +3,7 @@
 // tokens and a cat.
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
 import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable } from './games.js'
-import { DAILIES, dayOf, readBook, doneOn, begunOn, dueOn, playedDays, fullDays, headTo } from './lib/today.js'
+import { DAILIES, dayOf, readBook, raceTimes, doneOn, begunOn, dueOn, playedDays, fullDays, headTo } from './lib/today.js'
 import { makeRound, roundOf, lights } from './round.js'
 import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
@@ -202,11 +202,18 @@ function visitorIn(look) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+// Looked up once for each reading of the book: the cabinets' screens ask often.
+const raceBests = new WeakMap()
+function raceBest(id, days) {
+  if (!raceBests.has(days)) raceBests.set(days, Math.min(...raceTimes(id, days)))
+  const best = raceBests.get(days)
+  return Number.isFinite(best) ? best : 0
+}
 function gameStats(id) {
   const days = book[id] || {}
   const scores = Object.values(days)
   const timed = LOWER_WINS.has(id)
-  const best = timed ? (scores.length ? Math.min(...scores) : 0) : scores.reduce((a, b) => Math.max(a, b), 0)
+  const best = timed ? raceBest(id, days) : scores.reduce((a, b) => Math.max(a, b), 0)
   return { played: scores.length, best, today: days[today] ?? null, timed }
 }
 const secs = (v) => fmtScore('downhill', v)
@@ -317,7 +324,7 @@ function statsLine(it) {
   const s = gameStats(it.id)
   if (!s.played) return w.none
   const parts = [s.today != null ? w.today + ': ' + scoreText(s, s.today, w) : w.notYet]
-  parts.push(w.best + ': ' + (s.timed || w.suffix ? scoreText(s, s.best, w) : s.best))
+  if (s.best || !s.timed) parts.push(w.best + ': ' + (s.timed || w.suffix ? scoreText(s, s.best, w) : s.best))
   parts.push(s.played + ' ' + w.unit[s.played === 1 ? 0 : 1] + ' played')
   return parts.join(' · ')
 }
@@ -412,7 +419,7 @@ function screenScores() {
     const fmt = (v) => (s.timed ? secs(v) : w.suffix?.startsWith('%') ? v + '%' : String(v))
     const top = leaders?.[it.id]?.[0]
     out[it.id] = {
-      best: s.played ? fmt(s.best) : null,
+      best: s.played && (s.best || !s.timed) ? fmt(s.best) : null,
       today: s.today != null ? fmt(s.today) : null,
       top: top ? { initials: top.initials, score: fmt(top.score), mine: mineTop(it.id) } : null,
     }

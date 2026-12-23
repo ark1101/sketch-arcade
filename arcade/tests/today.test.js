@@ -80,6 +80,17 @@ test('a finished day is read with its score, an unfinished one is not', () => {
   assert.deepEqual(T.begunOn(DAY, null), [])
 })
 
+test('a time from the drawn-line Downhill is a day played, not a record', () => {
+  const store = box({
+    'downhill:1:2026-12-14': { done: true, score: 640, paths: [] },
+    'downhill:1:2026-12-20': { done: true, score: 1281, log: [] },
+    ['downhill:1:' + DAY]: { done: true, score: 1310 },
+  })
+  const { downhill } = T.readBook(store)
+  assert.equal(Object.keys(downhill).length, 3)
+  assert.deepEqual(T.raceTimes('downhill', downhill, store).sort(), [1281, 1310])
+})
+
 test('one broken save never hides the others', () => {
   const store = box({
     'herd:1:2026-12-19': '{"log":[[1',
