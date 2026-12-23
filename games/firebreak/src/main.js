@@ -774,7 +774,10 @@ function watch(log, label) {
   acc = 0
   speed = 2
   render()
+  showMap()
 }
+// On a phone the button for this may be a long way below the map.
+const showMap = () => canvas.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
 
 function watchStep() {
   const w = watching
@@ -977,6 +980,7 @@ function renderPanel() {
     w2 = valley.wind[1]
   let html = '',
     controls = '',
+    why = '',
     note = ''
   const legend = `<div class="legend"><span><i class="mk"></i>Marked</span><span><i class="dug"></i>Dug</span><span><i class="fc"></i>Fire in 15 s</span><span><i class="hot"></i>Too hot</span></div>`
   const off = phase === 'paused' ? 'disabled' : ''
@@ -1014,15 +1018,17 @@ function renderPanel() {
       of = valley.cabins.length
     const pct = Math.round(r.saved * 100)
     const kick = retry ? 'Fire’s out · just for fun' : mode === 'practice' ? 'Fire’s out · practice' : 'Fire’s out · ' + clock(r.end)
-    const verdict = r.cabinsSaved === of && pct >= 70 ? 'Valley saved' : r.cabinsSaved === 0 ? 'The cabins are gone' : pct >= 50 ? 'Held the line' : 'A hard day'
+    const share = r.score / (1000 + of * CABIN_POINTS)
+    const verdict =
+      r.cabinsSaved === of && pct >= 70 ? 'Valley saved' : r.cabinsSaved === 0 ? 'The cabins are gone' : r.cabinsSaved === of ? 'Every cabin stands' : share >= 0.55 ? 'Held the line' : share >= 0.4 ? 'Hard won' : 'A hard day'
     const best = isBest()
     html = `<p class="kicker ${r.cabinsSaved === of ? '' : 'gold'}">${kick}</p><h2>${verdict}</h2>
-${best ? `<p class="best">${icon('star', 18)}<span><b>Your best yet!</b> It was ${oldBest()} before.</span></p>` : ''}
+${best ? `<p class="best">${icon('star', 18)}<span><b>Your best yet!</b> It was ${oldBest()}.</span></p>` : ''}
 <div class="ledger"><div><span>Land saved · ${pct}%</span><span>${landPoints(r.saved)}</span></div><div><span>Cabins · ${r.cabinsSaved} of ${of} × ${CABIN_POINTS}</span><span>${r.cabinsSaved * CABIN_POINTS}</span></div><div class="sum"><span>Total</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted fight</span><span>${counted.score}</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) + (counted?.done ? `<div class="onward">${nextMachine('firebreak', day, { today })}</div>` : '') : ''}`
     if (!r.paused) html += `<p class="tip"><b>Boxed in.</b> The fire burnt out before the wind even turned.</p>`
-    html += costsHtml(r.review, of - r.cabinsSaved)
+    why = costsHtml(r.review, of - r.cabinsSaved)
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New valley', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their fight', '', 'eye')
@@ -1033,6 +1039,8 @@ ${best ? `<p class="best">${icon('star', 18)}<span><b>Your best yet!</b> It was 
   const from = document.activeElement?.closest?.('#controls, #call') && document.activeElement.dataset
   $('#call').innerHTML = html
   $('#controls').innerHTML = controls
+  $('#why').innerHTML = why
+  $('#why').hidden = !why
   $('#note').innerHTML = note
   $('#note').hidden = !note
   if (from?.act) {
@@ -1053,7 +1061,7 @@ function costsHtml(r, lost) {
   }
   return `<h3>Where the rest went</h3>
 <div class="ledger costs">${row('head', 'Burnt before you came')}${row('before', 'Burnt before the wind turned')}${row('after', `Burnt after it turned ${dirName(valley.wind[1])}`)}${row('cabins', `${lost} cabin${lost === 1 ? '' : 's'} lost${r.firstCabin != null && lost > 1 ? `, the first at ${clock(r.firstCabin * TPS)}` : ''}`)}</div>
-<p class="tip"><b>Next time.</b> ${advice(r, dirName(valley.wind[1]))}</p>
+<p class="next-time"><b>Next time.</b> ${advice(r, dirName(valley.wind[1]))}</p>
 ${mode === 'practice' || counted?.done ? btn('hint', 'Watch the crew boss do it', 'small', 'eye') : ''}`
 }
 
@@ -1215,7 +1223,8 @@ document.addEventListener('click', (e) => {
       retry = mode === 'daily'
       resetEffects()
       reset()
-      return toReady()
+      toReady()
+      return showMap()
     case 'practice':
       location.hash = '#practice'
       return
