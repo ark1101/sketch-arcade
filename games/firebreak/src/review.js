@@ -38,13 +38,16 @@ export function review(valley, log) {
 
 // One line on what would have scored more, from the plainest thing left undone.
 export function advice(r, turned) {
-  if (!r.worst) return 'Nothing burnt that you could have saved.'
+  const away = r.costs.before + r.costs.after + r.costs.cabins
+  if (away <= 100) return away ? `Only ${away} points got away after you came. That’s about as good as it gets.` : 'Nothing burnt that you could have saved.'
+  if (r.shovel === r.budget) return 'Your crew never dug. Drag across the map ahead of the fire, on the dotted line, and they’ll start a break.'
   const spare = r.shovel >= r.budget * 0.3
-  if (r.drops && spare) return `You still had ${r.drops === 1 ? 'a water drop' : r.drops + ' water drops'} and ${r.shovel} of your ${r.budget} shovel left. Spend it all: there’s only one fire.`
-  if (r.drops) return `You still had ${r.drops === 1 ? 'a water drop' : r.drops + ' water drops'} left. One on the flames nearest a cabin buys it half a minute.`
+  const water = r.drops === 1 ? 'a water drop' : r.drops + ' water drops'
+  if (r.drops && spare) return `You still had ${water} and ${r.shovel} of your ${r.budget} shovel left. Spend it all: there’s only one fire.`
+  if (r.drops) return `You still had ${water} left. One on the flames nearest a cabin buys it half a minute.`
   if (spare) return `You had ${r.shovel} of your ${r.budget} shovel left. Longer breaks would have held more.`
   if (r.late >= 5) return `The fire beat your crew to ${r.late} marked cells. Mark farther ahead of it, on the dotted line.`
   if (r.worst === 'after') return `Most went after the wind turned. Have the ${turned} side dug before it does.`
-  if (r.worst === 'cabins') return 'A cabin is worth as much as a big slice of the valley. Ring the ones in the fire’s path first.'
+  if (r.worst === 'cabins') return `One cabin is worth ${CABIN_POINTS / 10}% of the valley. Ring the ones in the fire’s path first.`
   return 'Most went before the wind turned. Get the first break down sooner, and anchor it on water or rock.'
 }

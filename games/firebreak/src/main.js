@@ -545,17 +545,26 @@ canvas.addEventListener('pointerleave', () => {
 
 // Keyboard: arrows move a cursor, Space marks or unmarks, Shift+arrows mark
 // as you go, W calls a water drop on the cursor, U takes the last stroke back.
-// The cursor starts on the nearest ground to the fire that can be dug, downwind.
+// The cursor starts just ahead of the flames, on the nearest ground there that
+// the crew could dig.
 function startCell() {
   const [dx, dy] = DIRS[windNews(valley, run.t).now.dir]
   let x = valley.strike % COLS,
     y = (valley.strike / COLS) | 0
-  while (x >= 0 && y >= 0 && x < COLS && y < ROWS) {
-    if (!markProblem(idx(x, y))) return idx(x, y)
+  while (x + dx >= 0 && y + dy >= 0 && x + dx < COLS && y + dy < ROWS && (run.fire.start[idx(x, y)] >= 0 || hot[idx(x, y)])) {
     x += dx
     y += dy
   }
-  return valley.strike
+  let best = idx(x, y),
+    bd = Infinity
+  for (let i = 0; i < N; i++) {
+    const d = ((i % COLS) - x) ** 2 + (((i / COLS) | 0) - y) ** 2 + (forecast?.fire[i] ? 0 : 60)
+    if (d < bd && !markProblem(i)) {
+      bd = d
+      best = i
+    }
+  }
+  return best
 }
 function moveCursor(to) {
   cursor = to
@@ -776,25 +785,30 @@ function watchStep() {
   if (why === 'done' || w.run.t >= LIMIT) stopWatching()
 }
 
-// A hint: the crew boss fights the same valley, and you watch how. It takes
-// the boss a moment to plan, so the button says so first.
+// A hint: the crew boss fights the same valley, and you watch how. The boss's
+// first plan isn't always a good one, so there are up to four goes at it, until
+// one clearly beats yours. Each takes a moment, so the button keeps count.
+const BOSS = ['bot', 'b2', 'b3', 'b4']
 function showHint() {
   if (phase !== 'done') return
-  if (hint) return hint.score > result.score ? watch(hint.log, 'The boss’s fight') : toast('You beat the crew boss’s fight (' + hint.score + '). Nothing to teach you here.')
   const b = $('#panel [data-act="hint"]')
+  if (b?.disabled) return
+  const go = hint?.tries ?? 0
+  if (go >= BOSS.length || hint?.score >= result.score + 150) {
+    if (hint.score > result.score) return watch(hint.log, 'The boss’s fight')
+    return toast('You beat the crew boss’s best fight (' + hint.score + '). Nothing to teach you here.')
+  }
   if (b) {
     b.disabled = true
-    b.lastChild.textContent = 'The boss is planning…'
+    b.lastChild.textContent = `The boss is planning… ${go + 1} of ${BOSS.length}`
   }
   setTimeout(() => {
     const v = valley
-    const f = fight(v)
+    const f = fight(v, { seed: BOSS[go] })
     if (v !== valley) return
-    hint = { log: f.log, score: f.score }
-    if (phase === 'done') {
-      renderPanel()
-      showHint()
-    }
+    hint = { ...(hint?.score >= f.score ? hint : { log: f.log, score: f.score }), tries: go + 1 }
+    if (b) b.disabled = false
+    if (phase === 'done') showHint()
   }, 40)
 }
 
