@@ -227,7 +227,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drawing = { id: e.pointerId, touch: e.pointerType === 'touch', points: [artXY(e)], path: null, sand: 0 }
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (drawing?.id !== e.pointerId) return
   const pts = drawing.points
   const xy = artXY(e)
@@ -235,8 +235,14 @@ canvas.addEventListener('pointermove', (e) => {
   if ((xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 < 9 || pts.length > 600) return
   pts.push(xy)
   drawing.fresh = true
-})
-canvas.addEventListener('pointerup', (e) => drawing?.id === e.pointerId && endStroke())
+}
+const liftPointer = (e) => drawing?.id === e.pointerId && endStroke()
+canvas.addEventListener('pointermove', followPointer)
+canvas.addEventListener('pointerup', liftPointer)
+// Chrome drops the beach's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the beach is never heard.
+window.addEventListener('pointermove', (e) => e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && liftPointer(e))
 canvas.addEventListener('pointercancel', (e) => drawing?.id === e.pointerId && dropStroke())
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
