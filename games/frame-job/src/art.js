@@ -42,6 +42,7 @@ const HUES = {
 
 function sky(P, l, to = 18) {
   const n = Math.ceil(to / 3)
+  P(0, 0, 28, 18, l.c)
   P(0, 0, 28, n, l.a)
   P(0, n, 28, n, l.b)
   P(0, n * 2, 28, to - n * 2, l.c)

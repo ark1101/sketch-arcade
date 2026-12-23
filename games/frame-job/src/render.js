@@ -694,9 +694,11 @@ export function drawScene(ctx, s) {
     else if (gd.mode === 'listen' || gd.sus > 0.02) bubble(g, gx, gy, '?', '#ffd36b', gd.sus)
   })
   if (s.glare?.name) {
-    const { from, name } = s.glare
-    const n = textWidth(name) + 4
-    tag(g, Math.max(2, Math.min(AW - n - 2, P(from.x) - Math.floor(n / 2))), Math.min(AH - 9, P(from.y) + 4), name, C.bad)
+    // On the side of the guard away from the thief.
+    const { from, to, name } = s.glare
+    const n = textWidth(name) + 6
+    const right = to.x < from.x || (to.x === from.x && from.x < COLS / 2)
+    tag(g, Math.max(2, Math.min(AW - n, right ? P(from.x) + 9 : P(from.x) - 7 - n)), Math.max(2, P(from.y) - 14), name, C.bad)
   }
   for (const pop of s.pops || []) {
     g.globalAlpha = Math.max(0, Math.min(1, 2 - pop.age * 2))

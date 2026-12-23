@@ -12,9 +12,12 @@ import { shareText, share } from './share.js'
 import { encodeRuns, decodeRuns } from './codec.js'
 import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
+import { framedURL, niceTitle, ART_W, ART_H } from './art.js'
+import { sightings, closest, leftBehind, nightSum } from './moments.js'
 import { hint, solveByRoom } from './solver.js'
 import { sound, unlock } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
+import { nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
@@ -37,6 +40,7 @@ const ICONS = {
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
   image: ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........'],
+  film: ['.........', '#########', '#.#.#.#.#', '#########', '#.......#', '#.......#', '#########', '#.#.#.#.#', '#########'],
   save: ['....#....', '....#....', '....#....', '..#.#.#..', '...###...', '....#....', '#.......#', '#.......#', '#########'],
   moon: ['...###...', '.####....', '.###.....', '###......', '###......', '###......', '.####...#', '.#######.', '...####..'],
   arcade: ['...###...', '...###...', '....#....', '....#....', '....#....', '.#######.', '##.....##', '#########', '.........'],
@@ -68,7 +72,9 @@ let editor = null,
 let watch = false,
   watchT = 0,
   scrub = null,
-  pointerId = null
+  pointerId = null,
+  fast = false,
+  look = null // a moment of a finished run held up to the light: a frame's number
 let rings = [],
   pops = []
 let scale = 1,
@@ -90,6 +96,7 @@ let their = null,
 const fails = new Map()
 let shownHint = null
 
+const coarse = matchMedia('(pointer: coarse)').matches
 const wing = () => night[index]
 const editing = () => phase === 'plan' || phase === 'pause'
 const pauseState = () => (phase === 'pause' && run?.state) || null
@@ -136,6 +143,7 @@ function verify(code) {
 // solver before it's shown, and rebuilt if the solver can't beat it.
 const endless = () => mode === 'endless'
 const BEST = 'frame-job:endless-best'
+let bestBefore = null // the best endless run when this one began
 const endlessWing = (n) => makeEndlessWing(seedId, n, (w) => !!solveByRoom(w, 120, 3000).plan)
 // The run is over: every wing played, or (endless) the last wing lost.
 const over = () => (endless() ? results.length > 0 && !results.at(-1).score.escaped : results.length === night.length)
@@ -143,6 +151,19 @@ function saveBest() {
   const best = read(BEST)
   const total = totalScore()
   if (!best || total > best.score) write(BEST, { score: total, wings: results.filter((r) => r.score.escaped).length, day: today })
+}
+// Tonight beats every night before it (and there has been one).
+function bestYet() {
+  if (mode !== 'daily' || day !== today) return false
+  const before = history().filter((p) => p.day !== day)
+  return before.length > 0 && before.every((p) => totalScore() > p.total)
+}
+// How the whole thing went, for the ear.
+function verdict() {
+  const best = endless() ? bestBefore != null && totalScore() > bestBefore : bestYet()
+  if (best) return 'best'
+  if (!totalScore()) return 'bad'
+  return results.every((r) => r.score.escaped) || (endless() && bestBefore == null) ? 'good' : 'okay'
 }
 const wingLabel = () => (endless() ? 'Endless · Wing ' + (index + 1) : 'Wing ' + (index + 1) + ' of 3')
 
@@ -156,6 +177,7 @@ function load() {
   if (mode !== 'daily' && !info.id) window.history.replaceState(null, '', '#' + mode + '/' + seedId)
   seed = mode === 'daily' ? day : mode + ':' + seedId
   night = endless() ? [endlessWing(0)] : makeNight(seed)
+  bestBefore = read(BEST)?.score ?? null
   their = info.runs && !endless() ? verify(info.runs) : null
   target = their ? their.total : info.target
   viewer = null
@@ -222,6 +244,7 @@ function record(r) {
 
 function enterPlan() {
   phase = 'plan'
+  look = null
   run = anim = pending = null
   scrub = null
   watchT = 0
@@ -251,20 +274,24 @@ function go(full = false) {
   sound('go')
 }
 
+const FAST = 3
 function startAnim(from, as) {
   phase = as
   editor = null
   scrub = null
+  look = null
   watch = false
   let ev = run.events.findIndex((e) => e.t > run.frames[from].t + 1e-9)
-  anim = { i: from, acc: 0, speed: as === 'replay' ? 1 : 1.2, ev: ev < 0 ? run.events.length : ev, tail: 0, ended: false }
+  anim = { i: from, acc: 0, speed: fast && as === 'run' ? FAST : as === 'replay' ? 1 : 1.2, ev: ev < 0 ? run.events.length : ev, tail: 0, ended: false }
   rings = []
   pops = []
+  if (!from) log = []
   refresh()
   canvas.classList.add('locked')
 }
 
 function fire(e) {
+  tell(e)
   if (e.type === 'step') {
     rings.push({ x: e.x, y: e.y, born: clock })
     sound('step')
@@ -283,11 +310,13 @@ function stepAnim(dt) {
   if (anim.i >= frames.length - 1) {
     if (!anim.ended) {
       anim.ended = true
-      if (run.reason === 'escaped') sound('escape')
-      else if (run.reason !== 'pause') sound('caught')
+      if (run.reason === 'escaped') {
+        pops.push({ x: run.end.x, y: run.end.y, text: 'OUT! +150', born: clock })
+        sound('escape')
+      } else if (run.reason !== 'pause') sound('caught')
     }
     anim.tail += dt
-    if (anim.tail > (run.reason === 'pause' ? 0.2 : 0.8)) endAnim()
+    if (anim.tail > (run.reason === 'pause' ? 0.2 : 1)) endAnim()
     return
   }
   anim.acc += dt * FPS * anim.speed
@@ -317,6 +346,7 @@ function endAnim() {
 
 function next() {
   retry = false
+  look = null
   if (endless() && !over()) {
     night.push(endlessWing(night.length))
     index = night.length - 1
@@ -326,7 +356,9 @@ function next() {
     index = night.length - 1
     phase = 'end'
     run = filmed(index)
-    if (mode === 'daily') sound('escape')
+    look = null
+    fresh = true
+    sound(verdict())
     return refresh()
   }
   index = results.length
@@ -339,6 +371,7 @@ function tryAgain() {
 }
 function backToRun() {
   retry = false
+  look = null
   run = filmed(index)
   phase = over() && index === night.length - 1 ? 'end' : 'result'
   refresh()
@@ -476,7 +509,27 @@ function currentFrame() {
     const f = run.frames.at(-1)
     return watch ? { ...f, t: run.state.t + watchT, guards: calm(ghosts(w, run.state, run.state.t + watchT)) } : f
   }
+  if (look != null) return run.frames[look]
   return run?.frames.length ? run.frames.at(-1) : startFrame(w)
+}
+
+// Who saw the thief in the run on show, worked out once per run.
+const seenIn = new WeakMap()
+function seenBy() {
+  if (!run?.frames.length) return []
+  if (!seenIn.has(run)) seenIn.set(run, closest(sightings(wing(), run)).map((s, i) => ({ ...s, n: i + 1 })))
+  return seenIn.get(run)
+}
+// The guard to point out: the one who made the catch, or whoever is getting
+// warm in the moment being looked at.
+function glare(frame) {
+  if (anim || editing()) return null
+  let i = -1
+  if (look != null) frame.guards.forEach((g, k) => g.sus > 0.02 && (i < 0 || g.sus > frame.guards[i].sus) && (i = k))
+  else if (run?.reason === 'caught') i = run.caught.guard
+  if (i < 0) return null
+  const cam = wing().guards[i].kind === 'camera'
+  return { from: frame.guards[i], to: frame.thief, name: cam ? 'CAMERA' : wing().guards[i].name.toUpperCase() }
 }
 
 // A moment earlier, so the renderer can tell who is walking.
@@ -511,7 +564,9 @@ function draw() {
     rings: rings.map((r) => ({ ...r, age: clock - r.born })),
     pops: pops.map((p) => ({ ...p, age: (clock - p.born) / 1.2 })),
     running: !!anim,
-    caught: !anim && (phase === 'result' || phase === 'end') && run?.reason === 'caught',
+    caught: run?.reason === 'caught' && frame === run.frames.at(-1) && !editing(),
+    glare: glare(frame),
+    calls: phase === 'result' && !anim ? seenBy().filter((c) => c.frame !== (look ?? run.frames.length - 1)) : null,
     ghosts:
       scrub && editing()
         ? { guards: ghosts(w, pauseState(), scrub.t), at: scrub, label: '+' + (scrub.t - t0).toFixed(1) + 's' }
@@ -531,7 +586,31 @@ function updateRibbon() {
   else if (phase === 'pause') right = 'Paused · ' + fmt(run.state.t)
   else if (phase === 'plan') right = 'Plan · ' + ROUND_LIMIT + 's of night'
   else if (run) right = run.reason === 'escaped' ? 'Out in ' + fmt(run.time) : run.reason === 'caught' ? 'Caught at ' + fmt(run.time) : 'Out of time'
+  if (look != null && look < run.frames.length - 1 && !anim && !editing()) right = 'At ' + fmt(f.t)
   $('#clock').textContent = right
+  $('#clock').classList.toggle('bad', !anim && !editing() && !!run && run.reason !== 'escaped')
+}
+
+// ---------- what's going on, in words ----------
+
+let log = []
+function tell(e) {
+  const w = wing()
+  const who = e.g == null ? null : w.guards[e.g].kind === 'camera' ? 'The camera' : w.guards[e.g].name
+  const line =
+    e.type === 'grab'
+      ? 'Lifted “' + niceTitle(w.paintings[e.i].title) + '”'
+      : e.type === 'key'
+        ? 'Picked up the gold key'
+        : e.type === 'heard'
+          ? who + ' heard footsteps'
+          : e.type === 'spot'
+            ? who + (w.guards[e.g].kind === 'camera' ? ' has you in view!' : ' is staring at you!')
+            : null
+  if (!line) return
+  log.push('<li><time>' + fmt(e.t) + '</time> ' + esc(line) + '</li>')
+  const ul = $('#call .log')
+  if (ul) ul.innerHTML = log.slice(-3).join('')
 }
 
 // ---------- panels ----------
@@ -582,6 +661,92 @@ function lockTip() {
   return `<p class="tip"><b>Locked door.</b> A gold key lies in the ${esc(w.rooms[w.lock.room - 1].name)}. Walk over it and the shortcut door into the next gallery opens.</p>`
 }
 
+// ---------- results ----------
+
+const squares = () =>
+  `<p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p>`
+const bestLine = (text) => `<p class="best"><i aria-hidden="true"></i>${text}</p>`
+const thumb = (p, gone, size = 1) =>
+  `<img class="art-thumb" src="${framedURL(p, gone)}" width="${(ART_W + 8) * size}" height="${(ART_H + 8) * size}" alt="">`
+
+// What a wing earned, line by line, and what it could have.
+function wingLedger(w, s) {
+  const left = leftBehind(w, run)
+  const missed = left.missed
+    .map((p) => `<div class="missed">${thumb(p, true)}<span>“${esc(niceTitle(p.title))}” still hangs</span><span>${p.value}</span></div>`)
+    .join('')
+  if (!s.escaped) {
+    const dropped = s.loot.map((p) => `<div class="missed">${thumb(p, true)}<span>“${esc(niceTitle(p.title))}” handed back</span><span>${p.value}</span></div>`).join('')
+    return dropped ? `<div class="ledger">${dropped}<div class="sum"><span>Wing total</span><span>0</span></div></div>` : ''
+  }
+  return `<div class="ledger"><div><span>Escape</span><span>+150</span></div>${s.loot
+    .map((p) => `<div>${thumb(p)}<span>“${esc(niceTitle(p.title))}”</span><span>+${p.value}</span></div>`)
+    .join('')}<div><span>Time <small>${(ROUND_LIMIT - run.time).toFixed(1)}s to spare, 4 a second</small></span><span>+${s.bonus}</span></div><div class="sum"><span>Wing total</span><span>${s.points}</span></div>${missed}</div>`
+}
+
+// Everyone who had the thief in their light. Press one to go back to it.
+function whoSaw() {
+  const list = seenBy()
+  if (!list.length) return run.reason === 'escaped' ? '<p class="tip"><b>Unseen.</b> Not one light so much as brushed you.</p>' : ''
+  const rows = list.map((s) => {
+    const room = wing().rooms[s.room]?.name || 'gallery'
+    const pct = Math.round(s.peak * 100)
+    const how = s.caught ? (s.touch ? 'bumped into' : 'caught you') : pct + '% sure'
+    return `<button type="button" class="call ${s.caught ? 'caught' : s.peak > 0.5 ? 'close' : ''}" data-act="seen${s.n}" aria-pressed="${look === s.frame}"><b>${s.n}</b><span>${esc(s.name)}<small>${esc(room)}, ${fmt(s.t)}</small></span><i style="--sure:${Math.max(8, pct)}%" aria-hidden="true"></i><em>${how}</em></button>`
+  })
+  return `<h3 class="who">${run.reason === 'caught' ? 'Who saw you' : 'Close calls'} <small>press one to see it</small></h3><div class="calls">${rows.join('')}</div>`
+}
+// The step nearest a point on the map, when a run is over: put the pointer on
+// your own footprints and everyone goes back to where they were.
+function stepNear(p) {
+  let best = null,
+    bd = 0.8
+  run.frames.forEach((f, i) => {
+    const d = Math.hypot(f.thief.x - p.x, f.thief.y - p.y)
+    if (d < bd - 1e-6) {
+      bd = d
+      best = i
+    }
+  })
+  return best
+}
+const reviewing = () => (phase === 'result' || phase === 'end') && !anim && run?.frames.length > 0
+function review(p) {
+  const at = p && stepNear(p)
+  if (at === look) return
+  look = at
+  $('#call .calls')?.querySelectorAll('.call').forEach((b, i) => b.setAttribute('aria-pressed', seenBy()[i].frame === look))
+  updateRibbon()
+  dirty = true
+}
+
+function lookAt(n) {
+  const s = seenBy()[n - 1]
+  if (!s) return
+  look = look === s.frame ? null : s.frame
+  sound('tick')
+  if (canvas.getBoundingClientRect().top < 0) canvas.scrollIntoView({ block: 'nearest' })
+}
+
+// Tonight's paintings on the wall at home, with gaps for the ones that got away.
+let fresh = false
+function haul() {
+  const all = night.flatMap((w, i) => w.paintings.map((p, k) => ({ p, got: !!results[i]?.score.escaped && !!results[i].run.taken[k] })))
+  const cls = fresh ? ' fresh' : ''
+  fresh = false
+  return `<ul class="haul${cls}">${all
+    .map(({ p, got }, i) => {
+      const words = '“' + niceTitle(p.title) + '”, ' + p.value + (got ? ' points' : ' points, left behind')
+      return `<li style="--i:${i}" title="${esc(words)}"><img src="${framedURL(p, !got)}" width="${(ART_W + 8) * 2}" height="${(ART_H + 8) * 2}" alt="${esc(words)}"></li>`
+    })
+    .join('')}</ul>`
+}
+function nightLedger() {
+  const sum = nightSum(results.map((r) => r.score))
+  const left = night.reduce((n, w, i) => n + w.paintings.reduce((m, p, k) => m + (results[i]?.score.escaped && results[i].run.taken[k] ? 0 : p.value), 0), 0)
+  return `<div class="ledger"><div><span>Escapes <small>150 each</small></span><span>${sum.escapes}</span></div><div><span>Paintings</span><span>${sum.art}</span></div><div><span>Time <small>4 a second to spare</small></span><span>${sum.time}</span></div>${left ? `<div class="missed"><span>Left on the walls</span><span>${left}</span></div>` : ''}</div>`
+}
+
 function renderPanel() {
   const w = wing()
   let call = '',
@@ -611,7 +776,7 @@ function renderPanel() {
     controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
     note = hintOn() ? hintNote : 'Hover or drag along a route to see where the guards will be when you get there.'
   } else if (phase === 'run' || phase === 'replay') {
-    call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : wingLabel()}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p>`
+    call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : wingLabel()}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p><ul class="log">${log.slice(-3).join('')}</ul>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
     note = legend
   } else if (phase === 'theirs') {
@@ -625,19 +790,17 @@ function renderPanel() {
     const s = scoreRun(w, run)
     const why = explain(w, run)
     const last = index === night.length - 1
-    const ledger = s.escaped
-      ? `<div class="ledger"><div><span>Escape</span><span>+150</span></div>${s.loot.map((p) => `<div><span>“${esc(p.title)}”</span><span>+${p.value}</span></div>`).join('')}<div><span>Time bonus</span><span>+${s.bonus}</span></div><div class="sum"><span>Wing total</span><span>${s.points}</span></div></div>`
-      : `<div class="ledger"><div class="sum"><span>Wing total</span><span>0</span></div></div>`
+    const ledger = wingLedger(w, s)
     if (phase === 'end' && !retry && endless()) {
       const total = totalScore()
       const cleared = results.filter((r) => r.score.escaped).length
       const stolen = results.reduce((n, r) => n + r.score.loot.length, 0)
       const best = read(BEST)
       const beat = target != null ? (total > target ? ' You beat ' + target + '.' : ' ' + target + ' still stands.') : ''
-      call = `<p class="kicker gold">Endless run · over</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${cleared} wing${cleared === 1 ? '' : 's'} cleared, ${stolen} painting${stolen === 1 ? '' : 's'} lifted.${best && best.score > total ? ' Your best is ' + best.score + '.' : ' A new best.'}${beat}</p>`
+      call = `<p class="kicker gold">Endless run · over</p><h2>${total} points</h2>${squares()}<p class="lede">${cleared} wing${cleared === 1 ? '' : 's'} cleared, ${stolen} painting${stolen === 1 ? '' : 's'} lifted.${bestBefore == null || verdict() === 'best' ? '' : ' Your best is ' + (best?.score ?? total) + '.'}${beat}</p>${verdict() === 'best' ? bestLine('Your longest list of crimes yet: the old best was ' + bestBefore + '.') : ''}`
       controls =
         btn('share', 'Share your run', 'primary gold', 'share') +
-        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('replay', 'Replay last wing', '', 'replay')}</div>` +
+        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('clip', 'Clip', '', 'film')}${btn('replay', 'Replay', '', 'replay')}</div>` +
         btn('newendless', 'New run', '', 'retry')
       note = 'Every endless run is a new string of wings. Share the link and friends get the same ones, with your score to beat.'
     } else if (phase === 'end' && !retry) {
@@ -646,45 +809,63 @@ function renderPanel() {
       const hung = night.reduce((n, x) => n + x.paintings.length, 0)
       const escaped = results.filter((r) => r.score.escaped).length
       const beat = target != null ? (total > target ? ' You beat ' + target + '.' : ' ' + target + ' still stands.') : ''
-      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2><p class="squares" role="img" aria-label="Wing results: ${results.map((r) => r.score.mark).join(', ')}">${results.map((r) => `<span class="sq ${r.score.mark}"></span>`).join('')}</p><p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>${mode === 'daily' ? board.line(day) : ''}`
+      call = `<p class="kicker gold">${mode === 'daily' ? 'Tonight’s haul · ' + prettyDay(day) : 'Practice haul'}</p><h2>${total} points</h2>${squares()}<p class="lede">${stolen} of ${hung} paintings, ${escaped} of 3 wings escaped.${beat}</p>${verdict() === 'best' ? bestLine('Your best night yet.') : ''}${haul()}${nightLedger()}${mode === 'daily' ? board.line(day) + nextMachine('frame-job', day, { today }) : ''}`
       controls =
         btn('share', 'Share your haul', 'primary gold', 'share') +
-        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('replay', 'Replay last wing', '', 'replay')}</div>` +
+        `<div class="row">${btn('card', 'Picture', '', 'image')}${btn('clip', 'Clip', '', 'film')}${btn('replay', 'Replay', '', 'replay')}</div>` +
         `<div class="row">${mode === 'daily' ? btn('practice', 'Practice', '', 'retry') : btn('newpractice', 'New museum', '', 'retry')}${their ? btn('ghost', 'Their run', '', 'eye') : ''}</div>`
       note =
         mode === 'daily'
           ? 'A new museum opens at midnight. Share a link and friends get the same building, your score to beat and your run to watch.'
           : 'Practice museums are never saved, but a shared link brings this one back for a friend, with your run.'
     } else {
-      call = `<p class="kicker ${run.reason === 'escaped' ? 'gold' : 'bad'}">${retry ? 'Practice try · not scored' : wingLabel() + ' · ' + esc(w.name)}</p><h2>${why.title}</h2><p class="lede">${esc(why.detail)}</p>${ledger}`
+      call = `<p class="kicker ${run.reason === 'escaped' ? 'gold' : 'bad'}">${retry ? 'Practice try · not scored' : wingLabel() + ' · ' + esc(w.name)}</p><h2>${why.title}</h2><p class="lede">${esc(niceTitle(why.detail))}</p>${ledger}${whoSaw()}`
+      const haulLabel = 'See your haul'
       const nextLabel = endless()
         ? s.escaped
           ? 'Next wing'
           : 'See your run'
         : retry && results[index]
           ? results.length >= night.length
-            ? 'See tonight’s haul'
+            ? haulLabel
             : 'Next wing'
           : last
-            ? 'See tonight’s haul'
+            ? haulLabel
             : 'Next wing'
       controls =
         btn('next', nextLabel, 'primary', 'next') +
         `<div class="row">${btn('replay', 'Replay', '', 'replay')}${endless() ? '' : btn('retry', 'Try another route', '', 'retry')}</div>` +
         (retry && results[index] ? btn('back', 'Show my scored run', 'small') : '')
-      note = endless()
-        ? 'Endless runs get one try per wing.'
-        : retry
-          ? 'Practice tries never change your score. Only your first run of each wing counts.'
-          : 'Try another route to practise this wing. Only your first run counts.'
+      note =
+        (coarse ? 'Tap your footprints' : 'Hover over your footprints') +
+        ' to see where everyone was. ' +
+        (endless()
+          ? 'Endless runs get one try per wing.'
+          : retry
+            ? 'Practice tries never change your score. Only your first run of each wing counts.'
+            : 'Try another route to practise this wing. Only your first run counts.')
     }
   }
+  // The buttons are made afresh each time; whoever is on one with the keyboard
+  // stays on it, or moves to the main one if it has gone.
+  const on = document.activeElement?.closest('#call, #controls') && document.activeElement.dataset.act
   $('#call').innerHTML = call
   $('#controls').innerHTML = controls
+  if (on) ($(`#panel [data-act="${on}"]:not(:disabled)`) || $('#controls .primary'))?.focus({ preventScroll: true })
   $('#note').innerHTML = note
 }
 
+// A new stage of the game starts from the top of the page: on a phone the last
+// one may have been left scrolled down to its small print.
+let stage = ''
+function backToTop() {
+  const now = index + (phase === 'result' || phase === 'end' ? phase : 'play')
+  if (now !== stage && $('#stage').getBoundingClientRect().top < 0) window.scrollTo(0, 0)
+  stage = now
+}
+
 function refresh() {
+  backToTop()
   signBoard()
   renderBar()
   renderBoard()
@@ -802,6 +983,10 @@ function showMedia(title, blob, name, alt, after = '') {
 }
 const fileBase = () => 'frame-job-' + (mode === 'daily' ? day : mode + '-' + seedId)
 
+// Wings that can be filmed: all three, or endless's latest.
+const clipButtons = (but = -1) =>
+  night.map((w, i) => (results[i] && i !== but && i >= night.length - 3 ? btn('clip' + i, 'Wing ' + (i + 1), 'small', 'film') : '')).join('')
+
 async function showCard() {
   if (media.busy) return
   media.busy = true
@@ -817,17 +1002,17 @@ async function showCard() {
   const blob = await toBlob(canvas)
   media.busy = false
   if (!blob) return toast('Could not draw the picture.')
-  const clips = night
-    .map((w, i) => (results[i] && i >= from ? btn('clip' + i, 'Wing ' + (i + 1), 'small') : ''))
-    .join('')
   showMedia(
     mode === 'daily' ? 'Tonight, framed' : 'Your run, framed',
     blob,
     fileBase() + '.png',
     'Three museum maps with the routes walked through them, and ' + total + ' points.',
-    `<p class="clip-ask">Or make a moving clip of one wing:</p><div class="row">${clips}</div>`,
+    `<p class="clip-ask">Or make a moving clip of one wing:</p><div class="row">${clipButtons()}</div>`,
   )
 }
+
+// The wing that makes the best film: the highest score, or the longest chase.
+const bestWing = () => results.reduce((b, r, i) => (r.score.points > results[b].score.points || (r.score.points === results[b].score.points && r.run.time > results[b].run.time) ? i : b), 0)
 
 async function showClip(i) {
   const r = results[i]
@@ -849,7 +1034,7 @@ async function showClip(i) {
   media.busy = false
   if (!sheet.open) return
   if (!blob) return open('<h2 id="sheet-title" tabindex="-1" autofocus>That didn’t work</h2><p>Your browser couldn’t make the clip.</p>')
-  showMedia('Wing ' + (i + 1) + ', in motion', blob, fileBase() + '-wing' + (i + 1) + '.gif', 'The thief’s run through ' + w.name + ', sped up.', '<div class="row" style="margin-top:6px">' + btn('card', 'Back to the picture', 'small', 'image') + '</div>')
+  showMedia('Wing ' + (i + 1) + ', in motion', blob, fileBase() + '-wing' + (i + 1) + '.gif', 'The thief’s run through ' + w.name + ', sped up.', `<p class="clip-ask">Another wing, or all of them in one picture:</p><div class="row">${clipButtons(i)}${btn('card', 'Picture', 'small', 'image')}</div>`)
 }
 
 async function shareFile() {
@@ -870,6 +1055,7 @@ sheet.addEventListener('close', () => {
 function handle(act) {
   unlock()
   if (/^clip\d+$/.test(act)) return showClip(Number(act.slice(4)))
+  if (/^seen\d+$/.test(act)) lookAt(Number(act.slice(4)))
   switch (act) {
     case 'go':
       return go(false)
@@ -886,7 +1072,11 @@ function handle(act) {
       watchT = 0
       break
     case 'speed':
-      if (anim) anim.speed = anim.speed > 1.5 ? 1.2 : 3
+      if (anim) {
+        anim.speed = anim.speed > 1.5 ? 1.2 : FAST
+        // It stays the way you like it for the next gallery.
+        if (phase === 'run') fast = anim.speed === FAST
+      }
       break
     case 'next':
       return next()
@@ -900,6 +1090,8 @@ function handle(act) {
       return shareHaul()
     case 'card':
       return showCard()
+    case 'clip':
+      return showClip(bestWing())
     case 'sharefile':
       return shareFile()
     case 'practice':
@@ -970,6 +1162,7 @@ canvas.addEventListener('pointerdown', (e) => {
   updateScrub(p)
 })
 canvas.addEventListener('pointermove', (e) => {
+  if (reviewing() && e.pointerType === 'mouse') return review(toTile(e))
   if (!editing()) return
   const p = toTile(e)
   if (pointerId === null) {
@@ -997,7 +1190,9 @@ function release(e, cancel = false) {
 canvas.addEventListener('pointerup', (e) => release(e))
 canvas.addEventListener('pointercancel', (e) => release(e, true))
 canvas.addEventListener('lostpointercapture', (e) => release(e, true))
+canvas.addEventListener('click', (e) => reviewing() && review(toTile(e)))
 canvas.addEventListener('pointerleave', (e) => {
+  if (reviewing() && e.pointerType === 'mouse') review(null)
   if (pointerId === null && e.pointerType === 'mouse') {
     scrub = null
     dirty = true
@@ -1075,6 +1270,7 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'frame-job', onChange: () => phase === 'end' && renderPanel(), empty: 'Nobody has robbed tonight’s museum yet.' })
 
+listenForNext()
 window.addEventListener('hashchange', loadAndWatch)
 window.addEventListener('resize', resize)
 if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas)
