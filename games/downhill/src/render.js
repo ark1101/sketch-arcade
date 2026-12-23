@@ -282,7 +282,8 @@ export function draw(g, view) {
         g.globalAlpha = 0.55
         drawSkier(g, view.ghost, '#8ea2ff', now, { still: view.reduced })
         g.globalAlpha = 0.85
-        drawText(g, view.ghost.name, view.ghost.x, view.ghost.y - 19, '#3f56c4', { outline: '#ffffff', center: true })
+        // At the start they're in the doorway, right under the sign.
+        if (view.ghost.y > 34) drawText(g, view.ghost.name, view.ghost.x, view.ghost.y - 19, '#3f56c4', { outline: '#ffffff', center: true })
         g.globalAlpha = 1
       },
     ])

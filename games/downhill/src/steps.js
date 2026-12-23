@@ -71,7 +71,7 @@ const THROUGH = curve([[22, 2], [28, 14], [35, 27], [42, 42], [44, 64]])
 
 export const STEPS = [
   {
-    text: 'Hold where you want to go: they turn that way.',
+    text: 'Hold where you want to go, and the skier turns that way.',
     still: 1.3,
     draw(g, t) {
       const p = Math.min(1, (t % 3) / 2.2)
