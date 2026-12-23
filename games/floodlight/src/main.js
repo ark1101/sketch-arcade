@@ -1156,9 +1156,11 @@ for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
 const DUCK_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight', 'KeyS', 'ControlLeft'])
+const taken = new Set() // keys the fight has used, until they're let go
 window.addEventListener('keydown', (e) => {
   if ($('#sheet').open) return
   if (screen === 'raid' && !paused) {
+    taken.add(e.code)
     if (DUCK_KEYS.has(e.code)) {
       e.preventDefault()
       if (e.repeat) return
@@ -1176,10 +1178,12 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'KeyF') flashQueued = true
     else if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault()
-      pause(true)
+      if (!e.repeat) pause(true)
     }
     return
   }
+  // Still held from the fight: it mustn't press the button that has just come up.
+  if (e.repeat && taken.has(e.code)) return e.preventDefault()
   // In the menus the arrows move between the buttons, and Esc goes back.
   if (AIM_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault()
@@ -1190,12 +1194,14 @@ window.addEventListener('keydown', (e) => {
   }
 })
 window.addEventListener('keyup', (e) => {
+  taken.delete(e.code)
   duckKeys.delete(e.code)
   aimKeys.delete(e.code)
   if (FIRE_KEYS.has(e.code)) fireKey = false
 })
 window.addEventListener('blur', () => {
   letGo()
+  taken.clear()
   if (screen === 'raid' && !raid?.result) pause(true)
 })
 document.addEventListener('visibilitychange', () => {
