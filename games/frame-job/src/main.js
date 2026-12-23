@@ -190,12 +190,16 @@ function load() {
   run = anim = null
   watch = false
   const save = mode === 'daily' ? read(keyFor(day)) : null
+  let refused = false
   if (validSave(save)) {
-    for (const [i, plan] of save.wings.slice(0, wingsThatFit(night, save.wings)).entries()) {
+    const fit = wingsThatFit(night, save.wings)
+    for (const [i, plan] of save.wings.slice(0, fit).entries()) {
       const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
       results.push({ knots: plan.knots, adjustments: plan.adjustments, run: r, score: scoreRun(night[i], r) })
     }
-    if (save.pending && results.length < night.length && routesFit(night[results.length], save.pending.knots, save.pending.adjustments)) {
+    const next = fit === save.wings.length && fit < night.length && save.pending
+    refused = fit < save.wings.length || (!!next && !routesFit(night[fit], next.knots, next.adjustments))
+    if (next && !refused) {
       index = results.length
       pending = { knots: save.pending.knots, adjustments: save.pending.adjustments }
       run = simulate(wing(), pending.knots, { interactive: true, adjustments: pending.adjustments })
@@ -215,6 +219,7 @@ function load() {
   }
   index = results.length
   enterPlan()
+  if (refused) toast('Part of this save couldn’t be used. Carry on from here.')
 }
 
 function persist() {
