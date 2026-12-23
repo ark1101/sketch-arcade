@@ -306,9 +306,10 @@ const letGo = () => {
 }
 
 function pauseRun(on) {
-  if (on && phase === 'run') {
-    phase = 'paused'
+  if (on && (phase === 'run' || phase === 'count')) {
+    phase = phase === 'run' ? 'paused' : 'ready'
     letGo()
+    saveRun()
   } else if (!on && phase === 'paused') {
     phase = 'ready'
     begin()
@@ -838,6 +839,7 @@ function shareRun() {
 
 const sheet = $('#sheet')
 function open(html, buttons = btn('close', 'Got it', 'primary')) {
+  pauseRun(true) // nobody can ski from behind a sheet
   $('#sheet-body').innerHTML = html + (buttons ? '<div class="row" style="margin-top:14px">' + buttons + '</div>' : '')
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
@@ -1000,11 +1002,9 @@ window.addEventListener('blur', () => {
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return
-  pauseRun(true)
-  if (phase === 'paused') saveRun()
+  if (document.hidden) pauseRun(true)
 })
-window.addEventListener('pagehide', () => (phase === 'run' || phase === 'paused') && saveRun())
+window.addEventListener('pagehide', saveRun)
 
 function tick() {
   const ms = msToMidnight()
@@ -1022,7 +1022,10 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'downhill', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has skied today’s course yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
