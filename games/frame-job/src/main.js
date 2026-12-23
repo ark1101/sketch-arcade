@@ -2,7 +2,7 @@ import { makeNight, makeEndlessWing, ROUND_LIMIT } from './level.js'
 import { COLS, ROWS, ENTER_Y, EXIT_Y, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
-import { routesFit } from './routes.js'
+import { routesFit, wingsThatFit } from './routes.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
 import { drawScene, animating, footprints, glanceAt } from './render.js'
@@ -191,8 +191,7 @@ function load() {
   watch = false
   const save = mode === 'daily' ? read(keyFor(day)) : null
   if (validSave(save)) {
-    for (const [i, plan] of save.wings.entries()) {
-      if (i >= night.length || !routesFit(night[i], plan.knots, plan.adjustments)) break
+    for (const [i, plan] of save.wings.slice(0, wingsThatFit(night, save.wings)).entries()) {
       const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
       results.push({ knots: plan.knots, adjustments: plan.adjustments, run: r, score: scoreRun(night[i], r) })
     }
@@ -226,6 +225,14 @@ function persist() {
     done: results.length === night.length,
     total: totalScore(),
   })
+}
+
+// Whether another tab has finished this wing since this one loaded. That run is
+// the one that counts.
+function movedOn() {
+  if (mode !== 'daily' || retry) return false
+  const save = read(keyFor(day))
+  return validSave(save) && save.wings.length > results.length && wingsThatFit(night, save.wings) > results.length
 }
 
 // Saved runs are replayed without film. Film them again when they are shown.
@@ -266,6 +273,10 @@ function go(full = false) {
   const knots = editor.knots
   if (phase === 'plan' && !knots.length) return toast('Draw a route first: drag from the thief.')
   if (knots.length && invalidRoute()) return toast('Your route runs into a wall. Move the red part.')
+  if (movedOn()) {
+    load()
+    return toast('This wing’s been done in another tab. Here’s where the job stands.')
+  }
   const from = phase === 'pause' ? run.frames.length - 1 : 0
   pending =
     phase === 'plan'
