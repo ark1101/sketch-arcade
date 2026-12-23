@@ -43,16 +43,16 @@ export const PAL = {
   heap: '#f1d9a2',
   heapL: '#fbecc4',
   heapD: '#c79f68',
+  heapS: '#d8b57d', // a wall's shaded side
+  face: '#b98d55', // where the sand drops away
+  faceD: '#94693c',
   bucket: '#e4503f',
   bucketD: '#a8322a',
   spade: '#3f9ad6',
 }
 
-// Height of the sand at a pixel, from the cells around it.
-export function heightAt(b, px, py) {
-  return bilinear(b.ground, px, py)
-}
-export function bilinear(f, px, py) {
+// A height at a pixel, from the cells around it.
+function bilinear(f, px, py) {
   let fx = (px - 2) / CELL,
     fy = (py - 2) / CELL
   if (fx < 0) fx = 0
@@ -86,8 +86,16 @@ export function paintBeach(b) {
     wet = rgb(PAL.wet)
   const low = b.tide[0].low,
     high = b.tide[b.tide.length - 1].peak
+  // The rocks stand on the sand and are painted after it, so it's shaded without them.
+  const ground = b.ground.slice()
+  for (const [rx, ry, rr] of b.rocks)
+    for (let y = Math.floor(ry - rr - 1); y <= ry + rr + 1; y++)
+      for (let x = Math.floor(rx - rr - 1); x <= rx + rr + 1; x++) {
+        const d2 = (x - rx) ** 2 + (y - ry) ** 2
+        if (x >= 0 && y >= 0 && x < GW && y < GH && d2 <= rr * rr) ground[y * GW + x] -= 3 + 2 * (1 - d2 / (rr * rr)) ** 2
+      }
   const H = new Float32Array(AW * AH)
-  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) H[y * AW + x] = heightAt(b, x + 0.5, y + 0.5)
+  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) H[y * AW + x] = bilinear(ground, x + 0.5, y + 0.5)
   for (let y = 0; y < AH; y++)
     for (let x = 0; x < AW; x++) {
       const i = y * AW + x
@@ -134,7 +142,13 @@ export function paintBeach(b) {
   fence(g, b)
   grass(g, b)
   bridge(g, b)
-  return { canvas: c, pixels: new Uint32Array(g.getImageData(0, 0, AW, AH).data.buffer.slice(0)) }
+  // Which rock a pixel belongs to, from 1: a rock is round, and its cells are square.
+  const rocky = new Uint8Array(AW * AH)
+  for (const [k, [rx, ry, rr]] of b.rocks.entries()) {
+    const r = rr * CELL + 1
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if ((x * x) / (r * r) + (y * y) / (r * r * 0.72) <= 1) rocky[Math.floor(P(ry) + y - 1) * AW + Math.floor(P(rx) + x)] = k + 1
+  }
+  return { canvas: c, pixels: new Uint32Array(g.getImageData(0, 0, AW, AH).data.buffer.slice(0)), rocky }
 }
 
 const P = (x) => x * CELL + 2 // a cell's centre, in pixels
@@ -143,6 +157,7 @@ function rock(g, [rx, ry, rr]) {
   const cx = P(rx),
     cy = P(ry),
     r = rr * CELL + 1
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y * 1.4 <= r * r) R(g, Math.round(cx + x + 3), Math.round(cy + y + 2), 1, 1, '#bd9660') // its shadow
   // Weed and a dark wet foot.
   for (let a = 0; a < 28; a++) {
     const t = a / 28
