@@ -16,6 +16,8 @@ const cues = {
   loot: { notes: [1319, 1568, 2093], wave: 'triangle', len: 0.06, vol: 0.03, hold: 1.5 },
   bonus: { notes: [784, 1047], wave: 'triangle', len: 0.08, vol: 0.04, hold: 1.5 },
   scav: { notes: [330, 247], wave: 'sawtooth', len: 0.12, vol: 0.037 },
+  // The last moment to duck.
+  lock: { notes: [1175, 1480], wave: 'square', len: 0.045, vol: 0.02 },
   boss: { notes: [196, 0, 196, 0, 196], wave: 'sawtooth', len: 0.15, vol: 0.059 },
   brace: { notes: [220, 262, 311, 370], wave: 'sawtooth', len: 0.09, vol: 0.039 },
   clear: { notes: [523, 659, 784, 1047], wave: 'triangle', len: 0.1, vol: 0.05, hold: 2.5 },
@@ -34,6 +36,7 @@ const cues = {
   enemyShot: (at) => noise({ len: 0.12, vol: 0.073, freq: 1800, to: 500, q: 1.2, attack: 0.004, at }),
   ricochet: (at) => tone({ freq: 2400 + Math.random() * 1200, to: 900, len: 0.12, vol: 0.02, wave: 'sine', at }),
   hit: (at) => noise({ len: 0.05, vol: 0.05, type: 'highpass', freq: 2000, to: 1200, attack: 0.002, at }),
+  thud: (at) => noise({ len: 0.06, vol: 0.03, type: 'lowpass', freq: 700, to: 200, attack: 0.002, at }),
   ping: (at) => tone({ freq: 3200, to: 2600, len: 0.09, vol: 0.025, at }),
   down: [
     (at) => noise({ len: 0.18, vol: 0.082, type: 'lowpass', freq: 900, to: 120, attack: 0.01, at }),
