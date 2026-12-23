@@ -603,7 +603,7 @@ function renderCard() {
   fill($('#card .head'), `${kicker}<h2>${esc(it.title)}</h2>${tag}`)
   fill($('#card .more'), body + facts)
   fill($('#card .actions'), actions)
-  $('#tokens b').textContent = tokens
+  $('#tokens b').textContent = tokensShown()
   setTicketHud(false)
 }
 
@@ -1077,11 +1077,28 @@ function nextSong() {
   renderCard()
 }
 
+// Coins on their way to the counter are saved as they set off, so leaving
+// before they land loses nothing. Only the number on screen waits for them.
+let flying = 0
+const tokensShown = () => Math.max(0, tokens - flying)
+function bankTokens(n) {
+  flying += n
+  tokens += n
+  store.set('tokens', tokens)
+}
+function tokenLands() {
+  flying--
+  showTokens()
+}
+
 function setTokens(n) {
   tokens = n
   store.set('tokens', n)
+  showTokens()
+}
+function showTokens() {
   const el = $('#tokens')
-  el.querySelector('b').textContent = n
+  el.querySelector('b').textContent = tokensShown()
   el.classList.remove('bump')
   void el.offsetWidth
   el.classList.add('bump')
@@ -1091,9 +1108,10 @@ function collectDaily() {
   if (dailyDay === today) return toast('Already collected today. The machine refills at midnight.')
   dailyDay = today
   store.set('daily', today)
+  bankTokens(3)
   const it = items[indexOf('tokens')]
   sfx('daily')
-  for (let k = 0; k < 3; k++) setTimeout(() => flyCoin(it.x + 12 + k * 6 - camX(), floorY - it.h + 82, () => setTokens(tokens + 1)), k * 160)
+  for (let k = 0; k < 3; k++) setTimeout(() => flyCoin(it.x + 12 + k * 6 - camX(), floorY - it.h + 82, tokenLands), k * 160)
   renderCard()
 }
 
@@ -1111,7 +1129,7 @@ function flyCoin(ax, ay, done) {
   })
   setTimeout(() => {
     el.remove()
-    done?.()
+    done()
   }, reduced ? 10 : 620)
 }
 
@@ -1310,7 +1328,8 @@ function pickToken(i) {
   const f = floorTokens[i]
   floorTokens.splice(i, 1)
   sfx('token')
-  flyCoin(f.x - camX(), floorY + 4, () => setTokens(tokens + 1))
+  bankTokens(1)
+  flyCoin(f.x - camX(), floorY + 4, tokenLands)
 }
 
 canvas.addEventListener('pointerdown', (e) => {
