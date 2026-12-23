@@ -418,7 +418,13 @@ function marks(g, view) {
     if (gst.by === 'you') shield(g, view.me.at, wayOf(gst.from), now)
   }
   for (const [x, y] of view.laterRain || []) if (inside(clamp(x, 0, COLS - 1), clamp(y, 0, ROWS - 1))) signBox(g, clamp(OX + (x + 1) * TILE, 8, AW - 9), clamp(OY + (y + 1) * TILE, 8, AH - 9), 2, false)
-  for (const i of view.threat.out) danger(g, ...tileCenter(...town.lamps[i]), now)
+  // A wind from the north has its sign right above the top row's lamps, so
+  // there the tag goes beside the lamp instead.
+  const signs = [...(view.later || []), ...view.threat.gusts].filter((gst) => gst.from === 'n').map((gst) => gst.i)
+  for (const i of view.threat.out) {
+    const [x, y] = town.lamps[i]
+    danger(g, ...tileCenter(x, y), now, y || !signs.includes(x) ? 0 : x < COLS - 1 ? 1 : -1)
+  }
   for (const h of view.steps || []) {
     const [x0, y0] = [px(h.x), py(h.y)]
     const icons = [h.lights.length && FLAME, h.saves.length && SHIELD].filter(Boolean)
@@ -439,7 +445,7 @@ function pointer(g, x, y, text) {
 }
 
 // Brackets round a lamp that the coming turn will put out, with a warning over it.
-export function danger(g, cx, cy, now) {
+export function danger(g, cx, cy, now, side = 0) {
   const on = Math.floor(now * 4) % 2
   const c = on ? '#ffffff' : PAL.wind
   const top = cy - 17,
@@ -452,11 +458,12 @@ export function danger(g, cx, cy, now) {
     R(g, sx < 0 ? x : x - 2, y, 3, 1, c)
     R(g, x, sy < 0 ? y : y - 2, 1, 3, c)
   }
-  const y = top - 9 - on
-  R(g, cx - 3, y - 1, 7, 9, PAL.ink)
-  R(g, cx - 2, y, 5, 7, PAL.wind)
-  R(g, cx, y + 1, 1, 3, PAL.ink)
-  R(g, cx, y + 5, 1, 1, PAL.ink)
+  const x = cx + side * (13 + on),
+    y = side ? top + 5 : top - 9 - on
+  R(g, x - 3, y - 1, 7, 9, PAL.ink)
+  R(g, x - 2, y, 5, 7, PAL.wind)
+  R(g, x, y + 1, 1, 3, PAL.ink)
+  R(g, x, y + 5, 1, 1, PAL.ink)
 }
 
 // The wind breaks on her: an arc on the side it comes from.
