@@ -780,6 +780,11 @@ let picturing = false
 async function showPicture() {
   if (picturing || !result) return
   picturing = true
+  // The mountain once it's settled, with your line coloured in, and not the big
+  // time and the confetti on their way past.
+  endedAt = drawnAt = -1e9
+  resetEffects()
+  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
   const pic = await makePicture({
     source: canvas,
     title: ['Downhill ', 'Line'],
