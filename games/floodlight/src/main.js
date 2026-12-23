@@ -456,6 +456,7 @@ function paintGauges() {
     <div><span>Score <b>${num(st.score)}</b></span><span class="cash">Bag <b>${money(run.bag + st.loot)}</b>${mult > 1 ? ' x' + mult : ''}</span>${st.combo > 1 ? `<span class="${st.combo >= 5 ? 'hot' : ''}">Combo <b>${st.combo}</b></span>` : ''}</div>`
 }
 
+let wasClose = false
 function tickRaid() {
   const p = raid.player
   const input = hooks.driver ? hooks.driver(raid) : { duck: ducking(), shots: [], flash: flashQueued }
@@ -487,6 +488,10 @@ function tickRaid() {
   raid.events.length = 0
   tickView(view)
   tickRadio()
+  // The last moment to duck, for ears as well as eyes.
+  const close = raid.phase === 'fight' && threat(raid) < LATE
+  if (close && !wasClose && !input.duck) sound('lock')
+  wasClose = close
   paintPads()
   paintGauges()
   stale = true
@@ -508,6 +513,9 @@ function hintsFor() {
 }
 
 // Sounds and radio for what happened this tick.
+// What it takes more than a shot or two to bring down.
+const HEAVY = new Set(['brute', 'hunter', 'turret', 'chaser'])
+
 function handle(events) {
   for (const ev of events) {
     switch (ev.type) {
@@ -520,10 +528,13 @@ function handle(events) {
         sound('shot')
         if (ev.type === 'hit') sound('hit')
         if (ev.type === 'ping') sound('ping')
+        if (ev.type === 'miss') sound('thud')
         break
       case 'kill':
         sound('shot')
         sound(ev.kind === 'rocket' || ev.team === 'tide' ? 'pop' : 'down')
+        hold(HEAVY.has(ev.kind) ? 4 : 2)
+        rumble(HEAVY.has(ev.kind) ? 0.5 : 0.25, HEAVY.has(ev.kind) ? 110 : 60)
         break
       case 'loot':
         if (ev.id != null) sound('shot')
@@ -548,11 +559,13 @@ function handle(events) {
         break
       case 'block':
         sound('ricochet')
+        rumble(0.3, 80)
         break
       case 'hurt':
         sound('hurt')
         lastHurt = raid.enemies.find((e) => e.id === ev.id) || lastHurt
         kick(7)
+        hold(5)
         rumble(0.9, 220)
         if (navigator.vibrate && coarse) navigator.vibrate(60)
         break
@@ -577,9 +590,13 @@ function handle(events) {
         break
       case 'break':
         sound('boom')
+        hold(6)
+        rumble(0.7, 180)
         break
       case 'bossdown':
         sound('boom')
+        slow(50)
+        rumble(1, 500)
         setMood('calm')
         break
       case 'flash':
@@ -590,6 +607,7 @@ function handle(events) {
         break
       case 'cleared':
         sound('clear')
+        slow(24)
         break
     }
   }
@@ -982,6 +1000,9 @@ let hitStop = 0 // ticks the action holds still for, so a hit lands
 let slowFor = 0 // ticks of slow motion
 function hold(ticks) {
   if (!reduced && !hooks.driver && hooks.speed === 1) hitStop = Math.max(hitStop, ticks)
+}
+function slow(ticks) {
+  if (!reduced && !hooks.driver && hooks.speed === 1) slowFor = ticks
 }
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
