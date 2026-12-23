@@ -271,12 +271,14 @@ export function tag(g, text, x, y, color, paper = 'rgba(6, 24, 44, 0.82)') {
   R(g, left, Math.round(y) - 2, w, 9, paper)
   drawText(g, text, left + 3, y, color)
 }
-function banner(g, label) {
+function banner(g, label, home) {
   const w = textWidth(label.text) + 12
   const x = Math.round(AW / 2 - w / 2)
-  R(g, x, 6, w, 13, INK)
-  R(g, x + 1, 7, w - 2, 11, label.bg || '#1b5580')
-  drawText(g, label.text, AW / 2, 10, label.color || '#ffffff', { center: true })
+  // Across the top, or under home when home's in the way.
+  const y = Math.abs(home.x - AW / 2) < w / 2 + 20 ? 58 : 6
+  R(g, x, y, w, 13, INK)
+  R(g, x + 1, y + 1, w - 2, 11, '#1b5580')
+  drawText(g, label.text, AW / 2, y + 4, label.color || '#ffffff', { center: true })
 }
 
 // ---------- the family ----------
@@ -476,7 +478,7 @@ export function draw(g, view) {
   }
   drawWords(g)
   g.setTransform(1, 0, 0, 1, 0, 0)
-  if (view.label) banner(g, view.label)
+  if (view.label) banner(g, view.label, f.home)
 }
 
 export { AW, AH, SHOAL_R }

@@ -388,11 +388,25 @@ function finish(res, { quiet = false } = {}) {
   if (quiet) return settle()
   // It's saved. A moment to see it end, then the results.
   phase = 'end'
-  endLeft = 1.3
+  endLeft = record ? 1.8 : 1.3
   const cue = target != null && res.score > target ? 'good' : res.home >= 4 ? 'good' : res.home >= 2 ? 'okay' : 'bad'
-  setTimeout(() => sound(record ? 'best' : cue), res.home ? 350 : 0)
+  setTimeout(
+    () => {
+      sound(record ? 'best' : cue)
+      if (record && phase === 'end') cheer()
+    },
+    res.home ? 350 : 0,
+  )
   renderBoard()
   renderRibbon()
+}
+// Better than any day before it: gold all over the reef.
+function cheer() {
+  floatText(AW / 2, AH / 2, 'YOUR BEST YET!', '#ffe08a')
+  for (const [x, y] of [[60, 120], [180, 110], [120, 170], [50, 210], [195, 205]]) {
+    burst(x, y, '#ffe08a', 12, 44)
+    ripple(x, y, 3, 22, '#ffe08a', 0.7)
+  }
 }
 function settle() {
   phase = 'done'
@@ -518,6 +532,7 @@ function stem(now) {
 function labelNow() {
   if (phase === 'intro') return { text: reef.name.toUpperCase() }
   if (phase === 'paused') return { text: 'PAUSED' }
+  if (phase === 'end' && result.swim.tick >= LIMIT) return { text: "TIME'S UP · " + result.home + ' OF ' + TOTAL + ' HOME', color: '#ff9c9c' }
   if (phase === 'done' || phase === 'end') return { text: result.home + ' OF ' + TOTAL + ' HOME · ' + result.score, color: '#ffe08a' }
   if (phase === 'watch')
     return watching.over
@@ -559,14 +574,20 @@ function school(s) {
   return out
 }
 
+// The time left. Once it's over, whole seconds, as they were scored.
+function timeLeft(s) {
+  const over = phase === 'done' || phase === 'end' || watching?.over
+  return over ? mmss(Math.floor((LIMIT - (s.lastHome || s.tick)) / TPS) * TPS) : mmss(LIMIT - s.tick)
+}
+
 // Over the map, where your eyes are: the school while you swim, and what's
 // left of the minute.
 function renderRibbon() {
   const s = phase === 'watch' ? watching.swim : swim
   const left = LIMIT - s.tick
   const fresh = phase === 'ready' && !s.tick
-  put('#place', fresh ? `<span class="go">${coarse ? 'Hold the reef to swim' : 'Hold the mouse to swim'}</span>` : phase === 'intro' || phase === 'done' ? esc(reef.name) : `<span class="school">${school(s)}</span>`)
-  put('#clock', mmss(left) + ' left')
+  put('#place', fresh ? `<span class="go">Hold to swim</span>` : phase === 'intro' || phase === 'done' ? esc(reef.name) : `<span class="school">${school(s)}</span>`)
+  put('#clock', timeLeft(s) + ' left')
   $('#clock').classList.toggle('late', left <= 10 * TPS && phase !== 'done')
 }
 
@@ -591,7 +612,7 @@ function renderBoard() {
 <ul>
 <li><span class="lbl">School</span><span class="school">${school(s)}</span></li>
 <li><span class="lbl">Swimming</span><span class="soft">${inLine} in the line${s.eaten ? ' · ' + s.eaten + ' eaten' : ''}</span></li>
-<li><span class="lbl">Time</span><span class="bar time${left <= 10 * TPS ? ' late' : ''}"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${mmss(left)}</b></li>
+<li><span class="lbl">Time</span><span class="bar time${left <= 10 * TPS ? ' late' : ''}"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${timeLeft(s)}</b></li>
 </ul>`,
   )
 }
@@ -622,7 +643,7 @@ const legend = () => `<div class="legend">${LEGEND.map(([k, text]) => `<span><im
 const FATES = { home: 'Home', cuda: 'Eaten by a barracuda', moray: 'Eaten by a moray', late: 'Ran out of time', lost: 'Never found' }
 const fates = () =>
   `<ul class="fates">${told.fish
-    .map((m) => `<li class="${m.fate}"><img src="${pic(m.fate === 'home' ? 'home' : m.fate === 'lost' ? 'lost' : m.fate === 'late' ? 'late' : 'eaten')}" width="36" height="28" alt="" /><span><b>${m.name}</b><small>${FATES[m.fate]}</small></span></li>`)
+    .map((m) => `<li class="${m.fate}"><img src="${pic(m.fate === 'home' ? 'home' : m.fate === 'lost' ? 'lost' : m.fate === 'late' ? 'late' : 'eaten')}" width="36" height="28" alt="" /><span><b>${m.name}</b><small>${m.id ? FATES[m.fate] : 'You · ' + FATES[m.fate].toLowerCase()}</small></span></li>`)
     .join('')}</ul>`
 
 function renderPanel() {

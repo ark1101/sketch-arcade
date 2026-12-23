@@ -160,8 +160,8 @@
 #better b {
   color: var(--gold);
 }
-#call .hs-line + .next-up {
-  margin-top: 8px;
+#call .next-up {
+  margin: 8px 0 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
