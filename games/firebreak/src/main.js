@@ -21,7 +21,7 @@ import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 import { nextMachine, listenForNext, howTo, playSteps } from '../../../arcade/lib/parts.js'
-import { fight } from './solver.js'
+import { fighting } from './solver.js'
 import { specialOn } from '../../../arcade/specials.js'
 
 const $ = (s) => document.querySelector(s)
@@ -81,7 +81,8 @@ let s0 = null, // the fire as you arrive, for the opening
 let introT = 0,
   acc = 0,
   speed = 1
-let hint = null // the crew boss's own fight of this valley, once asked for
+let hint = null, // the crew boss's own fight of this valley, once asked for
+  bossAt = 0 // which go the boss is planning now, or 0
 let counted = null, // daily: the save of this day's counted fight
   retry = false,
   watching = null, // { run, log, i, back, label }
@@ -132,6 +133,7 @@ function load() {
   resetEffects()
   shared = null
   hint = null
+  bossAt = 0
   if (h.digs) {
     const log = decodeLog(h.digs)
     const res = log && play(valley, log)
@@ -831,29 +833,42 @@ function watchStep() {
 
 // A hint: the crew boss fights the same valley, and you watch how. The boss's
 // first plan isn't always a good one, so there are up to four goes at it, until
-// one clearly beats yours. Each takes a moment, so the button keeps count.
+// one clearly beats yours. Each takes a few seconds on a phone, so it's worked
+// out a bit at a time, the page still answers, and the button keeps count.
 const BOSS = ['bot', 'b2', 'b3', 'b4']
+const bossLabel = () => (bossAt ? `The boss is planning… ${bossAt} of ${BOSS.length}` : 'Watch the crew boss do it')
 function showHint() {
-  if (phase !== 'done') return
-  const b = $('#panel [data-act="hint"]')
-  if (b?.disabled) return
+  if (phase !== 'done' || bossAt) return
   const go = hint?.tries ?? 0
   if (go >= BOSS.length || hint?.score >= result.score + 150) {
     if (hint.score > result.score) return watch(hint.log, 'The boss’s fight')
     return toast('You beat the crew boss’s best fight (' + hint.score + '). Nothing to teach you here.')
   }
-  if (b) {
-    b.disabled = true
-    b.lastChild.textContent = `The boss is planning… ${go + 1} of ${BOSS.length}`
-  }
-  setTimeout(() => {
-    const v = valley
-    const f = fight(v, { seed: BOSS[go] })
+  bossAt = go + 1
+  bossButton()
+  const v = valley
+  const work = fighting(v, { seed: BOSS[go] })
+  const piece = () => {
     if (v !== valley) return
+    if (phase !== 'done' || sheet.open) return void setTimeout(piece, 500) // whatever you're doing comes first
+    const until = performance.now() + 16
+    let r
+    do r = work.next()
+    while (!r.done && performance.now() < until)
+    if (!r.done) return void setTimeout(piece, 0)
+    const f = r.value
     hint = { ...(hint?.score >= f.score ? hint : { log: f.log, score: f.score }), tries: go + 1 }
-    if (b) b.disabled = false
-    if (phase === 'done') showHint()
-  }, 40)
+    bossAt = 0
+    bossButton()
+    showHint()
+  }
+  setTimeout(piece, 40)
+}
+function bossButton() {
+  const b = $('#panel [data-act="hint"]')
+  if (!b) return
+  b.setAttribute('aria-disabled', String(!!bossAt))
+  b.lastChild.textContent = bossLabel()
 }
 
 function stopWatching() {
@@ -1104,7 +1119,7 @@ function costsHtml(r, lost) {
   return `<h3>Where the rest went</h3>
 <div class="ledger costs">${row('head', 'Burnt before you came')}${row('before', 'Burnt before the wind turned')}${row('after', `Burnt after it turned ${dirName(valley.wind[1])}`)}${row('cabins', `${lost} cabin${lost === 1 ? '' : 's'} lost${r.firstCabin != null && lost > 1 ? `, the first at ${clock(r.firstCabin * TPS)}` : ''}`)}</div>
 <p class="next-time"><b>Next time.</b> ${advice(r, dirName(valley.wind[1]))}</p>
-${mode === 'practice' || counted?.done ? btn('hint', 'Watch the crew boss do it', 'small', 'eye') : ''}`
+${mode === 'practice' || counted?.done ? btn('hint', bossLabel(), 'small', 'eye', `aria-disabled="${!!bossAt}"`) : ''}`
 }
 
 // ---------- sharing, sheets, toasts ----------

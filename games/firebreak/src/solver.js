@@ -50,7 +50,9 @@ function candidates(r, valley, reach, from, to, blocked, count) {
   return out
 }
 
-export function solve(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
+// Tries one break at a time, handing back between them, so a page can spread it
+// over many frames.
+function* solving(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
   const r = rng(seed + ':' + valley.seed)
   const { land, shovel } = valley
 
@@ -67,6 +69,7 @@ export function solve(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
     for (const i of digs1) blocked[i] = 1
     let pick = null
     for (const cand of candidates(r, valley, best.fire.start, HEAD + 20, HEAD + 1500, blocked, tries)) {
+      yield
       let cells = cand
       while (cells.length && cost(land, cells) > left) cells = cells.slice(0, -1)
       if (!cells.length) continue
@@ -91,6 +94,7 @@ export function solve(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
       for (const i of digs2) hot[i] = 1
       let pick = null
       for (const cand of candidates(r, valley, best.fire.start, SHIFT + 10, SHIFT + 1500, hot, tries)) {
+        yield
         let cells = cand
         while (cells.length && cost(land, cells) > left) cells = cells.slice(0, -1)
         if (!cells.length) continue
@@ -104,6 +108,14 @@ export function solve(valley, { tries = 36, rounds = 8, seed = 'bot' } = {}) {
   }
   return { digs1, digs2, result: best }
 }
+// The whole of a piece of work like that, at once.
+function all(work) {
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
+  }
+}
+export const solve = (valley, opts) => all(solving(valley, opts))
 
 // The water drop: on whatever's burning closest to a cabin that's still standing.
 function dropSpot(r) {
@@ -125,8 +137,8 @@ function dropSpot(r) {
 
 // Fights a fire live: the planner's first breaks straight away, nearest the
 // fire first, its second ones when the wind turns, and a drop at each.
-export function fight(valley, opts = {}) {
-  const plan = solve(valley, opts)
+export function* fighting(valley, opts = {}) {
+  const plan = yield* solving(valley, opts)
   // When the fire would reach each cell if nobody dug.
   const bare = runTo(runTo(arrive(valley), SHIFT, valley.wind[0]), LIMIT, valley.wind[1])
   const when = (i) => (bare.start[i] < 0 ? LIMIT * 2 : bare.start[i])
@@ -144,3 +156,4 @@ export function fight(valley, opts = {}) {
   }
   return { log: rec.log, run: r, plan, ...resultOf(r) }
 }
+export const fight = (valley, opts) => all(fighting(valley, opts))
