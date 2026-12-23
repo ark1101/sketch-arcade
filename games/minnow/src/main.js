@@ -12,7 +12,7 @@ import { STEPS, pic } from './help.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
-import { sound, unlock, swoosh, bubble } from './audio.js'
+import { sound, chirp, chime, unlock, swoosh, bubble } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { specialOn } from '../../../arcade/specials.js'
@@ -298,11 +298,11 @@ function events(s, loud) {
     if (ev.type === 'join') {
       floatText(ev.x, ev.y - 13, 'FOUND ' + name, '#ffe08a')
       popBubble(ev.x, ev.y)
-      if (loud) sound('join' + clamp(s.fish.length - 1, 1, 5))
+      if (loud) chirp(s.fish.length - 1)
     } else if (ev.type === 'home') {
       floatText(ev.x, ev.y + 14, name + ' +100', '#ffd6f8')
       welcome(reef.home.x, reef.home.y)
-      if (loud) sound('home' + clamp(s.home, 1, 6))
+      if (loud) chime(s.home)
     } else if (ev.type === 'eaten') {
       floatText(ev.x, ev.y - 12, 'LOST ' + name, '#ff9c9c')
       gulp(ev.x, ev.y)

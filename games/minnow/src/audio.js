@@ -32,6 +32,9 @@ const cues = {
   best: newBest(good, 0.7),
 }
 export const sound = cuePlayer(cues)
+// The nth lost fish found, and the nth fish home.
+export const chirp = (n) => sound('join' + Math.max(1, Math.min(5, n)))
+export const chime = (n) => sound('home' + Math.max(1, Math.min(6, n)))
 
 // A lunge through the water.
 export const swoosh = () => noise({ len: 0.35, vol: 0.087, freq: 600, to: 2400, q: 0.8 })

@@ -89,6 +89,7 @@
 
 /* Dart fills up again after each one, along its bottom edge. */
 #dart-btn {
+  --fill: 1; /* how much of it is back, set by main.js */
   position: relative;
 }
 #dart-btn.cooling {
@@ -99,7 +100,7 @@
   position: absolute;
   left: 4px;
   bottom: 4px;
-  width: calc((100% - 8px) * var(--fill, 0));
+  width: calc((100% - 8px) * var(--fill));
   height: 6px;
   background: #06382c;
 }
