@@ -257,6 +257,12 @@ test('it rests while the page is hidden, and follows other tabs', async () => {
     saved.set('arcade:sound', 'false')
     on.storage({ key: 'arcade:sound' })
     assert.equal(m.getLevel(), 'off')
+    // Back to a game that's still off by its own old switch, with nothing shared set.
+    saved.clear()
+    saved.set('herd:sound', 'false')
+    m.honour('herd:sound')
+    on.pageshow({ persisted: true })
+    assert.equal(m.getLevel(), 'off', 'the Back button leaves it off')
   } finally {
     delete globalThis.document
     delete globalThis.addEventListener
