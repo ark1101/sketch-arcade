@@ -9,7 +9,7 @@ import { forecast, troubles, inWords, clock, review, heldUp, wayRound } from './
 import { NAMES, ends, near, checkTrail, foodName, isArrow, nudge, under, bearing } from './pen.js'
 import { ctx2d, clamp, easeOut } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, unlock, rain as rainSound, thunder } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -375,7 +375,7 @@ function go() {
   }
   steps.push(step)
   for (const [w, p] of step) setTrail(colony, w, p)
-  if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { steps })
+  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { steps })
   drafts = [[], []]
   strokes = [[], []]
   pen = null
@@ -467,6 +467,17 @@ function onPause(why) {
   toPlan()
 }
 
+// Whether this afternoon is the one that counts. If another tab got there first,
+// that one stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
+
 function finish(res, { quiet = false } = {}) {
   result = res
   colony = res.colony
@@ -475,8 +486,7 @@ function finish(res, { quiet = false } = {}) {
   guess = null
   ghost = null
   best = null
-  const counts = mode === 'daily' && !retry && !counted?.done
-  if (counts) {
+  if (firstToFinish()) {
     // Beaten every day before it? The first day ever has nothing to beat.
     const before = pastDays().filter((p) => p.day !== day)
     const was = Math.max(...before.map((p) => p.score))
