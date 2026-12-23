@@ -14,14 +14,14 @@ import { WIND_ROWS } from './paint.js'
 import { makeScene, draw, updateEffects, resetEffects, splashDown, splashCells, squall, cheer } from './render.js'
 import { AW, AH, T, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
 import { sound, unlock, dig as digSound, whoosh, thunder, crackle, splash, engines } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
 import { nextMachine, listenForNext, howTo, playSteps } from '../../../arcade/lib/parts.js'
-import { fight } from './solver.js'
+import { fighting } from './solver.js'
 import { specialOn } from '../../../arcade/specials.js'
 
 const $ = (s) => document.querySelector(s)
@@ -81,7 +81,8 @@ let s0 = null, // the fire as you arrive, for the opening
 let introT = 0,
   acc = 0,
   speed = 1
-let hint = null // the crew boss's own fight of this valley, once asked for
+let hint = null, // the crew boss's own fight of this valley, once asked for
+  bossAt = 0 // which go the boss is planning now, or 0
 let counted = null, // daily: the save of this day's counted fight
   retry = false,
   watching = null, // { run, log, i, back, label }
@@ -132,6 +133,7 @@ function load() {
   resetEffects()
   shared = null
   hint = null
+  bossAt = 0
   if (h.digs) {
     const log = decodeLog(h.digs)
     const res = log && play(valley, log)
@@ -231,8 +233,8 @@ function begin() {
 
 function pauseRun(on) {
   if (on && phase === 'run') {
+    endStroke() // half a line is still one to undo
     phase = 'paused'
-    drawing = null
     render()
   } else if (!on && phase === 'paused') {
     phase = 'run'
@@ -242,7 +244,7 @@ function pauseRun(on) {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || (run.t === HEAD && !rec.log.length)) return
+  if (mode !== 'daily' || retry || counted?.done || (run.t === HEAD && !rec.log.length) || finishedSave(day)) return
   savedAt = run.t
   write(keyFor(day), { log: rec.log, tick: run.t })
 }
@@ -313,13 +315,24 @@ function windTurns(quiet) {
   if (!quiet) render()
 }
 
+// Whether this fight is the one that counts. If another tab got there first,
+// that fight stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
+
 function showDone({ quiet = false } = {}) {
   result = { ...resultOf(run), log: rec.log }
   phase = 'done'
   drawing = null
   dropMode = false
   forecast = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { log: rec.log, tick: run.t, done: true, score: result.score, saved: result.saved, cabins: result.cabinsSaved }
     write(keyFor(day), counted)
   }
@@ -512,7 +525,7 @@ canvas.addEventListener('pointerdown', (e) => {
   applyCell(i, drawing)
   liveBits()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   const i = cellFrom(e)
   const was = cursor
   cursor = canOrder() && (e.pointerType === 'mouse' || aiming === e.pointerId) ? i : null
@@ -523,8 +536,9 @@ canvas.addEventListener('pointermove', (e) => {
   for (const [x, y] of line4(a % COLS, (a / COLS) | 0, i % COLS, (i / COLS) | 0).slice(1)) applyCell(idx(x, y), drawing)
   drawing.last = i
   liveBits()
-})
-canvas.addEventListener('pointerup', (e) => {
+}
+canvas.addEventListener('pointermove', followPointer)
+function liftPointer(e) {
   if (aiming === e.pointerId) {
     aiming = null
     const i = cellFrom(e)
@@ -533,11 +547,17 @@ canvas.addEventListener('pointerup', (e) => {
     return
   }
   endStroke()
-})
+}
+canvas.addEventListener('pointerup', liftPointer)
 canvas.addEventListener('pointercancel', () => {
   aiming = null
   endStroke()
 })
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+const mine = (e) => e.target !== canvas && (drawing?.id === e.pointerId || aiming === e.pointerId)
+window.addEventListener('pointermove', (e) => mine(e) && followPointer(e))
+window.addEventListener('pointerup', (e) => mine(e) && liftPointer(e))
 canvas.addEventListener('pointerleave', () => {
   cursor = null
   redraw()
@@ -813,29 +833,42 @@ function watchStep() {
 
 // A hint: the crew boss fights the same valley, and you watch how. The boss's
 // first plan isn't always a good one, so there are up to four goes at it, until
-// one clearly beats yours. Each takes a moment, so the button keeps count.
+// one clearly beats yours. Each takes a few seconds on a phone, so it's worked
+// out a bit at a time, the page still answers, and the button keeps count.
 const BOSS = ['bot', 'b2', 'b3', 'b4']
+const bossLabel = () => (bossAt ? `The boss is planning… ${bossAt} of ${BOSS.length}` : 'Watch the crew boss do it')
 function showHint() {
-  if (phase !== 'done') return
-  const b = $('#panel [data-act="hint"]')
-  if (b?.disabled) return
+  if (phase !== 'done' || bossAt) return
   const go = hint?.tries ?? 0
   if (go >= BOSS.length || hint?.score >= result.score + 150) {
-    if (hint.score > result.score) return watch(hint.log, 'The boss’s fight')
+    if (hint.score >= result.score) return watch(hint.log, 'The boss’s fight')
     return toast('You beat the crew boss’s best fight (' + hint.score + '). Nothing to teach you here.')
   }
-  if (b) {
-    b.disabled = true
-    b.lastChild.textContent = `The boss is planning… ${go + 1} of ${BOSS.length}`
-  }
-  setTimeout(() => {
-    const v = valley
-    const f = fight(v, { seed: BOSS[go] })
+  bossAt = go + 1
+  bossButton()
+  const v = valley
+  const work = fighting(v, { seed: BOSS[go] })
+  const piece = () => {
     if (v !== valley) return
+    if (phase !== 'done' || sheet.open) return void setTimeout(piece, 500) // whatever you're doing comes first
+    const until = performance.now() + 16
+    let r
+    do r = work.next()
+    while (!r.done && performance.now() < until)
+    if (!r.done) return void setTimeout(piece, 0)
+    const f = r.value
     hint = { ...(hint?.score >= f.score ? hint : { log: f.log, score: f.score }), tries: go + 1 }
-    if (b) b.disabled = false
-    if (phase === 'done') showHint()
-  }, 40)
+    bossAt = 0
+    bossButton()
+    showHint()
+  }
+  setTimeout(piece, 40)
+}
+function bossButton() {
+  const b = $('#panel [data-act="hint"]')
+  if (!b) return
+  b.setAttribute('aria-disabled', String(!!bossAt))
+  b.lastChild.textContent = bossLabel()
 }
 
 function stopWatching() {
@@ -1086,7 +1119,7 @@ function costsHtml(r, lost) {
   return `<h3>Where the rest went</h3>
 <div class="ledger costs">${row('head', 'Burnt before you came')}${row('before', 'Burnt before the wind turned')}${row('after', `Burnt after it turned ${dirName(valley.wind[1])}`)}${row('cabins', `${lost} cabin${lost === 1 ? '' : 's'} lost${r.firstCabin != null && lost > 1 ? `, the first at ${clock(r.firstCabin * TPS)}` : ''}`)}</div>
 <p class="next-time"><b>Next time.</b> ${advice(r, dirName(valley.wind[1]))}</p>
-${mode === 'practice' || counted?.done ? btn('hint', 'Watch the crew boss do it', 'small', 'eye') : ''}`
+${mode === 'practice' || counted?.done ? btn('hint', bossLabel(), 'small', 'eye', `aria-disabled="${!!bossAt}"`) : ''}`
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -1269,8 +1302,11 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !canOrder()) return e.preventDefault()
   const key = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey || e.altKey) {
     if (key === 'z' && !e.altKey && canOrder()) {
@@ -1296,11 +1332,14 @@ document.addEventListener('keydown', (e) => {
       if (!e.key.startsWith('Arrow')) return
       canvas.focus({ preventScroll: true })
     }
+    held.add(e.code)
     mapKey(e)
   }
 })
+document.addEventListener('keyup', (e) => held.delete(e.code))
 window.addEventListener('blur', () => {
-  drawing = null
+  held.clear()
+  endStroke()
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
@@ -1326,7 +1365,10 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'firebreak', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has fought today’s fire yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)

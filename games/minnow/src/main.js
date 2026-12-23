@@ -11,7 +11,7 @@ import { careful } from './solver.js'
 import { STEPS, pic } from './help.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, chirp, chime, unlock, swoosh, bubble } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -209,7 +209,7 @@ canvas.addEventListener('pointerdown', (e) => {
   steer(e)
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (e.pointerType === 'mouse') {
     // A second mouse button doesn't get a pointerdown of its own while another
     // is held: it arrives here, as a move that says which button changed.
@@ -223,7 +223,8 @@ canvas.addEventListener('pointermove', (e) => {
     pointer.x = e.clientX
     pointer.y = e.clientY
   }
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function endPointer(e) {
   if (!pointer || e.pointerId !== pointer.id) return
   const p = pointer
@@ -233,6 +234,10 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
 // The buttons act as they're pressed, not when they're let go. That's quicker,
@@ -369,9 +374,20 @@ function tickRun() {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !swim.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !swim.tick || finishedSave(day)) return
   savedAt = swim.tick
   write(keyFor(day), { log: rec.log, tick: swim.tick })
+}
+
+// Whether this swim is the one that counts. If another tab got there first,
+// that swim stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 let record = false // this swim beat every earlier day's
@@ -379,10 +395,11 @@ function finish(res, { quiet = false } = {}) {
   result = res
   letGo()
   told = story(reef, res.log)
+  const first = firstToFinish()
   const counts = mode === 'daily' && !retry
   const others = counts ? pastDays().filter((p) => p.day !== day) : []
   record = others.length > 0 && res.score > Math.max(...others.map((p) => p.score))
-  if (counts && !counted?.done) {
+  if (first) {
     counted = { log: res.log, tick: res.swim.tick, done: true, score: res.score, home: res.home }
     write(keyFor(day), counted)
   }
@@ -713,7 +730,9 @@ function tellBetter() {
   el.innerHTML =
     better.score > result.score
       ? `<p>A careful swim here gets <b>${better.home} home</b> for <b>${better.score}</b>.</p>${btn('watchbetter', 'Watch it', 'small', 'eye')}`
-      : `<p>We tried a careful swim here too, and it only made <b>${better.score}</b>. Yours is better.</p>`
+      : better.score === result.score
+        ? `<p>A careful swim here makes <b>${better.score}</b> too. Level!</p>`
+        : `<p>We tried a careful swim here too, and it only made <b>${better.score}</b>. Yours is better.</p>`
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -879,25 +898,34 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !live() && phase !== 'paused') return e.preventDefault()
   if (KEY_DIRS[e.code] && (live() || phase === 'paused') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
     pauseRun(false)
     keys.add(e.code)
+    held.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
     // Space on a button you've tabbed to presses it.
     if (e.target.closest?.('button, a')?.matches(':focus-visible')) return
     e.preventDefault()
+    held.add(e.code)
     if (!e.repeat) dart()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
     e.preventDefault()
     pauseRun(phase === 'run')
   }
 })
-document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  held.delete(e.code)
+})
 window.addEventListener('blur', () => {
+  held.clear()
   letGo()
   pauseRun(true)
 })
@@ -924,7 +952,10 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'minnow', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has swum today’s reef yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)

@@ -6,6 +6,7 @@ import { solve, careful } from '../src/solver.js'
 import { aim, lift, isTap, ahead, LIFT } from '../src/steer.js'
 import { familyNames, before, closeCalls, story, tips, whereabouts } from '../src/family.js'
 import { dayShift } from '../src/rng.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
 
@@ -115,4 +116,15 @@ test('a dart with nowhere to go goes the way the minnow faces, and stays on the 
   const [ex] = ahead({ ...s, x: AW - 5 }, 20)
   assert.ok(ex <= AW - 2)
   assert.ok(s.tick < LIMIT)
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 300 })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 900, done: true, score: 700 })
+  assert.equal(finishedSave('2026-12-15').score, 700)
+  delete globalThis.localStorage
 })

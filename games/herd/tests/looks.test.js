@@ -7,6 +7,7 @@ import { strays, through } from '../src/strays.js'
 import { legs, advice, share, mmss } from '../src/report.js'
 import { track, growth } from '../src/paint.js'
 import { dayShift } from '../src/rng.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 
 const DAY = '2026-12-15' // an ordinary black sheep
 const TUESDAY = '2026-12-22' // the stubborn one
@@ -87,4 +88,15 @@ test('the worn track goes from the flock to the pen without a break, round every
     for (const p of growth(f)) assert.ok(p.x >= 0 && p.y >= 3)
   }
   assert.equal(makeField(DAY).start.length, SHEEP)
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 300 })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 900, done: true, score: 700 })
+  assert.equal(finishedSave('2026-12-15').score, 700)
+  delete globalThis.localStorage
 })

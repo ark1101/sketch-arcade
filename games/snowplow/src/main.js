@@ -9,7 +9,7 @@ import { scenery, draw, newEffects, updateEffects, resetEffects, plowAt, floatTe
 import { STEPS, RULES } from './howto.js'
 import { AW, AH, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
 import { sound, unlock, scrape, whoosh } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -253,7 +253,7 @@ function clearRoute() {
 }
 
 function saveDraft() {
-  if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { draft: route })
+  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { draft: route })
 }
 
 // Art pixel under the pointer, and the intersection near it.
@@ -286,7 +286,7 @@ canvas.addEventListener('pointerdown', (e) => {
   dirty = true
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (!planning()) return
   const xy = artXY(e)
   if (!drawing) {
@@ -304,7 +304,8 @@ canvas.addEventListener('pointermove', (e) => {
   const far = Math.max(1, Math.ceil(Math.max(Math.abs(xy[0] - x0), Math.abs(xy[1] - y0)) / 4))
   for (let k = 1; k <= far; k++) drawOver([x0 + ((xy[0] - x0) * k) / far, y0 + ((xy[1] - y0) * k) / far])
   drawing.xy = xy
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function drawOver(xy) {
   const n = nodeNear(xy, 10)
   if (n == null || n === drawing.last) return
@@ -339,8 +340,13 @@ function endStroke(tapped) {
   dirty = true
   changed(before)
 }
-canvas.addEventListener('pointerup', (e) => drawing?.id === e.pointerId && endStroke(true))
+const liftPointer = (e) => drawing?.id === e.pointerId && endStroke(true)
+canvas.addEventListener('pointerup', liftPointer)
 canvas.addEventListener('pointercancel', (e) => drawing?.id === e.pointerId && endStroke(false))
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => drawing?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && liftPointer(e))
 canvas.addEventListener('pointerleave', () => {
   if (drawing) return
   cursor = null
@@ -396,8 +402,18 @@ function unfinished() {
   if (minutes >= 24 && plan.run.fuel >= 3) return `Your route’s done by ${clock(plan.run.t)}. There’s time to clear more streets before 7:00.`
   return ''
 }
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one's for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
 function go(sure = false) {
-  if (!planning()) return
+  if (!planning() || drawing) return // Enter, with the line still in hand
   unlock()
   if (!route.length) {
     sound('nope')
@@ -409,7 +425,7 @@ function go(sure = false) {
   const res = simulate(town, route)
   if (!res) return
   result = res
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { route: route.slice(), done: true, score: res.score, homes: res.homes, of: res.of, bus: res.bus.onTime, early: res.earlyCount }
     write(keyFor(day), counted)
   }

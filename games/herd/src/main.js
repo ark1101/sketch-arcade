@@ -8,7 +8,7 @@ import { draw, updateEffects, resetEffects, busy, floatText, callout, sparkle, c
 import { strays, through } from './strays.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
 import { sound, unlock } from './audio.js'
 import { mmss, legs, advice, share as slice } from './report.js'
 import { steps } from './howto.js'
@@ -209,19 +209,24 @@ function steer(e) {
   begin()
   e.preventDefault()
 }
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   // While one mouse button is held, the others arrive as moves.
   if (e.button === 2 && e.buttons & 2) bark()
   if (e.button === 0) e.buttons & 1 ? steer(e) : endPointer(e)
   const xy = artXY(e)
   if (pointer && e.pointerId === pointer.id) pointer.xy = xy
   else hover = e.pointerType === 'mouse' && phase !== 'run' ? sheepAt(xy) : null
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function endPointer(e) {
   if (pointer && e.pointerId === pointer.id) pointer = null
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 canvas.addEventListener('pointerleave', () => (hover = null))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
@@ -359,9 +364,20 @@ function spotStrays(h) {
 const heading = (h) => (h.gate >= field.fences.length ? 'Into the pen' : h.gate ? 'Through the second gate' : 'Through the first gate')
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !herd.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !herd.tick || finishedSave(day)) return
   savedAt = herd.tick
   write(keyFor(day), { log: rec.log, tick: herd.tick })
+}
+
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
@@ -369,7 +385,7 @@ function finish(res, { quiet = false } = {}) {
   herd = res.herd
   phase = 'done'
   pointer = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { log: res.log, tick: herd.tick, done: true, score: res.score, penned: res.penned, seconds: res.seconds }
     write(keyFor(day), counted)
   }
@@ -744,9 +760,12 @@ const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('ti
 // ---------- actions ----------
 
 // The Bark button barks as it goes down. A click would come late, and never at
-// all from a second finger while the first is steering.
+// all from a second finger while the first is steering; nor would Pause.
 document.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !e.target.closest('[data-act=bark]')) return
+  if (e.button !== 0) return
+  const act = e.target.closest('[data-act]')?.dataset.act
+  if (act === 'pause' && pointer) return pauseRun(true)
+  if (act !== 'bark') return
   unlock()
   bark()
 })
@@ -802,24 +821,33 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !live()) return e.preventDefault()
   if (KEY_DIRS[e.code] && live()) {
     e.preventDefault()
     keys.add(e.code)
+    held.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
     // Before the off, Space still presses whichever button has the focus.
     if (phase !== 'run' && e.target.closest?.('button, a, summary')) return
     e.preventDefault()
+    held.add(e.code)
     if (!e.repeat) bark()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
     e.preventDefault()
     pauseRun(phase === 'run')
   }
 })
-document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  held.delete(e.code)
+})
 window.addEventListener('blur', () => {
+  held.clear()
   keys.clear()
   pointer = null
   pauseRun(true)
@@ -857,7 +885,10 @@ function loadAndWatch() {
 const board = makeBoard({ game: 'herd', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has penned today’s flock yet.' })
 
 listenForNext()
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)

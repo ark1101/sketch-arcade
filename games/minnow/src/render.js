@@ -373,7 +373,8 @@ export function draw(g, view) {
         e = s.morays[k]
       if (e.state === 'strike' || e.state === 'rest') continue
       const hot = e.state === 'windup' || line.some((q) => Math.hypot(q.x - m.x, q.y - m.y) < MORAY_R + 8)
-      danger(g, m.x, m.y, MORAY_R, null, hot, shade)
+      // Once it's coming, it reaches a little farther than what woke it (swim.js).
+      danger(g, m.x, m.y, MORAY_R + (e.state === 'windup' ? 2 : 0), null, hot, shade)
     }
   }
 
