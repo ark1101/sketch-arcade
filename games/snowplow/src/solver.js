@@ -1,5 +1,6 @@
-// A plain greedy driver, used by the tests to check that every town is fair:
-// the bus can make it, and a careful route digs out a good share of homes.
+// A plain greedy driver: the night crew. The tests use it to check that every
+// town is fair (the bus can make it, and a careful route digs out a good share
+// of homes), and the results compare your night with theirs.
 import { EDGES, edgeEnds, hops, pathTo, edgeBetween, dirBetween } from './town.js'
 import { newRun, cloneRun, move, blocked, quickest, scoreRun, END, HOME_POINTS, EARLY_POINTS } from './plow.js'
 import { rng } from './rng.js'
@@ -42,9 +43,12 @@ function busEdges(town, run) {
   return out
 }
 
-function onePass(town, r, greed) {
+// Works a street or so at a time, handing back between them, so a page can
+// spread it over many frames.
+function* onePass(town, r, greed) {
   const run = newRun(town)
   for (let guard = 0; guard < 200; guard++) {
+    yield
     const bus = busEdges(town, run)
     let best = null
     for (let e = 0; e < EDGES; e++) {
@@ -87,14 +91,20 @@ function onePass(town, r, greed) {
   return run
 }
 
-export function solve(town, { tries = 30, seed = 'bot' } = {}) {
+export function* working(town, { tries = 30, seed = 'bot' } = {}) {
   const r = rng(seed + ':' + town.seed)
   let best = null
   for (let i = 0; i < tries; i++) {
-    const run = onePass(town, r, 0.8 + (i % 4) * 0.2)
+    const run = yield* onePass(town, r, 0.8 + (i % 4) * 0.2)
     const res = scoreRun(town, run)
     if (!best || res.score > best.score) best = { ...res, run, route: run.moves.map((m) => m.d) }
   }
   return best
 }
-
+export function solve(town, opts) {
+  const w = working(town, opts)
+  for (;;) {
+    const { done, value } = w.next()
+    if (done) return value
+  }
+}
