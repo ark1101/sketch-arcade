@@ -22,14 +22,17 @@ const HAIR = ['#5b3420', '#2f2230', '#c9772e', '#8c5a2b', '#e8c25a'],
     ['#f08a4b', '#c45f2a'],
     ['#d64f8a', '#9a3463'],
   ]
+// Everyone keeps the same hair and top from day to day.
+export function looks(name) {
+  const h = hashStr('builder:' + name)
+  const [t, u] = TOP[(h >>> 7) % TOP.length]
+  return { h: HAIR[h % HAIR.length], s: SKIN[(h >>> 3) % SKIN.length], e: PAL.ink, k: '#7a2a24', t, u, p: '#3a4f86' }
+}
 const cast = new Map()
 export function builder(name, pose) {
   const key = name + pose
   if (cast.has(key)) return cast.get(key)
-  const h = hashStr('builder:' + name)
-  const [top, topD] = TOP[(h >> 7) % TOP.length]
-  const skin = SKIN[(h >> 3) % SKIN.length]
-  const dye = { h: HAIR[h % HAIR.length], s: skin, e: PAL.ink, k: '#7a2a24', t: top, u: topD, p: '#3a4f86' }
+  const dye = looks(name)
   const c = makeCanvas(9, 13)
   const g = ctx2d(c)
   const rows = POSES[pose]

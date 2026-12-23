@@ -7,6 +7,7 @@ import { solve } from '../src/solver.js'
 import { trench, within, cost, whereabouts, touches, foresee, outlook, leansOn, sidesHit, MIN_TRENCH } from '../src/plan.js'
 import { newLog, replay, worst, advice } from '../src/report.js'
 import { steps as howSteps } from '../src/howto.js'
+import { looks } from '../src/sprites.js'
 import { bestBefore } from '../src/store.js'
 
 const DAYS = ['2026-12-23', '2026-12-24', '2027-01-08', '2027-03-02']
@@ -132,6 +133,12 @@ test('the results name the wave that did the harm and what to try', () => {
   assert.match(advice({ log, score: 88 }, 90), /90 of digging to spare/)
   Object.assign(log.waves[2], { sea: 2, stream: 10 })
   assert.match(advice({ log, score: 88 }, 90), /^The stream did the worst of it.*Catch it above the castle/)
+})
+
+test('every builder has hair, skin and a top to wear', () => {
+  const names = new Set(Array.from({ length: 80 }, (_, i) => makeBeach('smoke' + i).builder))
+  assert.ok(names.size > 5)
+  for (const name of names) assert.ok(Object.values(looks(name)).every((c) => /^#/.test(c)), name)
 })
 
 test('how to play is a few short lines, with the keys only where there are some', () => {
