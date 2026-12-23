@@ -1,16 +1,20 @@
-// Downhill Line: game flow, live steering, the countdown, ghosts, panels,
-// saving and sharing.
+// Downhill Line: game flow, live steering, the countdown, the racer you're up
+// against, panels, saving and sharing.
 import { makeCourse, AW, AH, GATES } from './course.js'
-import { newRun, step, stepLog, play, scoreOf, hundredths, recorder, headingToward, TPS, LIMIT, MISS, HEADINGS, DOWNHILL, NORMAL, TUCK, BRAKE } from './ski.js'
+import { newRun, step, stepLog, play, scoreOf, hundredths, recorder, TPS, LIMIT, MISS, HEADINGS, DOWNHILL, NORMAL, TUCK, BRAKE, TUCK_SPEED as MAX } from './ski.js'
 import { encodeLog, decodeLog } from './codec.js'
 import { paintGround } from './paint.js'
-import { draw, updateEffects, resetEffects, floatText, burst } from './render.js'
+import { draw, updateEffects, resetEffects, lively, floatText, burst, jolt, passGate, showSign, confetti } from './render.js'
+import { forerunner, clockDown, gapTo, penalties, whereItWent, gains, ahead, brushed, quicker, advice } from './pace.js'
+import { hold, ask } from './steer.js'
+import { STEPS } from './steps.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share, fmt } from './store.js'
-import { sound, unlock, whoosh, scrape, thud, cheer } from './audio.js'
+import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share, fmt } from './store.js'
+import { sound, unlock, whoosh, scrape, thud, cheer, clack } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
+import { howTo, playSteps, nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
 import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
@@ -35,6 +39,9 @@ const ICONS = {
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
   arcade: ['...###...', '...###...', '....#....', '....#....', '....#....', '.#######.', '##.....##', '#########', '.........'],
   stop: ['.........', '.#######.', '.#######.', '.#######.', '.#######.', '.#######.', '.#######.', '.#######.', '.........'],
+  pause: ['.........', '.###.###.', '.###.###.', '.###.###.', '.###.###.', '.###.###.', '.###.###.', '.###.###.', '.........'],
+  tuck: ['.........', '#.......#', '##.....##', '.##...##.', '#.##.##.#', '##.###.##', '.##.#.##.', '..##.##..', '...###...'],
+  brake: ['....#....', '...###...', '...#.#...', '..##.##..', '..#...#..', '.##...##.', '.#.....#.', '##.....##', '#.......#'],
   flag: ['.#.......', '.####....', '.######..', '.####....', '.#.......', '.#.......', '.#.......', '.#.......', '###......'],
   ghost: ['..#####..', '.#######.', '##.###.##', '##.###.##', '#########', '#########', '#########', '##.#.#.##', '#...#...#'],
 }
@@ -69,18 +76,27 @@ let acc = 0,
   introLeft = 0,
   countLeft = 0
 let watching = null // { run, log, i, label, back }
-let ghost = null // { run, label }: a run to race against
+// Who you're up against: a friend's run, your own best here, or the forerunner.
+// { run, clock, score, who, name, ghost }, where `ghost` says whether they ski too.
+let rival = null
+let mine = null // your best result on this mountain so far
 let counted = null,
   retry = false
-let lastFrame = performance.now()
+let lastFrame = performance.now(),
+  drawnAt = 0
 let lastScrape = 0,
   savedAt = 0
+let next = { path: [], fall: null } // where the skis are taking you
+let gap = null // hundredths behind (or ahead, under 0) at the last gate or split
+let marks = null // where a finished run lost and gained
+let endedAt = -1e9 // when the last run finished
 
 // Input: the heading you want, from the pointer while it's held or from the
 // arrow keys; the stance from the keys or the Tuck and Brake buttons.
-let pointer = null // { id, xy }
+let pointer = null // { id, tuck } and what steer.js keeps
 let wantH = DOWNHILL
-let steer = { dir: 0, next: 0 } // an arrow key held: turn a notch every few ticks
+const steerKeys = [] // arrow keys held, the last one pressed leading
+let steerAt = 0 // the tick they next turn a notch
 const stanceKeys = new Set() // 'tuck', 'brake'
 let wantedHook = null // tests can drive the skier: (run) => { h, st }
 
@@ -109,6 +125,10 @@ function load() {
   pointer = null
   counted = mode === 'daily' ? read(keyFor(day)) : null
   if (counted && !validSave(counted)) counted = null
+  mine = null
+  const again = read(AGAIN)
+  if (again?.on === course.seed) mine = quicker(null, play(course, again.log))
+  if (counted?.done && counted.log) mine = quicker(mine, play(course, counted.log))
   reset()
   if (counted?.done && !counted.log) {
     // Finished on the old drawn-line Downhill: that time stands, and this one's for fun.
@@ -119,7 +139,12 @@ function load() {
       run = res.run
       rec = recorder(counted.log)
       wantH = run.want
-      if (counted.done) return finish({ ...res, log: counted.log }, { quiet: true })
+      if (counted.done) {
+        mine = null // it isn't raced against itself
+        rival = pickRival()
+        return finish({ ...res, log: counted.log }, { quiet: true })
+      }
+      look()
       // A run that was cut short picks up where it stopped.
       phase = 'ready'
       render()
@@ -132,6 +157,10 @@ function load() {
   startIntro()
 }
 
+// The best run on the last mountain you skied for fun, so its ghost is there again
+// after a reload: { on, log }.
+const AGAIN = 'downhill:again'
+
 function reset() {
   run = newRun(course)
   rec = recorder()
@@ -139,8 +168,25 @@ function reset() {
   acc = 0
   savedAt = 0
   wantH = DOWNHILL
-  ghost = shared ? { run: shared.result.run, label: 'Their ghost' } : null
+  gap = null
+  marks = null
+  look()
+  rival = pickRival()
 }
+
+// The quicker of your friend's run and your own best, if there is one. Otherwise
+// the forerunner, whose times count but who only skis beside you for practice: a
+// day's first run is skied without a line to follow.
+function pickRival() {
+  const friend = shared?.result
+  const best = quicker(mine, friend)
+  const them = best || forerunner(course)
+  const [who, name] = !best ? ['the forerunner', 'PACE'] : best === friend ? ['your friend', 'THEM'] : ['your best', 'BEST']
+  return { run: them.run, clock: clockDown(them.run), score: them.score, who, name, ghost: !!best || mode === 'practice' || retry }
+}
+
+// Where the skis are heading from here.
+const look = () => (next = ahead(course, wantedHook ? run : { ...run, want: wantH }))
 
 function startIntro() {
   phase = 'intro'
@@ -165,41 +211,44 @@ function artXY(e) {
 
 const live = () => phase === 'ready' || phase === 'count' || phase === 'run'
 
-// Drop in: a countdown at the top, straight on after a pause.
+// Drop in: a countdown, shorter after a pause.
 function begin() {
   if (phase !== 'ready') return
   unlock()
   acc = 0
-  if (run.tick === 0 && !reduced) {
-    phase = 'count'
-    countLeft = 2
-    sound('beep')
-  } else {
-    phase = 'run'
-    whoosh()
-  }
+  phase = 'count'
+  countLeft = run.tick ? 1.5 : 2
+  sound('beep')
   render()
+  // The button that was pressed has gone: leave the keyboard somewhere useful.
+  if (document.activeElement === document.body) canvas.focus({ preventScroll: true })
 }
 
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
-  if (!live() || e.button !== 0) return
+  if (!live() || (e.button !== 0 && e.button !== 2)) return
   try {
     canvas.setPointerCapture(e.pointerId)
   } catch {
     /* a synthetic pointer */
   }
-  pointer = { id: e.pointerId, xy: artXY(e) }
+  pointer = { ...hold(null, artXY(e), run), id: e.pointerId, tuck: e.button === 2 }
   aim()
   begin()
   e.preventDefault()
 })
 canvas.addEventListener('pointermove', (e) => {
   if (!pointer || e.pointerId !== pointer.id) return
-  pointer.xy = artXY(e)
+  // A second mouse button going down or up arrives as a move.
+  pointer = { ...hold(pointer, artXY(e), run), tuck: e.pointerType === 'mouse' && !!(e.buttons & 2) }
   aim()
 })
-const aim = () => (wantH = headingToward(pointer.xy[0] - run.x, pointer.xy[1] - run.y))
+canvas.addEventListener('contextmenu', (e) => live() && e.preventDefault())
+function aim() {
+  const now = ask(pointer, run)
+  if (now.h != null) wantH = now.h
+  return now
+}
 function endPointer(e) {
   if (pointer && e.pointerId === pointer.id) pointer = null
 }
@@ -212,11 +261,13 @@ document.addEventListener('pointerdown', (e) => {
   if (!b || !live()) return
   e.preventDefault()
   stanceKeys.add(b.dataset.hold)
-  b.setAttribute('aria-pressed', 'true')
   begin()
-  const up = () => {
+  showHolds()
+  // Only this finger lets go of it: the other one is busy steering.
+  const up = (u) => {
+    if (u.pointerId !== e.pointerId) return
     stanceKeys.delete(b.dataset.hold)
-    b.setAttribute('aria-pressed', 'false')
+    showHolds()
     removeEventListener('pointerup', up)
     removeEventListener('pointercancel', up)
   }
@@ -226,24 +277,38 @@ document.addEventListener('pointerdown', (e) => {
 
 function wanted() {
   if (wantedHook) return wantedHook(run)
-  if (pointer) aim()
-  else if (steer.dir && run.tick >= steer.next) {
-    wantH = clamp(wantH + steer.dir, 0, HEADINGS.length - 1)
-    steer.next = run.tick + 4
+  let brake = stanceKeys.has('brake'),
+    tuck = stanceKeys.has('tuck')
+  if (pointer) {
+    const now = aim()
+    if (now.brake && !tuck) brake = true
+    // With one finger, holding it well ahead of the skier tucks too.
+    if (pointer.tuck || (coarse && now.far)) tuck = true
+  } else if (steerKeys.length && run.tick >= steerAt) {
+    wantH = clamp(wantH + STEER_KEYS[steerKeys[steerKeys.length - 1]], 0, HEADINGS.length - 1)
+    steerAt = run.tick + 4
   }
-  // On a touch screen a finger held well ahead of the skier tucks, since the
-  // buttons may be out of reach below the hill.
-  const far = coarse && pointer && (pointer.xy[0] - run.x) ** 2 + (pointer.xy[1] - run.y) ** 2 > 80 * 80
-  const st = stanceKeys.has('brake') ? BRAKE : stanceKeys.has('tuck') || far ? TUCK : NORMAL
-  return { h: wantH, st }
+  return { h: wantH, st: brake ? BRAKE : tuck ? TUCK : NORMAL }
+}
+
+// The buttons light up for whatever the skier's doing, however you asked for it.
+function showHolds() {
+  const st = phase === 'run' ? run.stance : NORMAL
+  for (const b of document.querySelectorAll('[data-hold]')) {
+    const on = String(stanceKeys.has(b.dataset.hold) || st === (b.dataset.hold === 'tuck' ? TUCK : BRAKE))
+    if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on)
+  }
+}
+const letGo = () => {
+  pointer = null
+  steerKeys.length = 0
+  stanceKeys.clear()
 }
 
 function pauseRun(on) {
   if (on && phase === 'run') {
     phase = 'paused'
-    pointer = null
-    steer.dir = 0
-    stanceKeys.clear()
+    letGo()
   } else if (!on && phase === 'paused') {
     phase = 'ready'
     begin()
@@ -261,7 +326,9 @@ function tickRun() {
   const seen = run.events.length
   const why = step(course, run, cmd)
   events(run, seen, true)
-  if (why === 'split') splitToast()
+  if (why === 'split') atSplit(run, true)
+  look()
+  showHolds()
   if (run.tick - savedAt >= 60) saveRun()
   if (why === 'done') {
     finish({ ...play(course, rec.log, run.tick), log: rec.log })
@@ -279,23 +346,24 @@ function specialTip() {
 function events(r, seen, loud) {
   for (const ev of r.events.slice(seen)) {
     if (ev.type === 'jump') {
-      floatText(ev.x, ev.y - 12, 'AIR!', '#bfe6ff')
+      floatText(ev.x, ev.y - 26, 'AIR!', '#bfe6ff', 0.9)
       if (loud) whoosh()
     } else if (ev.type === 'land') {
-      burst(ev.x, ev.y, 6)
+      burst(ev.x, ev.y, 12)
       if (loud) sound('tick')
     } else if (ev.type === 'bump') {
+      burst(ev.x, ev.y, 5)
       if (loud) sound('tick')
-    } else if (ev.type === 'gate') {
-      floatText(ev.x, ev.y - 12, 'GATE ' + (ev.i + 1), '#bff5d9')
-      if (loud) sound('gate')
-    } else if (ev.type === 'miss') {
-      floatText(ev.x, ev.y - 12, 'MISSED +' + MISS / 100, '#ffc2c8')
-      if (loud) sound('miss')
+    } else if (ev.type === 'gate' || ev.type === 'miss') {
+      passed(r, ev, loud)
     } else if (ev.type === 'crash') {
-      burst(ev.x, ev.y)
-      floatText(ev.x, ev.y - 12, ev.what === 'net' ? 'INTO THE NET!' : 'WIPEOUT!', '#ffd25c')
-      if (loud) thud()
+      burst(ev.x, ev.y, 34)
+      jolt(3)
+      floatText(ev.x, ev.y - 26, ev.what === 'net' ? 'IN THE NET!' : ev.what === 'rock' ? 'ROCK!' : 'WIPEOUT!', '#ffd25c', 1.8)
+      if (loud) {
+        thud()
+        say('A fall')
+      }
     }
   }
   if (loud && r.skid >= 1 && performance.now() - lastScrape > 400) {
@@ -304,16 +372,43 @@ function events(r, seen, loud) {
   }
 }
 
-function splitToast() {
-  const t = run.splits[run.splits.length - 1]
-  let text = 'Split ' + run.splits.length + ': ' + fmt(hundredths(t))
-  const theirs = ghost?.run.splits[run.splits.length - 1]
-  if (theirs != null) {
-    const d = hundredths(t) - hundredths(theirs)
-    text += d <= 0 ? ' · ' + fmt(-d) + ' ahead' : ' · ' + fmt(d) + ' behind'
+// What a run's missed gates have cost it against the rival's, down to a height.
+const missedBy = (r, y) => penalties(course, r, y) - penalties(course, rival.run, y)
+
+// Level with a gate: through it, through it with a knock, or past it.
+function passed(r, ev, loud) {
+  const gt = course.gates[ev.i]
+  gap = gapTo(rival.clock, r)
+  if (gap != null) gap += missedBy(r, gt.y)
+  if (ev.type === 'miss') {
+    passGate(ev.i, 'missed')
+    floatText((gt.x + ev.x) / 2, ev.y - 26, 'MISSED!', '#ff9aa4', 2)
+    if (loud) {
+      sound('miss')
+      say('Gate ' + (ev.i + 1) + ' missed, ' + MISS / 100 + ' seconds')
+    }
+    return
   }
-  sound('split')
-  toast(text)
+  const close = brushed(gt, ev.x)
+  passGate(ev.i, close ? 'brushed' : 'clean', ev.x < gt.x ? -1 : 1)
+  floatText(gt.x, ev.y - 26, close ? 'CLOSE!' : 'GATE ' + (ev.i + 1), close ? '#ffd25c' : '#8ff5c8', 1.1)
+  if (loud) sound('gate')
+  if (loud && close) clack()
+}
+
+const signed = (d) => (d < 0 ? '−' : d ? '+' : '') + fmt(Math.abs(d))
+
+// Past a timing line: the board comes up with your time and how it compares.
+function atSplit(r, loud) {
+  const i = r.splits.length - 1,
+    t = hundredths(r.splits[i]),
+    theirs = rival.run.splits[i]
+  gap = theirs == null ? null : t - hundredths(theirs) + missedBy(r, course.splits[i])
+  // The canvas's letters have a hyphen for a minus.
+  showSign(course, i, fmt(t), gap == null ? null : { text: signed(gap).replace('−', '-'), ahead: gap <= 0 }, r.x > AW / 2)
+  if (!loud) return
+  sound(gap == null ? 'split' : gap <= 0 ? 'ahead' : 'behind')
+  say('Split ' + (i + 1) + ', ' + fmt(t) + (gap == null ? '' : ', ' + fmt(Math.abs(gap)) + (gap <= 0 ? ' ahead of ' : ' behind ') + rival.who))
 }
 
 function saveRun() {
@@ -326,15 +421,27 @@ function finish(res, { quiet = false } = {}) {
   result = res
   run = res.run
   phase = 'done'
-  pointer = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  letGo()
+  const counts = mode === 'daily' && !retry && !counted?.done
+  if (counts) {
     counted = { log: res.log, tick: run.tick, done: true, score: res.score, time: res.time, misses: res.misses, crashes: res.crashes }
     write(keyFor(day), counted)
   }
+  // Quicker than every daily before it, if there's been one.
+  const before = mode === 'daily' && !retry ? bestBefore(day) : null
+  res.record = !res.dnf && before != null && res.score < before
+  res.beat = !res.dnf && res.score < rival.score
+  res.went = res.dnf ? null : whereItWent(course, res.log, rival.run)
+  marks = res.dnf ? null : gains(run, rival.run)
+  const best = quicker(mine, res)
+  if (!counts && !quiet && best === res) write(AGAIN, { on: course.seed, log: res.log })
+  mine = best
+  endedAt = quiet ? -1e9 : performance.now()
   if (!quiet) {
-    const great = !res.dnf && !res.misses
-    sound(great ? 'good' : res.dnf ? 'bad' : 'okay')
-    if (great) cheer()
+    const clean = !res.dnf && !res.misses
+    sound(res.record ? 'best' : clean ? 'good' : res.dnf ? 'bad' : 'okay')
+    if (clean) cheer()
+    if (!reduced && (res.record || (res.beat && clean))) confetti()
   }
   render()
   if (mode === 'daily' && counted?.done && counted.log && counted.score > 0) board.finished(day, encodeLog(counted.log))
@@ -344,6 +451,7 @@ function finish(res, { quiet = false } = {}) {
 
 function watch(src, label) {
   watching = { run: newRun(course), log: src.log, i: 0, label, back: phase }
+  gap = null
   resetEffects()
   phase = 'watch'
   speed = 1
@@ -355,6 +463,7 @@ function tickWatch(loud) {
   let why
   ;[w.i, why] = stepLog(course, w.run, w.log, w.i)
   events(w.run, seen, loud)
+  if (why === 'split') atSplit(w.run, loud)
   if (why === 'done' || w.run.done) {
     stopWatching()
     return true
@@ -369,20 +478,44 @@ function stopWatching() {
   render()
 }
 
-// The ghost at the same moment of its run as ours.
-function ghostAt(tick) {
-  if (!ghost || phase === 'watch' || phase === 'intro') return null
-  const tr = ghost.run.trail
-  if (!tr.length) return null
-  const f = tr[Math.max(0, Math.min(tr.length - 1, tick - 1))]
-  if (tick === 0) return { x: course.start[0], y: course.start[1], hx: 0, hy: 1, lean: 0, s: 0, down: 0 }
-  return { x: f[0], y: f[1], hx: f[2], hy: f[3], lean: 0, s: 1, down: f[4] === 2 ? 1 : 0 }
+// The other racer at the same moment of their run as ours, `part` of the way to the
+// next tick. They ski beside you if they're there to be raced, and beside a replay
+// of your own run, to show where it went.
+const MY_RUN = 'Your run'
+function ghostAt(tick, part) {
+  if (phase === 'watch' ? watching.label !== MY_RUN : !rival.ghost || phase === 'intro' || phase === 'done') return null
+  const tr = rival.run.trail
+  const at = (k) => tr[clamp(k, 0, tr.length - 1)]
+  if (!tick) return { x: course.start[0], y: course.start[1], hx: 0, hy: 1, lean: 0, s: 0, name: rival.name }
+  const [x0, y0, ax, ay] = at(tick - 2),
+    [x, y, hx, hy, flag] = at(tick - 1)
+  const p = flag === 2 ? 1 : part
+  return { x: x0 + (x - x0) * p, y: y0 + (y - y0) * p, hx, hy, lean: ax * hy - ay * hx, s: Math.hypot(x - x0, y - y0), down: flag === 2 ? 20 : 0, air: flag === 3 ? 7 : 0, airT: 14, name: rival.name }
 }
 
 // ---------- the loop ----------
 
+// Between two ticks the skier is drawn part of the way along.
+function between(r, part) {
+  const n = r.trail.length
+  if (n < 2 || r.down || r.done) return r
+  const [x0, y0] = r.trail[n - 2],
+    [x, y] = r.trail[n - 1]
+  return { ...r, x: x0 + (x - x0) * part, y: y0 + (y - y0) * part }
+}
+// Over the line they slide on a little and pull up. It's only for show: the clock
+// stopped at the line.
+function pulledUp(r, since) {
+  if (r.finish == null) return r
+  const slide = since > 0.9 || reduced ? 1 : 1 - (1 - since / 0.9) ** 2
+  return { ...r, x: r.x + r.hx * 6 * slide, y: Math.min(r.y + 8 * slide, AH - 9), stance: NORMAL, lean: 0, s: 1 }
+}
+
+const LAMPS = { 3: 1, 2: 2, 1: 3, 'GO!': 4 }
+const BIG_TIME = 2.6 // seconds the time stays up large at the finish
 let panelTimer = 0
 function frame(now) {
+  requestAnimationFrame(frame)
   const dt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
   if (phase === 'intro') {
@@ -410,35 +543,59 @@ function frame(now) {
       renderRibbon()
     }
   }
+  const moving = phase === 'run' || phase === 'watch'
+  const since = (now - endedAt) / 1000
+  // Standing still, only the flags, the lift and the snow move: a dozen pictures a
+  // second does them, and one now and then if nothing should move at all.
+  const busy = moving || phase === 'count' || phase === 'intro' || lively() || since < 5
+  if (!busy && now - drawnAt < (reduced ? 1000 : 80)) return
+  const passed = Math.min(0.1, (now - drawnAt) / 1000)
+  drawnAt = now
   const shown = phase === 'watch' ? watching.run : run
+  const count = phase !== 'count' ? null : countLeft > 1.5 ? '3' : countLeft > 1 ? '2' : countLeft > 0.5 ? '1' : 'GO!'
   const view = {
     course,
     ground,
     run: shown,
-    ghost: ghostAt(shown.tick),
+    at: phase === 'done' ? pulledUp(run, since) : moving ? between(shown, acc) : shown,
+    ghost: ghostAt(shown.tick, moving ? acc : 1),
     now: now / 1000,
-    moving: phase === 'run' || phase === 'watch',
+    moving,
+    done: phase === 'done',
+    cheering: phase === 'done' && !result.dnf && since < 5,
     planning: phase === 'ready' || phase === 'count',
-    live: phase !== 'watch' && phase !== 'done' && phase !== 'intro',
-    want: phase === 'watch' ? watching.run.want : run.want,
-    overlays: true,
+    live: phase === 'run' || phase === 'paused',
+    want: wantedHook ? run.want : wantH,
+    path: phase === 'watch' ? null : next.path,
+    fall: next.fall,
+    doing: phase === 'run' && next.fall && next.path.length < 9 ? 'wobble' : phase === 'done' && !result.dnf && !result.misses && since > 0.5 ? 'cheer' : null,
+    marks: phase === 'done' && since > BIG_TIME ? marks : null,
+    lamps: count ? LAMPS[count] : phase === 'run' && run.tick < TPS ? 4 : 0,
     reduced,
-    label: labelNow(),
-    countdown: phase === 'count' ? (countLeft > 1.5 ? '3' : countLeft > 1 ? '2' : countLeft > 0.5 ? '1' : 'GO!') : null,
+    label: labelNow(since),
+    countdown: count,
   }
-  updateEffects(dt, view)
+  updateEffects(passed, view)
   draw(g, view)
-  requestAnimationFrame(frame)
 }
 
-function labelNow() {
+function labelNow(since) {
   if (phase === 'intro') return { text: course.name.toUpperCase() }
   if (phase === 'done') {
     if (result.dnf) return { text: 'DID NOT FINISH', color: '#ffd6d0', bg: '#6b2a2a' }
+    const d = result.score - rival.score
+    if (since < BIG_TIME)
+      return {
+        big: true,
+        text: fmt(result.score),
+        color: result.misses ? '#ffb0b8' : '#ffe27a',
+        sub: result.record ? 'YOUR FASTEST YET!' : fmt(Math.abs(d)) + (d <= 0 ? ' AHEAD OF ' : ' BEHIND ') + rival.who.toUpperCase(),
+        subColor: d <= 0 || result.record ? '#8ff5c8' : '#ffffff',
+      }
     return { text: fmt(result.score) + (result.misses ? ' WITH PENALTY' : ''), color: '#fff4c8', bg: result.misses ? '#6b4a2a' : '#2c3a73' }
   }
   if (phase === 'watch') return { text: watching.label.toUpperCase() }
-  if (phase === 'paused') return { text: 'PAUSED' }
+  if (phase === 'paused' || (phase === 'ready' && run.tick)) return { text: 'PAUSED' }
   return null
 }
 
@@ -459,50 +616,102 @@ function renderBar() {
   $('#modes').innerHTML = mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Today', 'small') + btn('newpractice', 'New run', 'small')
 }
 
+// Writes a part of the page only when it has changed.
+const written = new Map()
+function put(id, html) {
+  if (written.get(id) === html) return
+  written.set(id, html)
+  $(id).innerHTML = html
+}
+
 function renderRibbon() {
   const r = phase === 'watch' ? watching.run : run
-  $('#place').textContent = course.name
-  $('#clock').textContent = fmt(hundredths(r.finish ?? r.tick))
+  const racing = phase === 'run' || phase === 'watch' || phase === 'count' || phase === 'paused'
+  put('#place', esc(course.name))
+  put('#clock', phase !== 'done' ? fmt(hundredths(r.finish ?? r.tick)) : result.dnf ? 'DNF' : fmt(result.score))
+  // On a phone the board is out of sight below, so the ribbon carries what counts.
+  put('#pips', racing ? r.gates.map((st) => `<i class="${st || ''}"></i>`).join('') : '')
+  put('#kmh', racing ? `${r.down || !r.tick ? 0 : kmh(r.s)}<small> km/h</small>` : '')
+  put('#gap', racing && gap != null ? `<span class="${gap <= 0 ? 'ahead' : 'behind'}">${signed(gap)}</span>` : '')
+  $('#ribbon').classList.toggle('racing', racing)
 }
 
 function renderBoard() {
   const r = phase === 'watch' ? watching.run : run
   const s = scoreOf(r)
   const next = r.gates.findIndex((x) => x == null)
-  const marks = r.gates
+  const gates = r.gates
     .map((st, i) => `<i class="stage ${st === 'ok' ? 'ok' : st === 'miss' ? 'miss' : i === next ? 'now' : ''}">${i + 1}</i>`)
     .join('')
-  const pct = Math.round((r.s / 2.6) * 100)
-  const ghostRun = phase === 'watch' ? null : ghost?.run
-  const splits = course.splits
-    .map((_, i) => {
-      const t = r.splits[i]
-      if (t == null) return `<span class="split">S${i + 1} <b>–</b></span>`
-      const theirs = ghostRun?.splits[i]
-      let diff = ''
-      if (theirs != null) {
-        const d = hundredths(t) - hundredths(theirs)
-        diff = ` <em class="${d <= 0 ? 'ahead' : 'behind'}">${d <= 0 ? '−' : '+'}${fmt(Math.abs(d))}</em>`
-      }
-      return `<span class="split">S${i + 1} <b>${fmt(hundredths(t))}</b>${diff}</span>`
+  const pct = r.down || !r.tick ? 0 : Math.min(100, Math.round((r.s / MAX) * 100))
+  // Each split, and the line itself once you're over it, against the other run.
+  const times = course.splits.map((y, i) => ['S' + (i + 1), r.splits[i], rival.run.splits[i], y])
+  if (r.finish != null) times.push(['End', r.finish, rival.run.finish, AH])
+  const splits = times
+    .map(([name, t, theirs, y]) => {
+      if (t == null) return `<span class="split">${name} <b>–</b></span>`
+      const d = theirs == null ? null : hundredths(t) - hundredths(theirs) + missedBy(r, y)
+      return `<span class="split">${name} <b>${fmt(hundredths(t))}</b>${d == null ? '' : ` <em class="${d <= 0 ? 'ahead' : 'behind'}">${signed(d)}</em>`}</span>`
     })
     .join('')
-  const head = phase === 'done' ? (result.dnf ? 'DNF' : fmt(result.score)) : ''
-  $('#board').innerHTML = `<div class="board-head"><span>${esc(course.name)}</span><strong>${head}<small>${phase === 'done' && !result.dnf ? 's' : ''}</small></strong></div>
+  const time = phase === 'done' ? (result.dnf ? 'DNF' : fmt(result.score)) : fmt(hundredths(r.finish ?? r.tick))
+  put(
+    '#board',
+    `<div class="board-head"><span>${esc(course.name)}<br /><b>${rival.who} ${fmt(rival.score)}</b></span><strong>${time}<small>${phase === 'done' && result.dnf ? '' : 's'}</small></strong></div>
 <ul>
-<li><span class="lbl">Speed</span><span class="bar"><i style="width:${r.down ? 0 : pct}%"></i></span><b>${r.down ? 0 : kmh(r.s)}<small> km/h</small></b></li>
-<li><span class="lbl">Gates</span><span class="stages">${marks}</span></li>
+<li><span class="lbl">Speed</span><span class="bar"><i style="width:${pct}%"></i></span><b>${r.down || !r.tick ? 0 : kmh(r.s)}<small> km/h</small></b></li>
+<li><span class="lbl">Gates</span><span class="stages">${gates}</span></li>
 <li><span class="lbl">Splits</span><span class="splits">${splits}</span></li>
 <li><span class="lbl">Falls</span><span class="falls">${s.crashes ? '✕'.repeat(Math.min(8, s.crashes)) : 'none'}</span><b></b></li>
-</ul>`
+</ul>`,
+  )
 }
 
 const speedRow = (end) =>
   `<div class="row speeds" role="group" aria-label="Speed">${[0.5, 1, 2]
     .map((v) => btn('speed', v === 0.5 ? '½×' : v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`))
     .join('')}${end ? btn('skip', 'End', 'small', 'ff') : ''}</div>`
-const holdRow = () =>
-  `<div class="row holds">${btn('hold', 'Tuck', '', 'next', 'data-hold="tuck" aria-pressed="false"').replace('data-act="hold"', '')}${btn('hold', 'Brake', '', 'stop', 'data-hold="brake" aria-pressed="false"').replace('data-act="hold"', '')}</div>`
+const holdBtn = (kind, label) => `<button type="button" class="btn" data-hold="${kind}" aria-pressed="false">${icon(kind)}${label}</button>`
+const holdRow = () => `<div class="row holds">${holdBtn('tuck', 'Tuck')}${holdBtn('brake', 'Brake')}</div>`
+
+// Swaps the buttons over, but leaves Tuck and Brake where they are if both sets have
+// them: a thumb may be holding one as the race starts.
+function putControls(html) {
+  const box = $('#controls'),
+    old = box.querySelector('.holds')
+  const draft = document.createElement('div')
+  draft.innerHTML = html
+  const same = draft.querySelector('.holds')
+  if (!old || !same) return (box.innerHTML = html)
+  const kids = [...draft.children],
+    at = kids.indexOf(same)
+  for (const c of [...box.children]) if (c !== old) c.remove()
+  old.before(...kids.slice(0, at))
+  old.after(...kids.slice(at + 1))
+  showHolds()
+}
+
+const CAUSES = { gates: 'Missed gates', fall: 'Falls', brake: 'Braking', skid: 'Skidding', powder: 'Deep powder', line: 'Your line' }
+// Where the time went against the other run, the biggest loss first.
+function wentHTML(r) {
+  const rows = Object.entries(r.went ? { gates: missedBy(r.run, AH), ...r.went.lost } : {})
+    .filter(([, v]) => Math.abs(v) >= 5)
+    .sort((a, b) => b[1] - a[1])
+  if (!rows.length) return ''
+  const most = Math.max(...rows.map(([, v]) => Math.abs(v)))
+  return `<div class="went"><p>${r.score <= rival.score ? 'Where you gained on' : 'Where you lost time to'} ${rival.who}</p><ul>${rows
+    .map(([k, v]) => `<li class="${v <= 0 ? 'ahead' : 'behind'}"><span>${CAUSES[k]}</span><i><i style="width:${Math.max(4, Math.round((Math.abs(v) / most) * 100))}%"></i></i><b>${signed(v)}</b></li>`)
+    .join('')}</ul></div>`
+}
+
+function verdictOf(r) {
+  if (r.dnf) return 'Did not finish'
+  if (target != null && r.score < target) return 'Fastest down!'
+  if (r.record) return 'Your fastest yet!'
+  if (r.beat) return rival.name === 'BEST' ? 'A new best!' : 'Quicker than the pace!'
+  if (r.misses) return r.misses === 1 ? 'Missed a gate' : 'Missed ' + r.misses + ' gates'
+  return r.crashes ? 'Down in one piece' : 'Clean run'
+}
 
 function renderPanel() {
   let html = '',
@@ -510,45 +719,57 @@ function renderPanel() {
     note = ''
   const who = esc(course.racer)
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(course.name)}</p><h2>Drop in</h2><p class="lede">${GATES} gates, two timing splits and the clock. ${who} skis wherever you draw.</p>${specialTip()}`
+    html = `<p class="kicker">${esc(course.name)}</p><h2>Drop in</h2><p class="lede">${GATES} gates, two timing splits and the clock. ${who} skis wherever you point.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'count' || phase === 'run' || phase === 'paused') {
     const fresh = run.tick === 0
+    const pace = `Time to beat: ${fmt(rival.score)}, ${rival.who}`
     const challenge = shared && fresh ? `<p class="tip"><b>Beat ${fmt(shared.result.score)}.</b> Their ghost races you down. ${shared.result.misses ? 'They missed ' + shared.result.misses + '.' : 'They made every gate.'}</p>` : ''
     if (phase === 'ready' && fresh)
-      html = `<p class="kicker">At the start</p><h2>Drop in</h2><p class="lede">${
+      html = `<p class="kicker">${pace}</p><h2>Drop in</h2><p class="lede">${
         coarse
-          ? `Hold your finger where you want ${who} to go: they point that way and turn as hard as the snow lets them. Hold your finger far ahead (or <b>Tuck</b>) for speed, and <b>Brake</b> to slow down.`
+          ? `Hold a finger on the snow where you want ${who} to go. With your other thumb, <b>Tuck</b> on the straights and <b>Brake</b> before a turn you won’t make.`
           : `Hold the mouse button where you want ${who} to go, or steer with ← and →. Hold ↓ to tuck for speed and ↑ to snowplough.`
-      } Point too sharply at speed and the skis come round in a skid.</p>${specialTip()}${challenge}`
-    else if (phase === 'ready') html = `<p class="kicker">Paused at ${fmt(hundredths(run.tick))}</p><h2>Pick up where you left off</h2><p class="lede">Steer or press Go and ${who} carries straight on.</p>`
-    else if (phase === 'paused') html = `<p class="kicker">${fmt(hundredths(run.tick))}</p><h2>Paused</h2><p class="lede">The clock is stopped.</p>`
-    else html = `<p class="kicker">${run.gates.filter((x) => x).length} of ${GATES} gates</p><h2>Go, ${who}!</h2><p class="lede">Straight down the fall line is quickest. Tuck on the long stretches; ease into the turns.</p>`
-    controls =
-      phase === 'ready' ? btn('go', fresh ? 'Drop in' : 'Go', 'primary', 'play') : phase === 'paused' ? btn('resume', 'Resume', 'primary', 'play') : holdRow() + btn('pause', 'Pause', '', 'stop', phase === 'run' ? '' : 'disabled')
-    if (phase === 'ready' && coarse) controls += holdRow()
+      } The orange dots show where the skis are taking you.</p>${specialTip()}${challenge}`
+    else if (phase === 'ready') html = `<p class="kicker">Paused at ${fmt(hundredths(run.tick))}</p><h2>Pick up where you left off</h2><p class="lede">Steer or press Go, and after a short count ${who} carries straight on.</p>`
+    else if (phase === 'paused') html = `<p class="kicker">${fmt(hundredths(run.tick))}</p><h2>Paused</h2><p class="lede">The clock is stopped. You get a short count before it starts again.</p>`
+    else html = `<p class="kicker">${pace}</p><h2>Go, ${who}!</h2><p class="lede">Straight down the fall line is quickest. Tuck on the long stretches; ease into the turns.</p>`
+    const live = phase === 'count' || phase === 'run'
+    controls = coarse || live ? holdRow() : ''
+    if (phase === 'ready') controls += btn('go', fresh ? 'Drop in' : 'Go', 'primary', 'play')
+    else if (phase === 'paused') controls += btn('resume', 'Resume', 'primary', 'play')
+    else controls += btn('pause', 'Pause', '', 'pause', phase === 'run' ? '' : 'disabled')
     if (shared && fresh && phase === 'ready') controls += btn('watchshared', 'Watch their run', '', 'eye')
-    note = `<div class="legend"><span><i class="mom"></i>Where you're steering</span><span><i class="ice"></i>Ice</span><span><i class="powder"></i>Powder</span></div>`
+    note = `<div class="legend"><span><i class="mom"></i>Where you’re heading</span><span><i class="ice"></i>Ice: no grip</span><span><i class="powder"></i>Powder: slow</span></div>`
   } else if (phase === 'watch') {
-    html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">The whole run, top to bottom.</p>`
+    html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">${watching.label === MY_RUN ? `The whole run, with ${rival.who} alongside.` : 'The whole run, top to bottom.'}</p>`
     controls = speedRow(true) + btn('stopwatch', 'Stop watching', '', 'stop')
   } else if (phase === 'done') {
     const r = result
     const kick = retry ? 'Just for fun' : mode === 'practice' ? 'Practice' : prettyDay(day)
-    const beat = target != null && !r.dnf && r.score < target
-    const verdict = r.dnf ? 'Did not finish' : beat ? 'Fastest down!' : r.misses ? (r.misses === 1 ? 'Missed a gate' : 'Missed gates') : r.crashes ? 'Down in one piece' : 'Clean run'
-    html = `<p class="kicker ${r.dnf || r.misses ? 'gold' : ''}">${kick}${r.crashes ? ' · ' + r.crashes + (r.crashes === 1 ? ' fall' : ' falls') : ''}</p><h2>${verdict}</h2>
-<div class="ledger"><div><span>Run time${r.crashes ? ' · ' + r.crashes + (r.crashes === 1 ? ' fall' : ' falls') : ''}</span><span>${r.dnf ? 'DNF' : fmt(r.time)}</span></div><div><span>Missed gates · ${r.misses} × ${fmt(MISS)}</span><span>+${fmt(r.misses * MISS)}</span></div><div class="sum"><span>Your time</span><span>${r.dnf ? 'DNF' : fmt(r.score)}</span></div>${
-      retry && counted?.done ? `<div><span>Your counted run</span><span>${fmt(counted.score)}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${fmt(target)}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
+    const how = r.crashes ? r.crashes + (r.crashes === 1 ? ' fall' : ' falls') : r.misses || r.dnf ? '' : 'every gate, no falls'
+    const d = r.score - rival.score
+    const row = (a, b, cls = '') => `<div class="${cls}"><span>${a}</span><span>${b}</span></div>`
+    const rows = [
+      r.misses && row('Run time', r.dnf ? 'DNF' : fmt(r.time)),
+      r.misses && row(`${r.misses} missed ${r.misses === 1 ? 'gate' : 'gates'}`, '+' + fmt(r.misses * MISS)),
+      row('Your time', r.dnf ? 'DNF' : fmt(r.score), 'sum'),
+      !r.dnf && row(`${rival.who[0].toUpperCase() + rival.who.slice(1)} · ${fmt(rival.score)}`, signed(d), d <= 0 ? 'ahead' : 'behind'),
+      retry && counted?.done && counted.score !== rival.score && row('Your counted run', fmt(counted.score)),
+      target != null && target !== rival.score && row('To beat', fmt(target)),
+    ]
+    html = `<p class="kicker ${r.dnf || r.misses ? 'gold' : ''}">${kick}${how && ' · ' + how}</p><h2>${verdictOf(r)}</h2>
+<div class="ledger">${rows.filter(Boolean).join('')}</div>
+<p class="tip">${advice(r, r.went)}</p>${wentHTML(r)}${mode === 'daily' ? board.line(day) + nextMachine('downhill', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Ski again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New run', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
-    note = mode === 'daily' ? `<span>A new run at midnight. ${retry ? 'Only your first run counts. ' : ''}Ski again to race your own ghost.</span>` : '<span>Ski again to race your own ghost.</span>'
+    const line = r.dnf ? '' : `<div class="legend"><span><i class="slow"></i>Slower than ${rival.who}</span><span><i class="quick"></i>Quicker</span></div>`
+    note = `<div>${line}<p>${mode === 'daily' ? `A new run at midnight. ${retry ? 'Only your first run counts. ' : ''}` : ''}Ski again to race your own best.</p></div>`
   }
-  $('#call').innerHTML = html
-  $('#controls').innerHTML = controls
-  $('#note').innerHTML = note
+  put('#call', html)
+  putControls(controls)
+  put('#note', note)
   $('#note').hidden = !note
 }
 
@@ -559,6 +780,11 @@ let picturing = false
 async function showPicture() {
   if (picturing || !result) return
   picturing = true
+  // The mountain once it's settled, with your line coloured in, and not the big
+  // time and the confetti on their way past.
+  endedAt = drawnAt = -1e9
+  resetEffects()
+  await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
   const pic = await makePicture({
     source: canvas,
     title: ['Downhill ', 'Line'],
@@ -569,7 +795,7 @@ async function showPicture() {
     unit: result.dnf ? '' : 'SEC',
     detail: [course.gates.length - result.misses + ' of ' + course.gates.length + ' gates', result.crashes ? result.crashes + (result.crashes === 1 ? ' fall' : ' falls') : 'No falls'],
     file: 'downhill-' + (mode === 'daily' ? day : 'practice-' + seedId) + '.png',
-    alt: 'The finish of your run' + (result.dnf ? '.' : ', in ' + fmt(result.score) + ' seconds.'),
+    alt: 'The mountain after your run' + (result.dnf ? '.' : ', in ' + fmt(result.score) + ' seconds, with your line drawn down it.'),
     text: 'Downhill Line · ' + (mode === 'daily' ? prettyDay(day) : 'Practice'),
   }).catch(() => null)
   picturing = false
@@ -611,16 +837,23 @@ sheet.addEventListener('click', (e) => {
 
 function help() {
   write('downhill:seen-help', true)
-  open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
-<p><b>Race to the bottom.</b> Ski from the start hut, through seven gates in order, to the finish. Lowest time wins.</p>
-<p><b>Steer live.</b> Hold the mouse button or your finger where you want the skier to go, or use ← and →. Hold ↓ (or Tuck) to tuck for speed, ↑ (or Brake) to snowplough.</p>
-<p><b>Speed.</b> The skier speeds up pointing down the hill and slows going across it. Steep pitches have tight contour lines; flats have none, so carry your speed into them.</p>
+  open(
+    howTo(
+      STEPS,
+      `<p><b>Race to the bottom.</b> Ski from the start house, through seven gates in order, to the finish. Lowest time wins.</p>
+<p><b>Steer live.</b> Hold the mouse button or your finger where you want the skier to go, or use ← and →. Hold it back up the hill to swing across and stop. The orange dots show where the skis are taking you, and turn red if that’s into a fall.</p>
+<p><b>Tuck and brake.</b> Hold ↓, the right mouse button or Tuck for speed, and ↑ or Brake to snowplough. On a touch screen a finger held well ahead of the skier tucks too.</p>
+<p><b>Speed.</b> The skier speeds up pointing down the hill and slows going across it. Steep pitches lie in shade, with tight contour lines; flats are bright, so carry your speed into them.</p>
 <p><b>Turning.</b> The faster you go, the wider you turn, and a tuck turns wider still. Point sharply and the skis come round in a skid that scrubs speed. On ice you can hardly turn at all. Powder slows you right down.</p>
-<p><b>Falls.</b> A tree, a rock or the net puts you down for about two seconds. Two timing splits show how you're doing against a ghost.</p>
-<p><b>Gates.</b> Pass between the two flags. A missed gate adds ${MISS / 100} seconds.</p>
-<p><b>Ghosts.</b> Share your run and your friend races your ghost. Ski again to race your own.</p>
+<p><b>Falls.</b> A tree, a rock or the net puts you down for a second and a half, and you start again from a standstill.</p>
+<p><b>Gates.</b> Pass between the two flags. Knocking a pole costs nothing, but a missed gate adds ${MISS / 100} seconds.</p>
+<p><b>The pace.</b> A forerunner opens every course, and theirs is the first time to beat. Two timing lines show how far ahead or behind you are.</p>
+<p><b>Ghosts.</b> Share your run and your friend races your ghost. Ski again to race your own best.</p>
 <p><b>Daily.</b> Everyone skis the same run each day, and only your first try counts. Practice runs never run out.</p>
-<p><b>Keys.</b> ← → steer, ↓ tucks, ↑ brakes, Enter drops in, Esc or P pauses.</p>`)
+<p><b>Keys.</b> ← → steer, Space points straight down, ↓ tucks, ↑ brakes, Enter drops in, Esc or P pauses.</p>`,
+    ),
+  )
+  playSteps($('#sheet-body'), STEPS)
 }
 
 function stats() {
@@ -652,6 +885,9 @@ function toast(text) {
   toast.timer = setTimeout(() => (el.hidden = true), 2600)
 }
 
+// For screen readers: what the picture shows as it happens.
+const say = (text) => ($('#said').textContent = text)
+
 const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick'), old: 'downhill:sound' })
 
 // ---------- actions ----------
@@ -680,20 +916,16 @@ document.addEventListener('click', (e) => {
     case 'share':
       return shareRun()
     case 'watchmine':
-      return result?.log && watch({ log: result.log }, 'Your run')
+      return result?.log && watch({ log: result.log }, MY_RUN)
     case 'watchshared':
       return shared && watch(shared, 'Their run')
     case 'stopwatch':
       return stopWatching()
-    case 'retry': {
-      const mine = result && !result.dnf ? { run: result.run, label: 'Your ghost' } : null
+    case 'retry':
       retry = mode === 'daily'
       resetEffects()
       reset()
-      // Race your own ghost, unless a friend's is the one to beat.
-      if (mine && (!ghost || mine.run.finish < ghost.run.finish)) ghost = mine
       return toReady()
-    }
     case 'practice':
       location.hash = '#practice'
       return
@@ -717,21 +949,28 @@ document.addEventListener('click', (e) => {
 const STEER_KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }
 const STANCE_KEYS = { ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake' }
 document.addEventListener('keydown', (e) => {
-  if (sheet.open || e.target.closest?.('input, textarea')) return
+  if (sheet.open || e.target.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+  const onButton = e.target.closest?.('button, a')
   if (STEER_KEYS[e.code] && live()) {
     e.preventDefault()
     if (e.repeat) return
     // A notch now, then another every few ticks while it's held.
-    const dir = STEER_KEYS[e.code]
-    wantH = clamp(wantH + dir, 0, HEADINGS.length - 1)
-    steer = { dir, next: run.tick + 6 }
+    wantH = clamp(wantH + STEER_KEYS[e.code], 0, HEADINGS.length - 1)
+    steerKeys.push(e.code)
+    steerAt = run.tick + 6
     pointer = null
+    look()
     begin()
   } else if (STANCE_KEYS[e.code] && live()) {
     e.preventDefault()
     stanceKeys.add(STANCE_KEYS[e.code])
     begin()
-  } else if (e.key === 'Enter' && phase === 'ready' && !e.target.closest?.('button')) {
+  } else if (e.code === 'Space' && live() && !onButton) {
+    e.preventDefault()
+    wantH = DOWNHILL
+    pointer = null
+    begin()
+  } else if (e.key === 'Enter' && phase === 'ready' && !onButton) {
     e.preventDefault()
     begin()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
@@ -740,13 +979,13 @@ document.addEventListener('keydown', (e) => {
   }
 })
 document.addEventListener('keyup', (e) => {
-  if (STEER_KEYS[e.code] === steer.dir) steer.dir = 0
+  // Let go of one arrow with the other still down, and that one takes over.
+  const k = steerKeys.indexOf(e.code)
+  if (k >= 0) steerKeys.splice(k, 1)
   if (STANCE_KEYS[e.code]) stanceKeys.delete(STANCE_KEYS[e.code])
 })
 window.addEventListener('blur', () => {
-  pointer = null
-  steer.dir = 0
-  stanceKeys.clear()
+  letGo()
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
@@ -773,6 +1012,7 @@ function loadAndWatch() {
 const board = makeBoard({ game: 'downhill', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has skied today’s course yet.' })
 
 window.addEventListener('hashchange', loadAndWatch)
+listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
@@ -789,8 +1029,9 @@ if (!read('downhill:seen-help')) {
 
 // For tests and the curious.
 window.__downhill = {
-  state: () => ({ phase, mode, day, tick: run.tick, log: rec.log.length, want: run.want, stance: run.stance, gates: run.gates.slice(), splits: run.splits.length, crashes: run.crashes, score: result?.score ?? null, skier: [run.x, run.y], ghost: !!ghost }),
+  state: () => ({ phase, mode, day, tick: run.tick, log: rec.log.length, want: run.want, stance: run.stance, gates: run.gates.slice(), splits: run.splits.length, crashes: run.crashes, score: result?.score ?? null, skier: [run.x, run.y], ghost: rival.ghost }),
   drive: (fn) => (wantedHook = fn),
+  rival: () => rival,
   go: () => begin(),
   course: () => course,
   run: () => run,

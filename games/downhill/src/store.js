@@ -23,6 +23,11 @@ export function history() {
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : -1))
 }
+// The quickest daily from any earlier day, or null if this is the first.
+export function bestBefore(day) {
+  const past = history().filter((p) => p.day < day)
+  return past.length ? Math.min(...past.map((p) => p.score)) : null
+}
 export function streak(days, today) {
   const set = new Set(days)
   let day = set.has(today) ? today : dayShift(today, -1),
