@@ -730,7 +730,9 @@ function tellBetter() {
   el.innerHTML =
     better.score > result.score
       ? `<p>A careful swim here gets <b>${better.home} home</b> for <b>${better.score}</b>.</p>${btn('watchbetter', 'Watch it', 'small', 'eye')}`
-      : `<p>We tried a careful swim here too, and it only made <b>${better.score}</b>. Yours is better.</p>`
+      : better.score === result.score
+        ? `<p>A careful swim here makes <b>${better.score}</b> too. Level!</p>`
+        : `<p>We tried a careful swim here too, and it only made <b>${better.score}</b>. Yours is better.</p>`
 }
 
 // ---------- sharing, sheets, toasts ----------

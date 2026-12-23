@@ -841,7 +841,7 @@ function showHint() {
   if (phase !== 'done' || bossAt) return
   const go = hint?.tries ?? 0
   if (go >= BOSS.length || hint?.score >= result.score + 150) {
-    if (hint.score > result.score) return watch(hint.log, 'The boss’s fight')
+    if (hint.score >= result.score) return watch(hint.log, 'The boss’s fight')
     return toast('You beat the crew boss’s best fight (' + hint.score + '). Nothing to teach you here.')
   }
   bossAt = go + 1
