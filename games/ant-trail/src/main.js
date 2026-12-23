@@ -1,9 +1,10 @@
 // Ant Trail: game flow, drawing the scent trails, panels, saving and sharing.
-import { makeField, blockedAt, AW, AH, ANTS, FOODS } from './field.js'
+import { makeField, blockedAt, segDist2, AW, AH, ANTS, FOODS } from './field.js'
 import { newColony, setTrail, step, play, scoreOf, TPS, LIMIT, MAX_POINTS } from './colony.js'
 import { encodeSteps, decodeSteps, simplify } from './codec.js'
 import { paintGround } from './paint.js'
-import { draw, updateEffects, resetEffects, floatText, burst, lightning, crumbOf } from './render.js'
+import { draw, updateEffects, resetEffects, settled, floatText, burst, lightning, crumbOf } from './render.js'
+import { forecast, troubles, inWords, clock } from './insight.js'
 import { NAMES, ends, near, checkTrail, foodName, isArrow, nudge, under, bearing } from './pen.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
@@ -45,10 +46,6 @@ const icon = (name, size = 18) =>
 const btn = (act, label, cls = '', ico = '', attrs = '') =>
   `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs}>${ico ? icon(ico) : ''}${label}</button>`
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-const mmss = (ticks) => {
-  const s = Math.max(0, Math.ceil(ticks / TPS))
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
-}
 
 // ---------- state ----------
 
@@ -73,6 +70,8 @@ let acc = 0,
   speed = 2,
   speedPicked = false,
   introLeft = 0
+let guess = null, // the ants' own idea of how the trails as drawn will go: { job, w, marks }
+  notice = null // a few words across the top of the map: { text, color, until }
 let watching = null // { colony, steps, k, label, back }
 let counted = null,
   retry = false
@@ -150,8 +149,9 @@ function toPlan({ quiet = false } = {}) {
   editing = allowed[0]
   if (!quiet && lastStop === 'food') {
     sound('found')
-    toast('An ant found ' + FOODS[field.food.kind].name + '! Now lay the trail home.')
-  } else if (!quiet && lastStop === 'rain') toast('Rain! New puddles. Fix your trails, or carry on.')
+    announce('AN ANT FOUND ' + foodName(field).toUpperCase() + '!', '#ffd9e3', 3)
+  } else if (!quiet && lastStop === 'rain') announce('HERE COMES THE RAIN!', '#bfe8ff', 3)
+  foresee()
   render()
 }
 
@@ -209,8 +209,54 @@ function clearDraft() {
 // The trail being drawn has changed.
 function drawn() {
   dirty = true
+  foresee()
   renderPanel()
 }
+
+// ---------- how it'll go ----------
+
+// The trails as they'd be sent now: { step } to send, or the { error } that stops
+// it and the trail { w } it's about.
+function planned() {
+  const step = []
+  for (const w of allowed) {
+    if (!drafts[w].length) {
+      if (allowed.length === 1) return { w, error: '' }
+      continue
+    }
+    const { path, error } = checkTrail(field, w, simplify(drafts[w], 1.5).slice(0, MAX_POINTS))
+    if (error) return { w, error }
+    step.push([w, path])
+  }
+  return { step }
+}
+
+// What each trail runs into, seen at once. How the ants get on down it takes a
+// moment: they're sent out on a copy of the garden, a little every frame.
+function foresee() {
+  const { step } = planned()
+  const marks = [0, 1].map((w) => {
+    const path = drafts[w].length > 1 ? drafts[w] : colony.rained ? colony.trails[w] : null
+    return path && troubles(field, path, colony.rained)
+  })
+  // Which trail the news is about: the one drawn last, or the one the rain has cut.
+  const w = step?.length ? step[step.length - 1][0] : marks[0]?.wet && !marks[1]?.wet ? 0 : 1
+  guess = { marks, job: step ? forecast(field, colony, step) : null, w }
+}
+// It's come in. If the ants are stuck on a trail after the rain, that's the one to
+// draw again.
+function foreseen() {
+  dirty = true
+  const { stuck } = outlook()
+  if (stuck && allowed.length > 1 && !drafts[0].length && !drafts[1].length) {
+    const away = [0, 1].map((w) => Math.min(...(colony.trails[w] || [[999, 999]]).flatMap((p, i, all) => (i ? segDist2(stuck.x, stuck.y, ...all[i - 1], ...p) : []))))
+    editing = guess.w = away[0] < away[1] ? 0 : 1
+    pen = null
+  }
+  renderPanel()
+}
+// The forecast, once it's in.
+const outlook = () => guess?.job?.result
 
 // ---------- drawing with the keys ----------
 
@@ -226,10 +272,12 @@ function say(text, wait = 0) {
 }
 
 function takePen() {
+  const was = pen
   const d = drafts[editing]
   const [from] = ends(field, editing)
   const [x, y] = d.length ? d[d.length - 1].map(Math.round) : [from.x, from.y]
   pen = { x, y, on: null, down: d.length > 0 && !laid(), held: 0 }
+  if (!was) renderPanel()
 }
 // Is the trail being drawn finished, from one end to the other?
 const laid = () => !checkTrail(field, editing, drafts[editing]).error
@@ -292,8 +340,10 @@ function penKey(e) {
   e.preventDefault()
 }
 canvas.addEventListener('blur', () => {
+  if (!pen) return
   pen = null
   dirty = true
+  renderPanel()
 })
 
 function editTrail(w) {
@@ -309,26 +359,12 @@ function go() {
   unlock()
   // A line still on its way to the pen counts, if the pen's got there.
   if (pen?.down && near([pen.x, pen.y], ends(field, editing)[1])) dab()
-  const step = []
-  for (const w of allowed) {
-    const d = drafts[w]
-    if (!d.length) {
-      if (allowed.length === 1) {
-        sound('nope')
-        toast(w === 0 ? 'Draw the trail out first: drag from the nest to the food.' : 'Draw the trail home: drag from the food back to the nest.')
-        return
-      }
-      continue
-    }
-    const { path, error } = checkTrail(field, w, simplify(d, 1.5).slice(0, MAX_POINTS))
-    if (error) {
-      editing = w
-      sound('nope')
-      toast(error)
-      render()
-      return
-    }
-    step.push([w, path])
+  const { step, error, w } = planned()
+  if (!step) {
+    editing = w
+    sound('nope')
+    toast(error || (w === 0 ? 'Draw the trail out first: drag from the nest to the food.' : 'Draw the trail home: drag from the food back to the nest.'))
+    return render()
   }
   steps.push(step)
   for (const [w, p] of step) setTrail(colony, w, p)
@@ -336,6 +372,8 @@ function go() {
   drafts = [[], []]
   strokes = [[], []]
   pen = null
+  guess = null
+  notice = null
   acc = 0
   phase = 'run'
   if (!speedPicked) speed = 2
@@ -343,46 +381,76 @@ function go() {
   render()
 }
 
-// Advance a colony by whole ticks, with sounds and floating text.
-function advance(c, ticks, onPause, loud = true) {
+// Says something across the top of the map for a few seconds.
+function announce(text, color, secs = 2.2) {
+  notice = { text, color, until: performance.now() + secs * 1000 }
+}
+
+const SUPPERS = [
+  { at: 60, name: 'A snack' },
+  { at: 120, name: 'Well fed' },
+  { at: 180, name: 'A feast' },
+]
+
+// Advance a colony by whole ticks, with sounds and floating text. Skipping ahead
+// does it quietly.
+function advance(c, ticks, onPause, { loud = true, show = true } = {}) {
   for (let k = 0; k < ticks; k++) {
-    const seen = c.events.length
+    const seen = c.events.length,
+      had = c.crumbs
     const why = step(field, c)
-    for (const ev of c.events.slice(seen)) {
-      if (ev.type === 'drop') {
-        floatText(field.nest.x, field.nest.y - 20, '1', '#ffe38a', 'crumb')
-        if (loud && performance.now() - lastCrumbSound > 90) {
-          lastCrumbSound = performance.now()
-          sound('crumb')
-        }
-      } else if (ev.type === 'bump') {
-        floatText(ev.x, ev.y - 10, ev.crumb ? 'DROPPED' : 'BONK', ev.crumb ? '#ff9c8a' : '#8ff0c4', ev.crumb ? 'dropped' : 'bonk')
-        if (loud) burst(ev.x, ev.y, ev.crumb ? [...crumbOf(field.food.kind), '#c9a77c'] : ['#c9a77c', '#8a6746'], ev.crumb ? 9 : 6, 34, reduced)
-        if (loud) sound('bonk')
-      } else if (ev.type === 'rain') {
-        if (loud) {
-          thunder()
-          rainSound()
-          if (!reduced) lightning()
-        }
-      }
-    }
-    // Point out a traffic jam now and then.
-    if (c.tick % 15 === 0 && c.tick - lastJam > 75) {
-      const jammed = c.ants.filter((a) => a.mode !== 'nest' && a.jam > 1.4 && !a.stun)
-      if (jammed.length >= 5) {
-        const x = jammed.reduce((s, a) => s + a.x, 0) / jammed.length,
-          y = jammed.reduce((s, a) => s + a.y, 0) / jammed.length
-        floatText(x, y - 8, 'JAM!', '#ffb3c7')
-        lastJam = c.tick
-      }
-    }
+    if (show) for (const ev of c.events.slice(seen)) effect(c, ev, loud)
+    if (show && c.crumbs > had) stored(c, had, loud)
+    if (show && c.tick % 15 === 0) pointOutJam(c)
+    if (show && loud && !c.rained && c.tick > field.rain - 5 * TPS && c.tick % TPS === 0) sound('drip')
     if (why) {
       onPause(why)
       return true
     }
   }
   return false
+}
+function effect(c, ev, loud) {
+  if (ev.type === 'bump') {
+    floatText(ev.x, ev.y - 10, ev.crumb ? 'DROPPED' : 'BONK', ev.crumb ? '#ff9c8a' : '#8ff0c4', ev.crumb ? 'dropped' : 'bonk')
+    burst(ev.x, ev.y, ev.crumb ? [...crumbOf(field.food.kind), '#c9a77c'] : ['#c9a77c', '#8a6746'], ev.crumb ? 9 : 6, 34, reduced)
+    if (loud) sound('bonk')
+  } else if (ev.type === 'pick') {
+    burst(ev.x, ev.y, crumbOf(field.food.kind, ev.sandwich ? 2 : 1), 3, 18, reduced)
+    if (ev.sandwich && !c.sandwich) {
+      announce('THE SANDWICH IS ALL GONE!', '#ffe38a')
+      burst(field.picnic.x, field.picnic.y, ['#fff2cc', '#ffd24a', '#8ed05c', '#e8505a'], 18, 46, reduced)
+      if (loud) sound('found')
+    }
+  } else if (ev.type === 'rain') {
+    if (loud) {
+      thunder()
+      rainSound()
+    }
+    if (!reduced) lightning()
+  }
+}
+// A crumb or two has just gone down the hole.
+function stored(c, had, loud) {
+  const { x, y } = field.nest
+  floatText(x, y - 20, String(c.crumbs - had), '#ffe38a', 'crumb')
+  const supper = SUPPERS.find((s) => had < s.at && c.crumbs >= s.at)
+  if (!had || supper) {
+    announce(had ? `${supper.name.toUpperCase()}! ${supper.at} CRUMBS HOME` : 'FIRST CRUMB HOME!', '#ffe38a')
+    burst(x, y - 4, [...crumbOf(field.food.kind), '#ffe38a', '#ffffff'], had ? 22 : 14, 52, reduced)
+    if (loud) sound(had ? 'supper' : 'first')
+  } else if (loud && performance.now() - lastCrumbSound > 90) {
+    lastCrumbSound = performance.now()
+    sound('crumb')
+  }
+}
+function pointOutJam(c) {
+  if (c.tick - lastJam <= 75 && c.tick >= lastJam) return
+  const jammed = c.ants.filter((a) => a.mode !== 'nest' && a.jam > 1.4 && !a.stun)
+  if (jammed.length < 5) return
+  const mid = (k) => jammed.reduce((s, a) => s + a[k], 0) / jammed.length
+  floatText(mid('x'), mid('y') - 8, 'JAM!', '#ffb3c7')
+  lastJam = c.tick
 }
 
 function onPause(why) {
@@ -405,8 +473,9 @@ function finish(res, { quiet = false } = {}) {
 }
 
 function skipToPause() {
-  if (phase === 'run') advance(colony, LIMIT + 10, onPause, false)
-  else if (phase === 'watch') while (phase === 'watch') advance(watching.colony, LIMIT + 10, watchPause, false)
+  const quiet = { loud: false, show: false }
+  if (phase === 'run') advance(colony, LIMIT + 10, onPause, quiet)
+  else while (phase === 'watch') advance(watching.colony, LIMIT + 10, watchPause, quiet)
   resetEffects()
 }
 
@@ -449,14 +518,14 @@ function frame(now) {
     const n = Math.floor(acc)
     acc -= n
     if (phase === 'run') advance(colony, n, onPause)
-    else advance(watching.colony, n, watchPause, speed <= 2)
+    else advance(watching.colony, n, watchPause, { loud: speed <= 2 })
     panelTimer -= dt
     if (panelTimer <= 0) {
       panelTimer = 0.2
       renderBoard()
       renderRibbon()
     }
-  }
+  } else if (phase === 'plan' && !drawing && guess?.job && !outlook() && guess.job.work(5)) foreseen()
   const shown = phase === 'watch' ? watching.colony : colony
   const view = {
     field,
@@ -466,6 +535,9 @@ function frame(now) {
     moving: phase === 'run' || phase === 'watch' || phase === 'intro',
     planning: phase === 'plan',
     drafts: phase === 'plan' ? drafts : null,
+    marks: phase === 'plan' ? guess?.marks : null,
+    outlook: phase === 'plan' && !drawing ? outlook() : null,
+    about: guess?.w,
     editing: phase === 'plan' ? editing : null,
     overlays: phase === 'plan' || phase === 'intro',
     reduced,
@@ -479,6 +551,13 @@ function frame(now) {
 }
 
 function labelNow() {
+  if (notice && performance.now() < notice.until) return notice
+  notice = null
+  if ((phase === 'run' || phase === 'watch') && phase !== 'intro') {
+    const c = phase === 'watch' ? watching.colony : colony
+    const secs = Math.ceil((field.rain - c.tick) / TPS)
+    if (!c.rained && secs <= 8) return { text: 'RAIN IN ' + secs, color: '#bfe8ff', bg: '#34506b' }
+  }
   if (phase === 'intro') return { text: field.name.toUpperCase() }
   if (phase === 'done') return { text: 'SUNSET · ' + result.score + ' CRUMBS', color: '#ffe38a' }
   if (phase === 'watch') return { text: watching.label.toUpperCase() }
@@ -503,8 +582,9 @@ function renderBar() {
 
 function renderRibbon() {
   const c = phase === 'watch' ? watching.colony : colony
-  $('#place').textContent = field.name
-  $('#clock').textContent = mmss(c.tick) + ' / ' + mmss(LIMIT)
+  const wait = phase === 'run' || phase === 'watch' ? field.rain - c.tick : 0
+  $('#place').textContent = wait > 0 ? 'Rain in ' + clock(wait) : field.name
+  $('#clock').textContent = clock(c.tick) + ' / ' + clock(LIMIT)
 }
 
 function renderBoard() {
@@ -514,12 +594,14 @@ function renderBoard() {
     nest = c.ants.filter((a) => a.mode === 'nest').length
   const left = LIMIT - c.tick
   const rainLeft = field.rain - c.tick
+  const next = SUPPERS.find((s) => c.crumbs < s.at)
   $('#board').innerHTML = `<div class="board-head"><span>${esc(field.name)}</span><strong>${c.crumbs}<small>crumbs</small></strong></div>
 <ul>
-<li><span class="lbl">Ants</span><span class="ants"><i class="out"></i>${out} out <i class="home"></i>${home} carrying <i class="nest"></i>${nest} in nest</span></li>
+<li><span class="lbl">${next ? next.name : 'A feast'}</span><span class="bar"><i style="width:${next ? Math.round((c.crumbs / next.at) * 100) : 100}%"></i></span><b>${next ? next.at : 'Yes!'}</b></li>
+<li><span class="lbl">Ants</span><span class="ants"><i class="out"></i>${out} out <i class="home"></i>${home} carrying${nest ? ` <i class="nest"></i>${nest} to go` : ''}</span></li>
 <li><span class="lbl">Beetle</span><span class="soft">${c.lost ? c.lost + ' crumb' + (c.lost === 1 ? '' : 's') + ' knocked away' : 'no harm done yet'}</span></li>
-<li><span class="lbl">Rain</span><span class="soft">${c.rained ? 'Puddles everywhere' : 'In ' + mmss(rainLeft)}</span></li>
-<li><span class="lbl">Sunset</span><span class="bar time"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${mmss(left)}</b></li>
+<li><span class="lbl">Rain</span><span class="soft">${c.rained ? 'Puddles everywhere' : 'In ' + clock(rainLeft)}</span></li>
+<li><span class="lbl">Sunset</span><span class="bar time"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${clock(left)}</b></li>
 </ul>`
 }
 
@@ -545,6 +627,8 @@ function renderPanel() {
   } else if (phase === 'plan') {
     const first = !steps.length
     const challenge = shared && first ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend’s ants brought home ${shared.result.score} crumbs.</p>` : ''
+    const says = forecastHTML()
+    const stuck = outlook() && (outlook().stuck || outlook().arrive == null)
     let kick, head, lede
     if (first) {
       kick = 'Trail out'
@@ -559,16 +643,18 @@ function renderPanel() {
       head = 'Fix the trails'
       lede = `New puddles have cut the ground. Redraw either trail, or carry on as they are.`
     }
-    html = `<p class="kicker">${kick} · ${mmss(colony.tick)}</p><h2>${head}</h2><p class="lede">${lede}</p>${first ? specialTip() : ''}${challenge}`
+    html = `<p class="kicker">${kick} · ${clock(colony.tick)}</p><h2>${head}</h2>${says || `<p class="lede">${lede}</p>`}${first ? specialTip() : ''}${challenge}`
     if (allowed.length > 1)
       controls += `<div class="row tabs" role="group" aria-label="Which trail">${allowed
         .map((w) => btn('edit', (drafts[w].length ? '✎ ' : '') + NAMES[w], 'small tab-' + w, '', `data-v="${w}" aria-pressed="${editing === w}"`))
         .join('')}</div>`
     controls +=
-      btn('go', first ? 'Send them out' : lastStop === 'food' ? 'Bring it home' : 'Carry on', 'primary', 'play') +
+      btn('go', stuck ? 'Go anyway' : first ? 'Send ants' : lastStop === 'food' ? 'Bring it home' : 'Carry on', 'primary', 'play') +
       `<div class="row">${btn('undo', 'Undo', '', 'undo', strokes[editing].length ? '' : 'disabled')}${btn('clear', 'Clear', '', 'trash', drafts[editing].length ? '' : 'disabled')}</div>`
     if (shared && first) controls += btn('watchshared', 'Watch their ants', '', 'eye')
-    note = `<div class="legend"><span><i class="out"></i>Trail out</span><span><i class="home"></i>Trail home</span><span><i class="rain"></i>Puddles after rain</span></div>`
+    note = pen
+      ? '<span>Arrows move the pen, Space puts in a bend, Backspace takes one back, Enter sends the ants.</span>'
+      : `<div class="legend"><span><i class="out"></i>Trail out</span><span><i class="home"></i>Trail home</span><span><i class="rain"></i>Puddles after rain</span></div>`
   } else if (phase === 'run') {
     html = `<p class="kicker">Out foraging</p><h2>Off they go</h2><p class="lede">${
       colony.trails[1] ? 'Watch for jams. The garden pauses when the rain comes.' : 'The garden pauses when the first ant reaches the food.'
@@ -591,10 +677,25 @@ function renderPanel() {
     else if (shared) controls += btn('watchshared', 'Watch their ants', '', 'eye')
     note = mode === 'daily' ? `<span>A new garden at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
   }
-  $('#call').innerHTML = html
+  if ($('#call').innerHTML !== html) $('#call').innerHTML = html
+  // The buttons are drawn afresh, so whoever's on one with the keyboard stays on it.
+  const { act, v } = $('#controls').contains(document.activeElement) ? document.activeElement.dataset : {}
   $('#controls').innerHTML = controls
+  if (act) ($(`#controls [data-act="${act}"]${v ? `[data-v="${v}"]` : ''}:not(:disabled)`) || (phase === 'plan' ? canvas : $('#controls .btn:not(:disabled)')))?.focus({ preventScroll: true })
   $('#note').innerHTML = note
   $('#note').hidden = !note
+}
+
+// The forecast for the trails as drawn, or what they still need.
+function forecastHTML() {
+  const { step, error } = planned()
+  const d = drafts[editing]
+  if (!d.length && !(step && colony.rained)) return ''
+  let list
+  if (!step) list = [{ kind: 'todo', text: error }]
+  else if (!outlook()) list = [{ kind: 'todo', text: 'Asking the ants…' }]
+  else list = inWords(field, guess.w, outlook(), guess.marks[guess.w], colony.rained).slice(0, 3)
+  return `<ul class="says">${list.map((l) => `<li class="${l.kind}">${esc(l.text)}</li>`).join('')}</ul>`
 }
 
 // ---------- sharing, sheets, toasts ----------

@@ -62,6 +62,51 @@
   color: #ffb3c7;
 }
 
+/* ---------- how the ants think it'll go ---------- */
+
+.says {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 82px; /* so the button under it stays put as the news comes in */
+  margin: 0 0 14px;
+  padding: 0;
+  color: var(--soft);
+  list-style: none;
+}
+.says li {
+  position: relative;
+  padding-left: 22px;
+}
+.says li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  background: var(--muted);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.says .ok {
+  color: var(--text);
+}
+.says .ok::before {
+  background: var(--mint);
+}
+.says .bad {
+  color: #ff9c8a;
+}
+.says .bad::before {
+  background: var(--red);
+}
+.says .slow::before {
+  background: #ffc04a;
+}
+.says .rain::before {
+  background: #7cc8f0;
+}
+
 /* ---------- read out, not shown ---------- */
 
 #say {

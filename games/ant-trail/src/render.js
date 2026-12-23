@@ -7,6 +7,7 @@ import { R, drawText, textWidth, makeCanvas, ctx2d, h3, dither, clamp } from './
 import { PAL, puddle, wetGround, foodSprite, sandwichSprite, SANDWICH_STEPS, FOOD_W, FOOD_H, ant, wayOf, tumble, beetle as beetleSprite, BEETLE_W, BEETLE_H } from './paint.js'
 import { AW, AH, beetleAt } from './field.js'
 import { LIMIT, TPS, BEETLE_R } from './colony.js'
+import { clock } from './insight.js'
 
 export const SHADE = 14 * TPS // the cloud comes over this long before the rain
 export const FIRST_DROPS = 6 * TPS
@@ -357,7 +358,11 @@ export function draw(g, view) {
     for (const o of f.rainPuddles) puddle(g, o, grow)
   }
   if (view.ghost) for (const [w, p] of view.ghost) draft(g, p, w, now)
-  view.drafts?.forEach((d, w) => d.length && draft(g, d, w, now, view.marks?.[w]?.blocked))
+  view.drafts?.forEach((d, w) => {
+    const bad = view.marks?.[w]?.blocked
+    if (d.length) draft(g, d, w, now, bad)
+    else if (bad && c.trails[w]) for (const [x, y] of bad) R(g, x - 1, y - 1, 3, 3, (x + y) & 2 ? '#d3202c' : '#ff6b5e')
+  })
 
   store(g, f.nest, c.crumbs, crumbOf(f.food.kind))
   food(g, f)
@@ -408,13 +413,8 @@ function beat(g, b) {
 
 // ---------- notes on the plan ----------
 
-export const clock = (ticks) => {
-  const s = Math.ceil(ticks / TPS)
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
-}
-
 function notes(g, view) {
-  const { field: f, colony: c, now, drafts, marks } = view
+  const { field: f, colony: c, now, drafts } = view
   const w = view.editing
   const pulse = 17 + Math.round(Math.sin(view.reduced ? 0 : now * 5) + 1)
   const turn = view.reduced ? 0 : Math.floor(now * 8)
@@ -424,7 +424,7 @@ function notes(g, view) {
   if (!live && w != null) {
     ring(g, from.x, from.y + 1, pulse, PAL.line, 3, turn)
     ring(g, from.x, from.y, pulse, DRAFT[w][1], 3, turn)
-    if (view.empty) tag(g, w ? 'DRAG FROM HERE' : 'DRAG FROM HERE', from.x, from.y - (w ? -19 : 26), DRAFT[w][1])
+    if (!c.rained) tag(g, 'DRAG FROM HERE', from.x, from.y - (w ? -19 : 26), DRAFT[w][1])
   }
   if (w != null) ring(g, to.x, to.y, 19, DRAFT[w][0], 2)
 
@@ -433,21 +433,26 @@ function notes(g, view) {
   if (f.picnic && c.sandwich > 0) tag(g, '+2 EACH · ' + c.sandwich + ' LEFT', f.picnic.x, f.picnic.y + 13, '#ffe38a')
 
   // How it'll go, as far as the ants can tell.
-  const m = marks?.[w]
-  if (m?.arrive != null) tag(g, (w ? 'FIRST CRUMB ' : 'FIRST ANT ') + clock(m.arrive), to.x, w ? to.y - 24 : to.y + 27, DRAFT[w][1])
-  for (const q of view.queues || []) queue(g, q, now, view.reduced)
+  const o = view.outlook
+  if (o) {
+    const [, goal] = view.about ? [ends[1], ends[0]] : ends
+    if (o.stuck) spot(g, o.stuck, 'STUCK HERE', '#ff6b5e', now, view.reduced)
+    else if (o.arrive != null && !c.rained) tag(g, (view.about ? 'FIRST CRUMB ' : 'FIRST ANT ') + clock(o.arrive), goal.x, view.about ? goal.y - 24 : goal.y + 28, DRAFT[view.about][1])
+    for (const q of o.queues) spot(g, q, 'QUEUE', '#ffc04a', now, view.reduced)
+  }
 
   if (!c.rained) tag(g, 'RAIN ' + clock(f.rain), f.rainPuddles[0].x, f.rainPuddles[0].y - f.rainPuddles[0].r - 9, '#bfe8ff')
   const b = f.beetle
   tag(g, 'BEETLE', (b.ax + b.bx) / 2, Math.min(b.ay, b.by) - 17, '#8ff0c4')
 }
 
-// A spot where the ants will bunch up.
-function queue(g, q, now, still) {
+// A spot where the ants will bunch up, or won't get past.
+function spot(g, q, text, color, now, still) {
   const r = 9 + (still ? 0 : Math.floor(now * 3) % 2)
   ring(g, q.x, q.y + 1, r, PAL.line, 4)
-  ring(g, q.x, q.y, r, '#ffb23e', 4)
-  tag(g, 'QUEUE', q.x + (q.x < AW / 2 ? 24 : -24), q.y - 2, '#ffc766')
+  ring(g, q.x, q.y, r, color, 4)
+  const side = q.x < AW / 2 ? 1 : -1
+  tag(g, text, q.x + side * (13 + textWidth(text) / 2), q.y - 2, color)
 }
 
 // The keyboard's pen: a cross with its middle open, and the line it'd draw.
