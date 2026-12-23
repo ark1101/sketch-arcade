@@ -198,7 +198,7 @@ function ring(g, cx, cy, r, color, gap = 2, turn = 0) {
 
 // Where the rain will leave a puddle: a dashed ring, and a drop to say why.
 const DROP = ['..#..', '..#..', '.###.', '#####', '#####', '.###.']
-function forecastRing(g, o, strong) {
+export function forecastRing(g, o, strong) {
   if (strong)
     for (let y = -o.r; y <= o.r; y++) for (let x = -o.r; x <= o.r; x++) if (x * x + y * y < o.r * o.r && (x + y) % 4 === 0 && (x - y) % 4 === 0) R(g, o.x + x, o.y + y, 1, 1, 'rgba(160, 215, 245, 0.75)')
   ring(g, o.x, o.y + 1, o.r, 'rgba(24, 38, 58, 0.5)', 3)

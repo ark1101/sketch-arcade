@@ -4,6 +4,7 @@ import { newColony, setTrail, step, play, scoreOf, TPS, LIMIT, MAX_POINTS } from
 import { encodeSteps, decodeSteps, simplify } from './codec.js'
 import { paintGround } from './paint.js'
 import { draw, updateEffects, resetEffects, settled, floatText, burst, lightning, crumbOf } from './render.js'
+import { STEPS } from './steps.js'
 import { forecast, troubles, inWords, clock, review, heldUp, wayRound } from './insight.js'
 import { NAMES, ends, near, checkTrail, foodName, isArrow, nudge, under, bearing } from './pen.js'
 import { ctx2d, clamp, easeOut } from './pixel.js'
@@ -14,7 +15,7 @@ import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { specialOn } from '../../../arcade/specials.js'
 import { makePicture } from '../../../arcade/card.js'
-import { nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
+import { nextMachine, listenForNext, howTo, playSteps } from '../../../arcade/lib/parts.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -853,15 +854,15 @@ sheet.addEventListener('close', () => {
 const KEYS = '<p><b>Keys.</b> With the garden selected, the arrows move the pen (Shift for a pixel at a time). Space starts the trail and puts in each bend; get to the far end and press Space there to finish. Backspace takes back a bend, Delete clears the lot, T swaps trails after the rain, and Enter sends the ants.</p>'
 function help() {
   write('ant-trail:seen-help', true)
-  open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
-<p><b>Feed the nest.</b> Forty ants live in the mound at the bottom of the garden, and there’s something tasty at the top. Carry home as many crumbs as you can before sunset.</p>
-<p><b>The trail out.</b> Drag from the nest to the food. Ants leave one after another and follow your scent, wobbling as they go.</p>
-<p><b>The trail home.</b> When the first ant reaches the food, the garden pauses: drag from the food back to the nest. Ants carry a crumb home, then head out again.</p>
-<p><b>Traffic.</b> Ants slow down behind other ants, and slow right down for ants coming the other way. A narrow gap between pebbles turns into a queue, so keep your two trails apart where you can. Grass is slow going.</p>
+  open(howTo(STEPS, `<p><b>Feed the nest.</b> Forty ants live in the mound at the bottom of the garden, and there’s something tasty at the top. Carry home as many crumbs as you can before sunset.</p>
+<p><b>Two trails.</b> The garden pauses when the first ant reaches the food, so you can lay the trail home. Ants carry a crumb back, then head out again.</p>
+<p><b>Before you send them,</b> the ants tell you how it’ll go: when the first one arrives, where they’ll queue, and where they’d get stuck. Anything your trail runs into shows red.</p>
+<p><b>Traffic.</b> Ants slow down behind other ants, and slow right down for ants coming the other way. Grass is slow going.</p>
 <p><b>The beetle</b> walks to and fro on its beat. Any ant it meets is bowled over and drops its crumb.</p>
-<p><b>Rain.</b> A shower comes partway through: the dotted circles show where new puddles will form. The garden pauses so you can fix either trail.</p>
+<p><b>Rain.</b> A shower comes partway through and leaves new puddles. The garden pauses so you can fix either trail.</p>
 <p><b>Daily.</b> Everyone gets the same garden each day, and only your first try counts. Practice gardens never run out.</p>
-${KEYS}`)
+${KEYS}`))
+  playSteps($('#sheet-body'), STEPS)
 }
 
 function stats() {
