@@ -5,6 +5,7 @@ import { newRun, move, blocked, drive, simulate, scoreRun, busPath, costOf, dept
 import { LOOK, lookOf, minutesFor, shifts, busNeeds, reachesGas, keepTo, laneLines, couldHave, gainOf } from '../src/plan.js'
 import { solve, working } from '../src/solver.js'
 import { dayShift, rng } from '../src/rng.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 
 const days = (n, from = '2026-12-19') => Array.from({ length: n }, (_, i) => dayShift(from, i))
 // A plow that wanders, for runs of every sort.
@@ -120,4 +121,15 @@ test('the night crew gets the same result a little at a time', () => {
   while (!(step = work.next()).done) turns++
   assert.ok(turns > 20, 'the work comes in small pieces')
   assert.deepEqual(step.value.route, solve(town, { tries: 2 }).route)
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { draft: [0, 1] })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { route: [0, 1], done: true, score: 700 })
+  assert.equal(finishedSave('2026-12-15').score, 700)
+  delete globalThis.localStorage
 })

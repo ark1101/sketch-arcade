@@ -9,7 +9,7 @@ import { scenery, draw, newEffects, updateEffects, resetEffects, plowAt, floatTe
 import { STEPS, RULES } from './howto.js'
 import { AW, AH, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastNights, streak, emojiMap, shareText, share } from './store.js'
 import { sound, unlock, scrape, whoosh } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -253,7 +253,7 @@ function clearRoute() {
 }
 
 function saveDraft() {
-  if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { draft: route })
+  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { draft: route })
 }
 
 // Art pixel under the pointer, and the intersection near it.
@@ -396,6 +396,16 @@ function unfinished() {
   if (minutes >= 24 && plan.run.fuel >= 3) return `Your route’s done by ${clock(plan.run.t)}. There’s time to clear more streets before 7:00.`
   return ''
 }
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one's for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
 function go(sure = false) {
   if (!planning()) return
   unlock()
@@ -409,7 +419,7 @@ function go(sure = false) {
   const res = simulate(town, route)
   if (!res) return
   result = res
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { route: route.slice(), done: true, score: res.score, homes: res.homes, of: res.of, bus: res.bus.onTime, early: res.earlyCount }
     write(keyFor(day), counted)
   }

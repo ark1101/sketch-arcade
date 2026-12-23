@@ -6,6 +6,7 @@ import { HEAD, SHIFT, TPS, LIMIT, CABIN_POINTS } from '../src/fire.js'
 import { newRun, step, wind, play } from '../src/crew.js'
 import { fight } from '../src/solver.js'
 import { dayShift } from '../src/rng.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 import { windNews } from '../src/wind.js'
 import { review, advice } from '../src/review.js'
 
@@ -65,4 +66,15 @@ test('the advice is about the plainest thing left undone', () => {
   assert.match(advice({ ...base, late: 9 }, 'west'), /9 marked cells/)
   assert.match(advice({ ...base, worst: 'cabins' }, 'west'), /15%/)
   assert.match(advice({ ...base, costs: { head: 40, before: 60, after: 20, cabins: 0 } }, 'west'), /Only 80 points/)
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 300 })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: [], tick: 900, done: true, score: 700 })
+  assert.equal(finishedSave('2026-12-15').score, 700)
+  delete globalThis.localStorage
 })

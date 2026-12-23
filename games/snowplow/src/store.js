@@ -11,6 +11,13 @@ export const keyFor = (day) => PREFIX + day
 const dirs = (a) => Array.isArray(a) && a.length <= 200 && a.every((d) => d === 0 || d === 1 || d === 2 || d === 3)
 export const validSave = (s) => !!s && (s.route == null || dirs(s.route)) && (s.draft == null || dirs(s.draft))
 
+// The day's finished save, if there is one. Another tab may have finished it
+// since this one loaded, and that's the one that counts.
+export const finishedSave = (day) => {
+  const s = read(keyFor(day))
+  return s?.done && validSave(s) ? s : null
+}
+
 // Finished days, newest first, for the stats sheet.
 export function history() {
   const out = []

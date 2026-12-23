@@ -11,7 +11,7 @@ import { careful } from './solver.js'
 import { STEPS, pic } from './help.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, chirp, chime, unlock, swoosh, bubble } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -369,9 +369,20 @@ function tickRun() {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !swim.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !swim.tick || finishedSave(day)) return
   savedAt = swim.tick
   write(keyFor(day), { log: rec.log, tick: swim.tick })
+}
+
+// Whether this swim is the one that counts. If another tab got there first,
+// that swim stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 let record = false // this swim beat every earlier day's
@@ -379,10 +390,11 @@ function finish(res, { quiet = false } = {}) {
   result = res
   letGo()
   told = story(reef, res.log)
+  const first = firstToFinish()
   const counts = mode === 'daily' && !retry
   const others = counts ? pastDays().filter((p) => p.day !== day) : []
   record = others.length > 0 && res.score > Math.max(...others.map((p) => p.score))
-  if (counts && !counted?.done) {
+  if (first) {
     counted = { log: res.log, tick: res.swim.tick, done: true, score: res.score, home: res.home }
     write(keyFor(day), counted)
   }

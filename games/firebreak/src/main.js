@@ -14,7 +14,7 @@ import { WIND_ROWS } from './paint.js'
 import { makeScene, draw, updateEffects, resetEffects, splashDown, splashCells, squall, cheer } from './render.js'
 import { AW, AH, T, ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastFires, streak, emojiMap, shareText, share } from './store.js'
 import { sound, unlock, dig as digSound, whoosh, thunder, crackle, splash, engines } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -242,7 +242,7 @@ function pauseRun(on) {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || (run.t === HEAD && !rec.log.length)) return
+  if (mode !== 'daily' || retry || counted?.done || (run.t === HEAD && !rec.log.length) || finishedSave(day)) return
   savedAt = run.t
   write(keyFor(day), { log: rec.log, tick: run.t })
 }
@@ -313,13 +313,24 @@ function windTurns(quiet) {
   if (!quiet) render()
 }
 
+// Whether this fight is the one that counts. If another tab got there first,
+// that fight stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
+
 function showDone({ quiet = false } = {}) {
   result = { ...resultOf(run), log: rec.log }
   phase = 'done'
   drawing = null
   dropMode = false
   forecast = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { log: rec.log, tick: run.t, done: true, score: result.score, saved: result.saved, cabins: result.cabinsSaved }
     write(keyFor(day), counted)
   }

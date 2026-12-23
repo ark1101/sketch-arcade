@@ -8,7 +8,7 @@ import { draw, updateEffects, resetEffects, busy, floatText, callout, sparkle, c
 import { strays, through } from './strays.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
 import { sound, unlock } from './audio.js'
 import { mmss, legs, advice, share as slice } from './report.js'
 import { steps } from './howto.js'
@@ -359,9 +359,20 @@ function spotStrays(h) {
 const heading = (h) => (h.gate >= field.fences.length ? 'Into the pen' : h.gate ? 'Through the second gate' : 'Through the first gate')
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !herd.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !herd.tick || finishedSave(day)) return
   savedAt = herd.tick
   write(keyFor(day), { log: rec.log, tick: herd.tick })
+}
+
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
@@ -369,7 +380,7 @@ function finish(res, { quiet = false } = {}) {
   herd = res.herd
   phase = 'done'
   pointer = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { log: res.log, tick: herd.tick, done: true, score: res.score, penned: res.penned, seconds: res.seconds }
     write(keyFor(day), counted)
   }
