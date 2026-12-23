@@ -128,6 +128,7 @@
   flex: 1;
   min-width: 0;
   padding-right: 8px;
+  container-type: inline-size;
 }
 .w-fuse i {
   position: relative;
@@ -149,6 +150,12 @@
 @keyframes spark {
   50% {
     box-shadow: 4px 4px 0 #ffac34, -4px 4px 0 #ffac34, 0 4px 0 #fff8d0, 4px -4px 0 #ff7120, -4px 0 0 #ff7120;
+  }
+}
+/* Too short to read as a fuse: the seconds say it. */
+@container (max-width: 31px) {
+  .w-fuse i {
+    display: none;
   }
 }
 /* Five seconds to go: the whole bar speaks up. */
@@ -308,14 +315,12 @@ kbd + kbd {
     margin: 0 0 8px;
     padding: 4px 8px;
   }
-  .long {
+  .btn .long {
     display: none;
   }
-  .short {
+  .btn .short {
     display: inline;
   }
-}
-@media (max-width: 820px) and (orientation: portrait), (max-width: 820px) and (min-height: 521px) {
   /* The drops left sit by the picture, so the word fits. */
   #controls #drop-btn {
     position: relative;
@@ -332,6 +337,35 @@ kbd + kbd {
   #controls #drop-btn .n::before {
     content: none;
   }
+}
+/* No room for the names: the letters, and the arrows. */
+@media (max-width: 359px), (orientation: landscape) and (max-height: 520px) {
+  #wind .long,
+  .w-fuse i {
+    display: none;
+  }
+  #wind .short {
+    display: inline;
+  }
+  .windy #wind {
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .w-next {
+    gap: 4px;
+    min-width: 0;
+  }
+  #wind strong {
+    min-width: 0;
+    font-size: 26px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #wind .w-now small {
+    display: none;
+  }
+}
+@media (max-width: 820px) and (orientation: portrait), (max-width: 820px) and (min-height: 521px) {
   /* A live fight: every order and the speeds on one line, so the map stays the
      size it was when you marked it. */
   :root:has(#controls > .row + .row + .speeds) {
@@ -360,9 +394,15 @@ kbd + kbd {
   :root:has(#controls > .row + .row + .speeds) {
     --dock-more: -1;
   }
-  #controls:has(> .row + .row + .speeds) .btn.small {
-    flex-basis: 30%;
+  #controls:has(> .row + .row + .speeds) .btn {
+    flex-basis: 20%;
   }
+  #controls:has(> .row + .row + .speeds) .btn.small {
+    flex-basis: 28%;
+  }
+}
+#call .blocks {
+  min-width: 0;
 }
 #call .blocks i {
   flex-basis: 4px;

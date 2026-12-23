@@ -481,7 +481,7 @@ function toggleDrop() {
   if (!canOrder() || run.drops <= 0) return
   dropMode = !dropMode
   aiming = null
-  if (dropMode) toast(coarse ? 'Touch the map, slide to aim, and let go to drop.' : 'Click the map where the water should fall.')
+  if (dropMode) toast(coarse ? 'Slide on the map to aim, let go to drop.' : 'Click the map where the water should fall.')
   else if (coarse) toast('Tip: touch the map with a second finger to call a drop there.')
   liveBits()
 }
@@ -851,7 +851,8 @@ function put(sel, html) {
   shown.set(sel, html)
   $(sel).innerHTML = html
 }
-const capital = (s) => s[0].toUpperCase() + s.slice(1)
+// A direction in full, and in letters for where there's no room.
+const dirHtml = (w) => `<b><span class="long">${dirName(w)[0].toUpperCase() + dirName(w).slice(1)}</span><span class="short">${dirName(w).replace(/(north|south)?(east|west)?/, (_, a, b) => (a?.[0] ?? '') + (b?.[0] ?? '')).toUpperCase()}</span></b>`
 
 // Over the map: which way the wind blows now, and a fuse burning down to its
 // next change, with the seconds left and the way it will blow then.
@@ -870,10 +871,10 @@ function renderRibbon() {
   const just = !next && t < SHIFT + TPS * 4
   $('#wind').className = next?.soon ? 'soon' : just ? 'just' : ''
   const then = next
-    ? `<span class="w-next"><span><small>${{ turn: 'Turns', gust: 'Gust', back: 'Then back' }[next.kind]}</small><b>${capital(dirName(next.wind))}</b></span>${icon('wind' + next.wind.dir, 27)}<strong>${next.secs}</strong></span>`
+    ? `<span class="w-next"><span><small>${{ turn: 'Turns', gust: 'Gust', back: 'Then back' }[next.kind]}</small>${dirHtml(next.wind)}</span>${icon('wind' + next.wind.dir, 27)}<strong>${next.secs}</strong></span>`
     : `<span class="w-next past"><small>${just ? 'The wind has turned!' : 'It won’t turn again'}</small></span>`
   const fuse = next?.kind === 'turn' ? `<span class="w-fuse"><i style="width:${Math.round(clamp((SHIFT - t) / (SHIFT - HEAD), 0, 1) * 50) * 2}%"></i></span>` : '<span class="w-fuse"></span>'
-  put('#wind', `<span class="w-now">${icon('wind' + w.dir, 27)}<span><small>${news.gust ? 'Gust' : 'Wind'} · ${STRENGTH_NAMES[w.strength]}</small><b>${capital(dirName(w))}</b></span></span>${fuse}${then}`)
+  put('#wind', `<span class="w-now">${icon('wind' + w.dir, 27)}<span><small>${news.gust ? 'Gust' : 'Wind'} · ${STRENGTH_NAMES[w.strength]}</small>${dirHtml(w)}</span></span>${fuse}${then}`)
   // Said aloud once for a screen reader, and ticked off over the last three seconds.
   if (phase !== 'run' || !next || next.kind === 'back') return void (said = 99)
   if (next.secs < said && (next.secs === 5 || next.secs <= 3)) {
