@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeField } from '../src/field.js'
 import { newColony, setTrail, step, play } from '../src/colony.js'
-import { plan } from '../src/solver.js'
+import { plan, route } from '../src/solver.js'
 import { forecast, troubles, inWords, review, heldUp, wayRound, gapsOf, copyColony, clock } from '../src/insight.js'
 
 const day = '2026-12-15'
@@ -91,4 +91,12 @@ test('small things', () => {
   assert.notEqual(c.ants[0].x, 5)
   assert.equal(clock(0), '0:00')
   assert.equal(clock(61 * 30), '1:01')
+})
+
+test('on Picnic Sunday the forecast says when it’s the sandwich they find first', () => {
+  const g = makeField('2027-01-03')
+  const out = route(g, [g.nest.x, g.nest.y], [g.food.x, g.food.y], { via: [[g.picnic.x, g.picnic.y]] })
+  const { result } = finish(forecast(g, newColony(g), [[0, out]]))
+  assert.ok(result.sandwich)
+  assert.match(inWords(g, 0, result, null, false)[0].text, /^First ant at the sandwich at 0:\d\d\.$/)
 })

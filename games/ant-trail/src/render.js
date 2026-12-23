@@ -439,7 +439,7 @@ function notes(g, view) {
   // How it'll go, as far as the ants can tell.
   const o = view.outlook
   if (o) {
-    const [, goal] = view.about ? [ends[1], ends[0]] : ends
+    const goal = view.about ? ends[0] : o.sandwich ? f.picnic : ends[1]
     if (o.stuck) spot(g, o.stuck, 'STUCK HERE', '#ff6b5e', now, view.reduced)
     else if (o.arrive != null && !c.rained) tag(g, (view.about ? 'FIRST CRUMB ' : 'FIRST ANT ') + clock(o.arrive), goal.x, view.about ? goal.y - 24 : goal.y + 28, DRAFT[view.about][1])
     for (const q of o.queues) spot(g, q, 'QUEUE', '#ffc04a', now, view.reduced)

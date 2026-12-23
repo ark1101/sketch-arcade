@@ -108,24 +108,30 @@ function runner(f, c, steps, each) {
 
 // Sends a copy of the colony down the trails as drawn, up to the next pause.
 // Call `work(ms)` until it's true; then `result` is
-//   { arrive, stuck, queues, stop, tick }
+//   { arrive, sandwich, stuck, queues, stop, tick }
 // `arrive` is the tick the first ant reaches the food or, once there's a way
-// home, the next one gets a crumb back: null if none does. `stuck` is the spot
+// home, the next one gets a crumb back: null if none does. `sandwich` is whether
+// it's the Picnic Sunday sandwich that ant finds first. `stuck` is the spot
 // most of them can't get past, if there is one, and which trail it's `on`.
 const STUCK = 0.25 // of all the ants' time, spent in one place
 export function forecast(f, colony, trails) {
   const c = copyColony(colony)
   const home = !!c.trails[1] || trails.some(([w]) => w === 1)
   const t = tally()
-  let arrive = null
+  let arrive = null,
+    sandwich = false
   const run = runner(f, c, [trails], (c, why) => {
     count(f, c, t)
-    if (arrive == null && c.events.length) arrive = c.events.find((e) => e.type === (home ? 'drop' : 'pick'))?.tick ?? null
+    if (arrive == null && c.events.length) {
+      const first = c.events.find((e) => e.type === (home ? 'drop' : 'pick'))
+      arrive = first?.tick ?? null
+      sandwich = !!first?.sandwich
+    }
     if (!why) return false
     const spots = queues(t, 3, Math.max(50, t.ticks * 0.012))
     const stuck = spots[0]?.n > t.ticks * STUCK ? spots.shift() : null
     if (stuck) stuck.on = nearest(c.trails, stuck)
-    job.result = { arrive, stuck, queues: spots.slice(0, 2), stop: why, tick: c.tick }
+    job.result = { arrive, sandwich, stuck, queues: spots.slice(0, 2), stop: why, tick: c.tick }
     return true
   })
   const job = { result: null, work: (ms = 4) => !!job.result || run(performance.now() + ms) }
@@ -150,7 +156,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1)
 
 // The forecast in words, worst news first: a list of { kind, text }, where kind
 // is ok, bad, slow or rain. `w` is the trail it's mostly about.
-export function inWords(f, w, { arrive, stuck, queues }, trouble, rained) {
+export function inWords(f, w, { arrive, sandwich, stuck, queues }, trouble, rained) {
   const out = []
   const food = foodName(f),
     trail = w ? 'the trail home' : 'the trail out'
@@ -160,7 +166,7 @@ export function inWords(f, w, { arrive, stuck, queues }, trouble, rained) {
   else if (arrive == null) out.push({ kind: 'bad', text: rained ? 'Not one more crumb would get home.' : w ? `No crumb would be home before the rain at ${clock(f.rain)}.` : `Nobody would find ${food} before the rain.` })
   else if (!rained) {
     const spare = Math.floor((f.rain - arrive) / TPS)
-    out.push({ kind: 'ok', text: w ? `First crumb home at ${clock(arrive)}, ${spare} second${spare === 1 ? '' : 's'} before the rain.` : `First ant at ${food} at ${clock(arrive)}.` })
+    out.push({ kind: 'ok', text: w ? `First crumb home at ${clock(arrive)}, ${spare} second${spare === 1 ? '' : 's'} before the rain.` : `First ant at ${sandwich ? 'the sandwich' : food} at ${clock(arrive)}.` })
     if (!w && arrive > trouble?.pace * 1.7 + 60) out.push({ kind: 'slow', text: 'That’s slow: something’s holding them up.' })
   }
   if (queues.length) out.push({ kind: 'slow', text: queues.length > 1 ? 'They’ll queue at the two ringed spots.' : 'They’ll queue at the ringed spot.' })
