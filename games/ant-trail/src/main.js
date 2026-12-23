@@ -182,14 +182,15 @@ canvas.addEventListener('pointerdown', (e) => {
   drafts[editing].push(artXY(e))
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (!drawing || e.pointerId !== drawing.id) return
   const d = drafts[editing]
   const xy = artXY(e)
   const last = d[d.length - 1]
   if (!last || (xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 >= 9) d.push(xy)
   if (d.length > 900) d.length = 900
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function endStroke(e) {
   if (e.pointerId !== drawing?.id) return
   drawing = null
@@ -197,6 +198,10 @@ function endStroke(e) {
 }
 canvas.addEventListener('pointerup', endStroke)
 canvas.addEventListener('pointercancel', endStroke)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => drawing?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endStroke(e))
 
 function undo() {
   if (!strokes[editing].length) return
@@ -364,7 +369,7 @@ function editTrail(w) {
 // ---------- running ----------
 
 function go() {
-  if (phase !== 'plan') return
+  if (phase !== 'plan' || drawing) return // Enter, with the line still in hand
   unlock()
   // A line still on its way to the pen counts, if the pen's got there.
   if (pen?.down && near([pen.x, pen.y], ends(field, editing)[1])) dab()
@@ -376,7 +381,6 @@ function go() {
     return render()
   }
   steps.push(step)
-  drawing = null // sent by key with the line still under the mouse
   for (const [w, p] of step) setTrail(colony, w, p)
   if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { steps })
   drafts = [[], []]

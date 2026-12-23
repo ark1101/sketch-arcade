@@ -240,7 +240,7 @@ canvas.addEventListener('pointerdown', (e) => {
   begin()
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   // A second finger on the snow takes over; once it's gone, the first has the
   // steering back.
   if (!pointer && e.pointerType !== 'mouse' && e.buttons && (phase === 'run' || phase === 'count')) pointer = { ...hold(null, artXY(e), run), id: e.pointerId }
@@ -248,7 +248,8 @@ canvas.addEventListener('pointermove', (e) => {
   // A second mouse button going down or up arrives as a move.
   pointer = { ...hold(pointer, artXY(e), run), tuck: e.pointerType === 'mouse' && !!(e.buttons & 2) }
   aim()
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 canvas.addEventListener('contextmenu', (e) => live() && e.preventDefault())
 function aim() {
   const now = ask(pointer, run)
@@ -260,6 +261,10 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 
 // The Tuck and Brake buttons work while held.
 document.addEventListener('pointerdown', (e) => {
