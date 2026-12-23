@@ -879,12 +879,14 @@ textarea.copy {
 @media (max-width: 365px) {
   h1 {
     font-size: 18px;
+    letter-spacing: 0.5px;
   }
 }
 @media (max-width: 340px) {
   h1 {
     gap: 4px;
     font-size: 14px;
+    letter-spacing: 0;
   }
   h1 img {
     width: 24px;
