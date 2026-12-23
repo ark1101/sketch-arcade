@@ -72,8 +72,9 @@ export function tips(f, st) {
   const lost = by('lost'),
     eaten = by('cuda', 'moray'),
     late = by('late')
-  if (lost.length === 1) out.push(`${lost[0].name} was ${whereabouts(f, f.siblings[lost[0].id - 1])}.`)
-  else if (lost.length) out.push(`${list(lost.map((m) => m.name))} were never found.`)
+  if (lost.length === SIBLINGS) out.push('The other five were never found: a hundred points each.')
+  else if (lost.length === 1) out.push(`${lost[0].name} was ${whereabouts(f, f.siblings[lost[0].id - 1])}.`)
+  else if (lost.length) out.push(`${list(lost.map((m) => m.name))} were never found: a hundred points each.`)
   if (eaten.some((m) => m.fate === 'cuda')) out.push('A barracuda can’t see into kelp or a silver shoal, and misses a fish that darts.')
   else if (eaten.length) out.push('A moray needs a moment to get over a strike: dart the line past while its stripes are gone.')
   if (late.length) out.push(`${list(late.map((m) => m.name))} ran out of time on the way.`)

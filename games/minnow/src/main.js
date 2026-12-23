@@ -134,6 +134,7 @@ function load() {
       if (counted.done) return finish({ ...res, log: counted.log }, { quiet: true })
       // A swim that was cut short picks up where it stopped.
       phase = 'ready'
+      arrived = -9e9
       render()
       if (swim.tick > 0) toast('Your swim is paused where you left it.')
       return
@@ -759,6 +760,10 @@ function open(html, buttons = btn('close', 'Got it', 'primary')) {
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
 }
+// The how-to-play covers the opening: name everything again once it's gone.
+sheet.addEventListener('close', () => {
+  if (!reduced && (phase === 'intro' || (phase === 'ready' && !swim.tick))) arrived = performance.now()
+})
 sheet.addEventListener('click', (e) => {
   if (e.target === sheet) sheet.close()
 })
