@@ -286,7 +286,7 @@ canvas.addEventListener('pointerdown', (e) => {
   dirty = true
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (!planning()) return
   const xy = artXY(e)
   if (!drawing) {
@@ -304,7 +304,8 @@ canvas.addEventListener('pointermove', (e) => {
   const far = Math.max(1, Math.ceil(Math.max(Math.abs(xy[0] - x0), Math.abs(xy[1] - y0)) / 4))
   for (let k = 1; k <= far; k++) drawOver([x0 + ((xy[0] - x0) * k) / far, y0 + ((xy[1] - y0) * k) / far])
   drawing.xy = xy
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function drawOver(xy) {
   const n = nodeNear(xy, 10)
   if (n == null || n === drawing.last) return
@@ -339,8 +340,13 @@ function endStroke(tapped) {
   dirty = true
   changed(before)
 }
-canvas.addEventListener('pointerup', (e) => drawing?.id === e.pointerId && endStroke(true))
+const liftPointer = (e) => drawing?.id === e.pointerId && endStroke(true)
+canvas.addEventListener('pointerup', liftPointer)
 canvas.addEventListener('pointercancel', (e) => drawing?.id === e.pointerId && endStroke(false))
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => drawing?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && liftPointer(e))
 canvas.addEventListener('pointerleave', () => {
   if (drawing) return
   cursor = null

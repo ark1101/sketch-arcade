@@ -209,7 +209,7 @@ canvas.addEventListener('pointerdown', (e) => {
   steer(e)
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (e.pointerType === 'mouse') {
     // A second mouse button doesn't get a pointerdown of its own while another
     // is held: it arrives here, as a move that says which button changed.
@@ -223,7 +223,8 @@ canvas.addEventListener('pointermove', (e) => {
     pointer.x = e.clientX
     pointer.y = e.clientY
   }
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function endPointer(e) {
   if (!pointer || e.pointerId !== pointer.id) return
   const p = pointer
@@ -233,6 +234,10 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
 // The buttons act as they're pressed, not when they're let go. That's quicker,

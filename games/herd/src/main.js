@@ -209,19 +209,24 @@ function steer(e) {
   begin()
   e.preventDefault()
 }
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   // While one mouse button is held, the others arrive as moves.
   if (e.button === 2 && e.buttons & 2) bark()
   if (e.button === 0) e.buttons & 1 ? steer(e) : endPointer(e)
   const xy = artXY(e)
   if (pointer && e.pointerId === pointer.id) pointer.xy = xy
   else hover = e.pointerType === 'mouse' && phase !== 'run' ? sheepAt(xy) : null
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 function endPointer(e) {
   if (pointer && e.pointerId === pointer.id) pointer = null
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 canvas.addEventListener('pointerleave', () => (hover = null))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
@@ -755,9 +760,12 @@ const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('ti
 // ---------- actions ----------
 
 // The Bark button barks as it goes down. A click would come late, and never at
-// all from a second finger while the first is steering.
+// all from a second finger while the first is steering; nor would Pause.
 document.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !e.target.closest('[data-act=bark]')) return
+  if (e.button !== 0) return
+  const act = e.target.closest('[data-act]')?.dataset.act
+  if (act === 'pause' && pointer) return pauseRun(true)
+  if (act !== 'bark') return
   unlock()
   bark()
 })

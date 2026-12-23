@@ -523,7 +523,7 @@ canvas.addEventListener('pointerdown', (e) => {
   applyCell(i, drawing)
   liveBits()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   const i = cellFrom(e)
   const was = cursor
   cursor = canOrder() && (e.pointerType === 'mouse' || aiming === e.pointerId) ? i : null
@@ -534,8 +534,9 @@ canvas.addEventListener('pointermove', (e) => {
   for (const [x, y] of line4(a % COLS, (a / COLS) | 0, i % COLS, (i / COLS) | 0).slice(1)) applyCell(idx(x, y), drawing)
   drawing.last = i
   liveBits()
-})
-canvas.addEventListener('pointerup', (e) => {
+}
+canvas.addEventListener('pointermove', followPointer)
+function liftPointer(e) {
   if (aiming === e.pointerId) {
     aiming = null
     const i = cellFrom(e)
@@ -544,11 +545,17 @@ canvas.addEventListener('pointerup', (e) => {
     return
   }
   endStroke()
-})
+}
+canvas.addEventListener('pointerup', liftPointer)
 canvas.addEventListener('pointercancel', () => {
   aiming = null
   endStroke()
 })
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+const mine = (e) => e.target !== canvas && (drawing?.id === e.pointerId || aiming === e.pointerId)
+window.addEventListener('pointermove', (e) => mine(e) && followPointer(e))
+window.addEventListener('pointerup', (e) => mine(e) && liftPointer(e))
 canvas.addEventListener('pointerleave', () => {
   cursor = null
   redraw()
