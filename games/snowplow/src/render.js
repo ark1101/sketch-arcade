@@ -80,9 +80,7 @@ export function scenery(town) {
 }
 
 const cut = (g, img, x, y, w, h) => w > 0 && h > 0 && g.drawImage(img, x, y, w, h, x, y, w, h)
-let winGlow = null,
-  lampGlow = null,
-  signs = null
+let signs = null
 
 function compose(g, art, half, looks, st, open, curEdge) {
   const { town } = art
@@ -116,17 +114,16 @@ function compose(g, art, half, looks, st, open, curEdge) {
   // Homes dug out: the path to the road cleared, the lights on. Whoever has an
   // early shift is up already.
   const up = new Set(town.early.map((x) => x.lot))
-  winGlow ??= glow(9, '#ffb54a')
   for (let lot = 0; lot < BLOCKS * 4; lot++) {
     if (town.lots[lot] !== LOT_HOUSE) continue
     const e = lotEdge[lot]
     const out = st.last[e] >= 0
     if (!out && !up.has(lot)) continue
     const [x, y] = lotXY(lot)
-    g.globalAlpha = 0.3
-    g.drawImage(winGlow, x - 4, y)
-    g.globalAlpha = 1
     if (out) R(g, ...pathRect(lot), p.asphalt)
+    // The windows' light on the snow outside.
+    R(g, x, y + 10, 4, 1, '#d9a860')
+    R(g, x + 6, y + 10, 4, 1, '#d9a860')
     g.drawImage(house(p, town.looks[lot], true), x, y)
   }
 }
@@ -136,19 +133,18 @@ function paintBase(art, st, looks, dawn, open, curEdge) {
   if (art.key === key) return
   art.key = key
   compose(art.g, art, art.night, looks, st, open, curEdge)
-  lampGlow ??= glow(11, '#ffcf87')
-  art.g.globalAlpha = 0.16
-  for (const [x, y] of LAMPS) art.g.drawImage(lampGlow, x - 11, y - 11)
   if (dawn) {
     compose(art.sg, art, art.dawn, looks, st, open, curEdge)
     art.g.globalAlpha = dawn
     art.g.drawImage(art.spare, 0, 0)
   }
   art.g.globalAlpha = 1
-  for (const [x, y] of LAMPS) {
-    R(art.g, x + 4, y - 7, 2, 1, PAL.ink)
-    R(art.g, x + 4, y - 6, 2, 2, dawn < 0.8 ? PAL.litHot : '#d9d2ea')
-  }
+  // Street lamps, until it's light.
+  if (dawn < 0.7)
+    for (const [x, y] of LAMPS) {
+      R(art.g, x + 4, y - 7, 2, 1, PAL.ink)
+      R(art.g, x + 4, y - 6, 2, 2, PAL.litHot)
+    }
 }
 
 // ---------- what drifts, flies and floats ----------
@@ -422,7 +418,8 @@ function routeLine(g, view) {
     const [hot, dim] = moves[i].fresh ? FRESH : AGAIN
     for (let k = 1; k < lines[i].length; k++) at = dashes(g, lines[i][k - 1], lines[i][k], hot, dim, at, phase)
   }
-  // Arrowheads halfway along, so the way it runs is clear in a still picture too.
+  if (!view.reduced) return
+  // With nothing moving, arrowheads halfway along say which way it runs.
   for (let i = from; i < moves.length; i++) {
     const [a, b] = [lines[i][0], lines[i][1]]
     arrow(g, Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2), moves[i].d, '#ffffff')
@@ -564,14 +561,14 @@ function tick(g, x, y) {
 const rings = new Map()
 function ring(g, cx, cy, r, color) {
   if (!rings.has(r)) {
-    const seen = new Map()
-    for (let k = 0; k < r * 8; k++) {
-      const a = (k / (r * 8)) * Math.PI * 2
-      const x = Math.round(Math.cos(a) * r - 0.5),
-        y = Math.round(Math.sin(a) * r - 0.5)
-      seen.set(x + ',' + y, [x, y])
-    }
-    rings.set(r, [...seen.values()])
+    // Around the middle of the street, which falls between two pixels.
+    const spots = []
+    for (let y = -r - 1; y <= r; y++)
+      for (let x = -r - 1; x <= r; x++) {
+        const far = Math.hypot(x + 0.5, y + 0.5)
+        if (far > r - 0.4 && far <= r + 0.6) spots.push([x, y])
+      }
+    rings.set(r, spots)
   }
   for (const [x, y] of rings.get(r)) R(g, cx + x, cy + y, 1, 1, color)
 }

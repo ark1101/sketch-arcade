@@ -28,7 +28,9 @@ export const NIGHT = {
   asphalt: '#2a2c45',
   asphaltDark: '#232439',
   asphaltLight: '#363955',
-  line: '#c98f3e',
+  line: '#8a6f52',
+  slush: '#868cb4',
+  slushDark: '#565b85',
   bank: '#eaf1ff',
   bankShade: '#93a9e2',
   dust: '#aebfec',
@@ -57,12 +59,14 @@ export const DAWN = {
   streetLight: '#ffffff',
   streetShade: '#ecdbe2',
   curb: '#ab9ccb',
-  drift: '#dcc6d8',
-  driftDark: '#bca6c8',
+  drift: '#efdfe2',
+  driftDark: '#dac7d9',
   asphalt: '#4d4c6b',
   asphaltDark: '#434260',
   asphaltLight: '#5a5978',
-  line: '#f0b64a',
+  line: '#b79a72',
+  slush: '#a9a1ba',
+  slushDark: '#7d7896',
   bank: '#ffffff',
   bankShade: '#d3c3e0',
   dust: '#e8d9e4',
@@ -328,7 +332,7 @@ const BUILD = {
 // Round signs on the corners the rules are about: where the tank fills, and
 // where the bus leaves from and gets to.
 const SIGNS = {
-  gas: [PAL.red, '#ffffff', ['##...', '##.#.', '##..#', '##..#', '####.']],
+  gas: [PAL.red, '#ffffff', ['..#..', '.##..', '.###.', '#####', '.###.']],
   garage: [PAL.yellow, PAL.ink, ['#####', '#.#.#', '#####', '#####', '.#.#.']],
   school: ['#3f8bff', '#ffffff', ['..#..', '.###.', '#####', '##.##', '##.##']],
 }
@@ -509,13 +513,15 @@ function snowed(put, len, p, look, e, seed) {
 // A plowed road between its banks, and the new snow settling on it.
 function road(put, len, p, look, e, seed, corner = false) {
   if (look === LOOK.refilled) {
-    // Snowed over again: four minutes, not two. The banks and two wheel tracks
-    // still show it's been done once.
-    put(0, 0, len, 8, p.streetShade)
-    for (let a = 0; a < len; a++) {
-      if (h3(e, a, seed + 8) < 0.7) put(a, 2, 1, 1, p.driftDark)
-      if (h3(e, a, seed + 9) < 0.7) put(a, 5, 1, 1, p.driftDark)
-    }
+    // Snowed over again: four minutes, not two. Grey, with two wheel tracks, so
+    // it still shows as done once.
+    put(0, 0, len, 8, p.slush)
+    for (let a = 0; a < len; a++)
+      for (let b = 1; b < 7; b++) {
+        const n = h3(a, b + e * 9, seed)
+        if (n < 0.16) put(a, b, 1, 1, p.dust)
+        else if (!corner && (b === 2 || b === 5) && n > 0.3) put(a, b, 1, 1, p.slushDark)
+      }
   } else {
     put(0, 0, len, 8, p.asphalt)
     for (let a = 0; a < len; a++)

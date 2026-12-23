@@ -423,6 +423,7 @@ function startDrive(res) {
   shakes = [0, 0, 0]
   phase = 'drive'
   T = 0
+  callCrew()
   busAnim = null
   ghost = null
   cursor = null
@@ -468,24 +469,25 @@ function bestYet() {
   return others.length > 0 && counted.score > Math.max(...others.map((p) => p.score))
 }
 
-// The night crew takes the same town on while you watch, a few milliseconds a
-// frame, so the results can say how your night compares.
+// The night crew takes the same town on while you watch, a few milliseconds at a
+// time, so the results can say how your night compares.
 const CREW_TRIES = 6
 function callCrew() {
-  if (crew?.town !== town) crew = { town, work: working(town, { tries: CREW_TRIES }), res: null }
-}
-function crewWork() {
-  if (!crew?.work) return
-  const stop = performance.now() + 4
-  let turns = 0
-  do {
-    const { done, value } = crew.work.next()
-    if (!done) continue
-    crew.work = null
-    crew.res = value
-    if (phase === 'done') renderPanel()
-    return
-  } while (performance.now() < stop && ++turns < 8)
+  if (crew?.town === town) return
+  const mine = (crew = { town, res: null })
+  const work = working(town, { tries: CREW_TRIES })
+  const go = () => {
+    if (crew !== mine) return
+    const stop = Date.now() + 5
+    while (Date.now() < stop) {
+      const { done, value } = work.next()
+      if (!done) continue
+      mine.res = value
+      return void (phase === 'done' && renderPanel())
+    }
+    setTimeout(go, 12)
+  }
+  go()
 }
 
 // Things that happen as the clock passes them: streets cleared, homes dug
@@ -559,7 +561,6 @@ function frame(now) {
 function turn(dt) {
   chipFor = Math.max(0, chipFor - dt)
   shakes = shakes.map((s) => Math.max(0, s - dt))
-  if (phase === 'drive' || phase === 'bus' || phase === 'done') crewWork()
   if (phase === 'intro') {
     introLeft -= dt
     if (introLeft <= 0) toPlan()
@@ -774,6 +775,8 @@ function renderBoard() {
   const known = phase !== 'drive' && phase !== 'bus'
   const left = known ? busNeeds(town, phase === 'done' ? shown.run : plan.run).left.length : 0
   const busText = !known ? 'Leaves at 7:00' : phase === 'done' ? (left ? 'Stuck in the snow' : 'Made it to school') : left ? `${left} street${left === 1 ? '' : 's'} still to clear` : 'Clear all the way'
+  // The results say all of it, with the points.
+  $('#board').hidden = phase === 'done'
   put(
     '#board',
     `<div class="board-head"><span>${esc(town.name)}</span><strong>${s.score}<small>pts</small></strong></div>
@@ -826,23 +829,24 @@ function specialTip() {
 // What to say while planning: how to begin, then whatever wants attention most.
 function planTip() {
   const run = plan.run
+  if (!run.moves.length) return '<p class="lede">Drag from the plow along the streets. Clear streets to dig out homes, and get the bus a way to school by 7:00.</p>'
   if (!reachesGas(town, run)) return `<p class="tip"><b>Not enough fuel to reach the gas station.</b> The plow stops when the tank’s empty.</p>`
   if (run.fuel <= 3 && run.at !== town.gas) return `<p class="tip"><b>Fuel’s low.</b> Swing by the gas station to fill the tank.</p>`
-  return ''
+  return '<p class="lede">This is the town as the plow will leave it at the end of your line. Pick the line up anywhere to change it.</p>'
 }
 
 // The night in a sentence or two: what would have scored more.
 function lessons(run) {
   const the = (x) => 'the ' + x.job.toLowerCase()
   const say = {
-    bus: (h) => `<b>${h.streets === 1 ? 'One more street' : h.streets + ' more streets'} and the bus gets through.</b> ${h.streets === 1 ? 'It’s' : 'They’re'} dotted on the map, and worth ${BUS_POINTS} points.`,
-    early: (h) => `<b>${cap(the(h.x))} needed you ${h.by} minute${h.by === 1 ? '' : 's'} sooner</b> on ${streetName(h.x.edge)}: ${EARLY_POINTS} more points.`,
-    missed: (h) => `<b>${cap(the(h.x))} never got out.</b> Clearing ${streetName(h.x.edge)} by ${clock(h.x.by)} was worth ${EARLY_POINTS} points.`,
-    time: (h) => `<b>You were done at ${clock(run.t)}.</b> The other ${h.minutes} minutes were enough for ${h.streets} or so more streets.`,
-    again: (h) => `<b>${h.streets} of your ${h.of} streets were already clear.</b> Loops dig out more homes than going back the way you came.`,
+    bus: (h) => `<b>${h.streets === 1 ? 'One more street' : h.streets + ' more streets'} and the bus gets through:</b> +${BUS_POINTS}. ${h.streets === 1 ? 'It’s' : 'They’re'} dotted on the map.`,
+    early: (h) => `<b>${cap(the(h.x))} needed you ${minutes(h.by)} sooner</b> on ${streetName(h.x.edge)}: +${EARLY_POINTS}.`,
+    missed: (h) => `<b>${cap(the(h.x))} never got out.</b> ${streetName(h.x.edge)} by ${clock(h.x.by)} was +${EARLY_POINTS}.`,
+    time: (h) => `<b>You were done at ${clock(run.t)},</b> with time for ${h.streets} or so more streets.`,
+    again: (h) => `<b>${h.streets} of ${h.of} streets were already clear.</b> Loops reach more homes.`,
   }
   const top = couldHave(town, run).slice(0, 2)
-  return top.length ? top.map((h) => `<p class="tip">${say[h.kind](h)}</p>`).join('') : '<p class="tip"><b>Everyone who needed out got out.</b> Now it’s all about the homes.</p>'
+  return `<div class="tip more">${top.length ? top.map((h) => `<p>${say[h.kind](h)}</p>`).join('') : '<p><b>Everyone who needed out got out.</b> Now it’s all about the homes.</p>'}</div>`
 }
 const cap = (x) => x[0].toUpperCase() + x.slice(1)
 
@@ -865,7 +869,7 @@ function renderPanel() {
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const challenge = shared ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend dug out ${shared.result.homes} homes here.</p>` : ''
-    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2><p class="lede">${route.length ? 'The map shows the town as the plow will leave it at the end of your line. Pick the line up anywhere to change it.' : 'Drag from the plow along the streets. Every street you clear digs out its homes, and the bus needs a clear way to school by 7:00.'}</p>${specialTip()}${planTip()}${challenge}${meters}`
+    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${specialTip()}${challenge}${meters}`
     controls = btn('go', 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back', 'title="Take one street off the end. Hold to keep going."')}${btn('clear', 'Clear', '', 'trash')}</div>`
     if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = `<div class="legend"><span><i class="fresh"></i>New snow</span><span><i class="again"></i>Already clear</span><span><i class="busline"></i>Bus’s way</span></div>`
@@ -882,7 +886,7 @@ function renderPanel() {
     const pct = Math.round((r.homes / r.of) * 100)
     const verdict = !r.bus.onTime ? 'Snow day!' : pct >= 45 && r.earlyCount === 3 ? 'Town’s open' : pct >= 40 ? 'Roads clear' : 'The bus made it'
     const line = (what, points, cls = '') => `<div class="${cls}"><span>${what}</span><span>${points}</span></div>`
-    html = `<p class="kicker ${best ? 'gold' : r.bus.onTime ? '' : 'bad'}">${kick}</p><h2>${verdict}</h2>
+    html = `<p class="kicker ${best ? 'gold' : r.bus.onTime ? '' : 'bad'}">${kick}</p><h2 class="verdict">${verdict}<span>${r.score}<small>pts</small></span></h2>
 <div class="ledger">${line(`Homes dug out · ${r.homes} × ${HOME_POINTS}`, r.homes * HOME_POINTS)}${shifts(town, r.run, END)
       .map((x) => line(`<i class="by ${x.state}">${clock(x.by)}</i> ${esc(x.job)} · ${shiftText(x)}`, x.state === 'ok' ? EARLY_POINTS : 0, x.state === 'ok' ? '' : 'none'))
       .join('')}${line(`School bus ${r.bus.onTime ? 'on time' : 'stuck'}`, r.bus.onTime ? BUS_POINTS : 0, r.bus.onTime ? '' : 'none')}${line('Total', r.score, 'sum')}${

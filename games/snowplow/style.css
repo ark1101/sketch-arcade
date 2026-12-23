@@ -135,6 +135,23 @@
 
 /* ---------- the results ---------- */
 
+#call .verdict {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.verdict span {
+  color: var(--gold);
+}
+.verdict small {
+  margin-left: 6px;
+  color: var(--muted);
+  font: 400 12px var(--label);
+  text-shadow: none;
+  text-transform: uppercase;
+}
+
 .ledger .by {
   display: inline-block;
   min-width: 34px;
@@ -151,16 +168,31 @@
 .ledger .none span:last-child {
   color: var(--muted);
 }
+#call .more,
+#call .crew {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 6px 8px;
+  border-left: 4px solid var(--gold);
+  background: rgba(242, 193, 78, 0.08);
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.35;
+}
+#call .more p {
+  margin: 0;
+}
+#call .more b {
+  color: var(--gold);
+  font-weight: 600;
+}
 #call .crew {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 0 14px;
-  padding: 6px 8px;
-  border-left: 4px solid #8fb0f0;
+  border-left-color: #8fb0f0;
   background: rgba(143, 176, 240, 0.08);
-  color: var(--soft);
-  font-size: 15px;
 }
 #call .crew p {
   flex: 1;
