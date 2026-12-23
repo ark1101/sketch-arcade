@@ -230,6 +230,16 @@
   }
 }
 
+/* Sideways the board is narrow: the speed goes, and the skier shows it instead. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .racing #kmh {
+    display: none;
+  }
+  .racing #gap {
+    margin-left: auto;
+  }
+}
+
 /* Tuck and Brake keep their places in the dock from the start house to the finish:
    whatever starts, stops or resumes the run sits beside them. */
 @supports selector(:has(*)) {

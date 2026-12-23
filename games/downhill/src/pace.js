@@ -1,7 +1,7 @@
 // How a run measures up: someone to compare it with, the clock at every height
 // of the hill, where the time went and why, and a moment's look ahead. All of it
 // only reads a run, or skis a copy of one, so none of it can change a race.
-import { step, stepLog, newRun, hundredths, BRAKE, TUCK } from './ski.js'
+import { step, stepLog, newRun, hundredths, BRAKE, TUCK, MISS } from './ski.js'
 import { AH, FINISH, surfaceAt } from './course.js'
 import { solve } from './solver.js'
 
@@ -43,6 +43,10 @@ export function gapTo(clock, run) {
   if (clock[Math.floor(y)] == null) return null
   return hundredths((run.finish ?? run.tick) - between(clock, y))
 }
+
+// What the gates missed above a height add to a run's time, in hundredths. A gap
+// that left this out would call you ahead for skiing straight past a gate.
+export const penalties = (course, run, y) => course.gates.reduce((n, gt, i) => n + (gt.y <= y && run.gates[i] === 'miss' ? MISS : 0), 0)
 
 // Where the time went against another run on the same course: every tick you
 // took, less what they took over the same bit of hill, put down to what you were

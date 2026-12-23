@@ -34,6 +34,10 @@ export function resetEffects() {
 export const lively = () => bits.length > 0 || floats.length > 0 || !!sign || shake > 0
 
 export function floatText(x, y, text, color = '#ffffff', life = 1.4) {
+  // Two things at once: the older words move up out of the way.
+  let top = y
+  for (const f of [...floats].sort((a, b) => b.y - a.y))
+    if (Math.abs(f.x - x) < 60 && f.y > top - 10 && f.y < top + 10) top = f.y = top - 10
   floats.push({ x, y, text, color, life })
 }
 export function burst(x, y, n = 14) {

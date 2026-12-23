@@ -5,7 +5,7 @@ import { newRun, step, stepLog, play, scoreOf, hundredths, recorder, TPS, LIMIT,
 import { encodeLog, decodeLog } from './codec.js'
 import { paintGround } from './paint.js'
 import { draw, updateEffects, resetEffects, lively, floatText, burst, jolt, passGate, showSign, confetti } from './render.js'
-import { forerunner, clockDown, gapTo, whereItWent, gains, ahead, brushed, quicker, advice } from './pace.js'
+import { forerunner, clockDown, gapTo, penalties, whereItWent, gains, ahead, brushed, quicker, advice } from './pace.js'
 import { hold, ask } from './steer.js'
 import { STEPS } from './steps.js'
 import { ctx2d, clamp } from './pixel.js'
@@ -372,10 +372,14 @@ function events(r, seen, loud) {
   }
 }
 
+// What a run's missed gates have cost it against the rival's, down to a height.
+const missedBy = (r, y) => penalties(course, r, y) - penalties(course, rival.run, y)
+
 // Level with a gate: through it, through it with a knock, or past it.
 function passed(r, ev, loud) {
   const gt = course.gates[ev.i]
   gap = gapTo(rival.clock, r)
+  if (gap != null) gap += missedBy(r, gt.y)
   if (ev.type === 'miss') {
     passGate(ev.i, 'missed')
     floatText((gt.x + ev.x) / 2, ev.y - 26, 'MISSED!', '#ff9aa4', 2)
@@ -399,7 +403,7 @@ function atSplit(r, loud) {
   const i = r.splits.length - 1,
     t = hundredths(r.splits[i]),
     theirs = rival.run.splits[i]
-  gap = theirs == null ? null : t - hundredths(theirs)
+  gap = theirs == null ? null : t - hundredths(theirs) + missedBy(r, course.splits[i])
   // The canvas's letters have a hyphen for a minus.
   showSign(course, i, fmt(t), gap == null ? null : { text: signed(gap).replace('−', '-'), ahead: gap <= 0 }, r.x > AW / 2)
   if (!loud) return
@@ -624,7 +628,7 @@ function renderRibbon() {
   const r = phase === 'watch' ? watching.run : run
   const racing = phase === 'run' || phase === 'watch' || phase === 'count' || phase === 'paused'
   put('#place', esc(course.name))
-  put('#clock', fmt(hundredths(r.finish ?? r.tick)))
+  put('#clock', phase !== 'done' ? fmt(hundredths(r.finish ?? r.tick)) : result.dnf ? 'DNF' : fmt(result.score))
   // On a phone the board is out of sight below, so the ribbon carries what counts.
   put('#pips', racing ? r.gates.map((st) => `<i class="${st || ''}"></i>`).join('') : '')
   put('#kmh', racing ? `${r.down ? 0 : kmh(r.s)}<small> km/h</small>` : '')
@@ -641,12 +645,12 @@ function renderBoard() {
     .join('')
   const pct = r.down ? 0 : Math.min(100, Math.round((r.s / MAX) * 100))
   // Each split, and the line itself once you're over it, against the other run.
-  const times = course.splits.map((_, i) => ['S' + (i + 1), r.splits[i], rival.run.splits[i]])
-  if (r.finish != null) times.push(['End', r.finish, rival.run.finish])
+  const times = course.splits.map((y, i) => ['S' + (i + 1), r.splits[i], rival.run.splits[i], y])
+  if (r.finish != null) times.push(['End', r.finish, rival.run.finish, AH])
   const splits = times
-    .map(([name, t, theirs]) => {
+    .map(([name, t, theirs, y]) => {
       if (t == null) return `<span class="split">${name} <b>–</b></span>`
-      const d = theirs == null ? null : hundredths(t) - hundredths(theirs)
+      const d = theirs == null ? null : hundredths(t) - hundredths(theirs) + missedBy(r, y)
       return `<span class="split">${name} <b>${fmt(hundredths(t))}</b>${d == null ? '' : ` <em class="${d <= 0 ? 'ahead' : 'behind'}">${signed(d)}</em>`}</span>`
     })
     .join('')
@@ -687,15 +691,15 @@ function putControls(html) {
   showHolds()
 }
 
-const CAUSES = { fall: 'Falls', brake: 'Braking', skid: 'Skidding', powder: 'Deep powder', line: 'Your line' }
+const CAUSES = { gates: 'Missed gates', fall: 'Falls', brake: 'Braking', skid: 'Skidding', powder: 'Deep powder', line: 'Your line' }
 // Where the time went against the other run, the biggest loss first.
 function wentHTML(r) {
-  const rows = Object.entries(r.went?.lost || {})
+  const rows = Object.entries(r.went ? { gates: missedBy(r.run, AH), ...r.went.lost } : {})
     .filter(([, v]) => Math.abs(v) >= 5)
     .sort((a, b) => b[1] - a[1])
   if (!rows.length) return ''
   const most = Math.max(...rows.map(([, v]) => Math.abs(v)))
-  return `<div class="went"><p>${r.time <= hundredths(rival.run.finish) ? 'Where you gained on' : 'Where you lost time to'} ${rival.who}</p><ul>${rows
+  return `<div class="went"><p>${r.score <= rival.score ? 'Where you gained on' : 'Where you lost time to'} ${rival.who}</p><ul>${rows
     .map(([k, v]) => `<li class="${v <= 0 ? 'ahead' : 'behind'}"><span>${CAUSES[k]}</span><i><i style="width:${Math.max(4, Math.round((Math.abs(v) / most) * 100))}%"></i></i><b>${signed(v)}</b></li>`)
     .join('')}</ul></div>`
 }

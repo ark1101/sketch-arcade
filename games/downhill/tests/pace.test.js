@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeCourse, FINISH } from '../src/course.js'
 import { newRun, step, play, hundredths, headingToward, scoreOf, recorder, DOWNHILL, NORMAL, TUCK, BRAKE } from '../src/ski.js'
-import { forerunner, clockDown, gapTo, whereItWent, gains, ahead, brushed, quicker } from '../src/pace.js'
+import { forerunner, clockDown, gapTo, penalties, whereItWent, gains, ahead, brushed, quicker, advice } from '../src/pace.js'
 import { hold, ask } from '../src/steer.js'
 import { makeBot } from '../src/solver.js'
+import { bestBefore, keyFor } from '../src/store.js'
 
 const DAY = '2026-12-22'
 const course = makeCourse(DAY)
@@ -123,4 +124,47 @@ test('a held pointer: there, past it, and back up the hill', () => {
   // Level with them is straight across; well behind is across and on the brakes.
   assert.deepEqual(ask(hold(null, [160, 149], run), run), { h: 16, brake: false, far: false })
   assert.deepEqual(ask(hold(null, [40, 100], run), run), { h: 0, brake: true, far: false })
+})
+
+test('a missed gate counts against you from the gate down', () => {
+  const [a, b] = course.gates
+  const run = { gates: course.gates.map((_, i) => (i === 1 ? 'miss' : i === 0 ? 'ok' : null)) }
+  assert.equal(penalties(course, run, a.y), 0)
+  assert.equal(penalties(course, run, b.y - 1), 0)
+  assert.equal(penalties(course, run, b.y), 1000)
+  assert.equal(penalties(course, forerunner(course).run, FINISH), 0)
+})
+
+test('the advice goes to what cost the most', () => {
+  const lost = { fall: 0, brake: 0, skid: 0, powder: 0, line: 0 }
+  const res = { misses: 0, dnf: false, run: { gates: [] } }
+  const told = (more, tucked = 500) => advice(res, { lost: { ...lost, ...more }, tucked })
+  assert.match(told({ fall: 250, line: 40 }), /Going down cost about <b>2\.5 s/)
+  assert.match(told({ brake: 90, fall: 20 }), /Braking/)
+  assert.match(told({ skid: 60 }), /Skidding/)
+  assert.match(told({ powder: 60 }), /powder/)
+  assert.match(told({ line: 60 }), /shorter line/)
+  assert.match(told({ line: 60 }, 100), /tuck for only/)
+  assert.match(told({}), /hardly anything/)
+  assert.match(advice({ ...res, misses: 1, run: { gates: ['ok', 'ok', 'miss'] } }, { lost }), /gate 3/)
+  assert.match(advice({ ...res, dnf: true }, null), /minute and a half/)
+})
+
+test('the time to beat is the quickest day before this one, and nothing on the first', () => {
+  const saved = new Map()
+  const old = globalThis.localStorage
+  globalThis.localStorage = { get length() { return saved.size }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
+  try {
+    const put = (day, save) => saved.set(keyFor(day), JSON.stringify(save))
+    assert.equal(bestBefore('2026-12-23'), null)
+    put('2026-12-23', { done: true, score: 900 })
+    put('2026-12-24', { done: true, score: 800 })
+    put('2026-12-21', { log: [], tick: 40 })
+    assert.equal(bestBefore('2026-12-23'), null, 'today, later days and unfinished runs are no record')
+    put('2026-12-20', { done: true, score: 1500 })
+    put('2026-12-19', { done: true, score: 1300 })
+    assert.equal(bestBefore('2026-12-23'), 1300)
+  } finally {
+    globalThis.localStorage = old
+  }
 })
