@@ -9,6 +9,7 @@ import { storyOf, advice, lostTo } from '../src/report.js'
 import { solve, stroll } from '../src/solver.js'
 import { surfaceAt, tileCenter, ROOF, FRONT, GROUND } from '../src/paint.js'
 import { brightness, band, sees, skyAt, REACH, SPAN } from '../src/light.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 
 const DAYS = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-30']
 const copy = (st) => ({ ...st, lit: st.lit.slice() })
@@ -152,4 +153,15 @@ test('looking ahead asks the rules, and changes nothing', () => {
   wayToDark(town, st)
   stepHints(town, st)
   assert.equal(JSON.stringify(st), was)
+})
+
+test('a night finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: 'nn' })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: 'z'.repeat(36), done: true, score: 40 })
+  assert.equal(finishedSave('2026-12-15').score, 40)
+  delete globalThis.localStorage
 })

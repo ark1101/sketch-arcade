@@ -8,7 +8,7 @@ import { paintBeach } from './paint.js'
 import { draw, updateEffects, resetEffects, busyAir, floatText, clearFloats, crumbs, splash, collapse, bunting, dig as flick } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
 import { sound, unlock, surf, wash, crunch } from './audio.js'
 import { steps as howSteps } from './howto.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
@@ -314,7 +314,15 @@ function clearDrafts() {
   say('All cleared. Undo brings them back.')
 }
 // Keeps the plan, so a page closed by mistake comes back as it was.
-const counts = () => mode === 'daily' && !retry && !counted?.done
+// If another tab has finished the day since, that tide stands and this one's for fun.
+function counts() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
 function savePlan() {
   if (counts()) write(keyFor(day), { steps, drafts })
 }

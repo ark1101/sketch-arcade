@@ -10,7 +10,7 @@ import { tileCenter, wayOf, LAMP_UP } from './paint.js'
 import { openTown, draw, stepLights, stirring, updateEffects, resetEffects, floatText, sparks, smoke, mote, burst } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
 import { sound, unlock, gust as gustSound, snuff, rain as rainSound } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -390,15 +390,26 @@ function undo() {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !night.t) return
+  if (mode !== 'daily' || retry || counted?.done || !night.t || finishedSave(day)) return
   write(keyFor(day), { log: night.log })
+}
+
+// Whether this night is the one that counts. If another tab got there first,
+// that night stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
   result = res
   phase = 'done'
   queued = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  if (firstToFinish()) {
     counted = { log: res.night.log, done: true, score: res.score, burning: res.burning, of: res.of }
     write(keyFor(day), counted)
   }

@@ -9,6 +9,13 @@ const PREFIX = 'lamplighter:1:'
 export const keyFor = (day) => PREFIX + day
 export const validSave = (s) => !!s && validLog(s.log)
 
+// The day's finished save, if there is one. Another tab may have finished it
+// since this one loaded, and that's the one that counts.
+export const finishedSave = (day) => {
+  const s = read(keyFor(day))
+  return s?.done && validSave(s) ? s : null
+}
+
 // Finished nights, newest first, for the stats sheet.
 export function history() {
   const out = []

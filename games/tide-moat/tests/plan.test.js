@@ -8,7 +8,7 @@ import { trench, within, cost, whereabouts, touches, foresee, outlook, leansOn, 
 import { newLog, replay, worst, advice } from '../src/report.js'
 import { steps as howSteps } from '../src/howto.js'
 import { looks } from '../src/sprites.js'
-import { bestBefore } from '../src/store.js'
+import { bestBefore, finishedSave, keyFor, write } from '../src/store.js'
 
 const DAYS = ['2026-12-23', '2026-12-24', '2027-01-08', '2027-03-02']
 const NONE = [[], [], [], []]
@@ -174,5 +174,16 @@ test('the best day before this one, if there is one', () => {
   held.set('tide-moat:1:2026-12-22', JSON.stringify({ steps: [[]] }))
   held.set('tide-moat:1:2026-12-23', JSON.stringify({ steps: NONE, done: true, score: 99 }))
   assert.equal(bestBefore('2026-12-23').score, 71)
+  delete globalThis.localStorage
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { steps: [[]], drafts: [] })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { steps: NONE, done: true, score: 40 })
+  assert.equal(finishedSave('2026-12-15').score, 40)
   delete globalThis.localStorage
 })
