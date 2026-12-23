@@ -5,12 +5,14 @@
 //   assets/preview/phone-<id>.png  780×1688, a few phone screens for the install
 //                                  prompt (manifest.webmanifest)
 //   assets/shortcut-<id>.png       192×192, for the home-screen icon's menu
+//   assets/preview/montage.png     the floor and every game together, for the
+//                                  README, put together from the pictures above
 //
 // Each picture is the page itself as a first-time visitor sees it today, with an
 // empty hi-score board. Needs Playwright. With no address it serves the site
 // itself:
 //
-//   node scripts/previews.mjs [http://localhost:8000/] [id …]
+//   node scripts/previews.mjs [http://localhost:8000/] [id …]     (or: montage)
 //
 // Each is squeezed to 256 colours, a third of the size, if pngquant or Python's
 // Pillow is about; without either they still work, just bigger.
@@ -51,7 +53,7 @@ async function shoot(id, file, opts) {
   console.log('made', file, squeeze(out(file)) ? '' : '(not squeezed)')
 }
 
-for (const id of ids) {
+for (const id of ids.filter((id) => ALL.includes(id))) {
   await shoot(id, `preview/${id}.png`, { viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 })
   if (ON_PHONES.includes(id)) await shoot(id, `preview/phone-${id}.png`, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   if (SHORTCUTS.includes(id)) {
@@ -64,6 +66,20 @@ for (const id of ids) {
     await context.close()
     console.log('made', `shortcut-${id}.png`)
   }
+}
+if (!args.length || ids.includes('montage')) {
+  // The floor along the top, two pictures wide, and the games three to a row.
+  const { context, page } = await visitor(browser, { viewport: { width: 1800, height: 1260 }, deviceScaleFactor: 1 })
+  await page.goto(base + '404.html')
+  await page.setContent(`<style>
+    body { margin: 0; display: grid; grid-template-columns: repeat(3, 600px); grid-auto-rows: 315px; }
+    img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    img:first-child { grid-column: span 2; }
+  </style>${ALL.map((id) => `<img src="${base}assets/preview/${id}.png" />`).join('')}`)
+  await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode())))
+  await page.screenshot({ path: out('preview/montage.png') })
+  await context.close()
+  console.log('made', 'preview/montage.png', squeeze(out('preview/montage.png')) ? '' : '(not squeezed)')
 }
 await browser.close()
 await stop()

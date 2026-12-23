@@ -8,7 +8,7 @@ can be shared and watched, and it all plays with a mouse, a finger or the keys.
 
 **Play it:** https://ark1101.github.io/sketch-arcade/
 
-![The arcade floor, and eight of its games](assets/preview/montage.png)
+![The arcade floor and its ten games](assets/preview/montage.png)
 
 | Game | Status |
 | --- | --- |
