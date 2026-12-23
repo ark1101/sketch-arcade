@@ -4,7 +4,7 @@ import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
-import { drawScene, animating } from './render.js'
+import { drawScene, animating, footprints, glanceAt } from './render.js'
 import { AW, AH } from './pixel.js'
 import { dayOf, msToMidnight, prettyDay, parseHash } from './rng.js'
 import { keyFor, read, write, validSave, history, streak } from './store.js'
@@ -75,6 +75,12 @@ let scale = 1,
   dirty = true,
   clock = 0,
   lastTime = performance.now()
+let shownGlance = null,
+  lastIdle = 0
+// Some people would rather nothing moved unless they asked it to.
+const calmly = matchMedia('(prefers-reduced-motion: reduce)')
+let still = calmly.matches
+calmly.addEventListener?.('change', () => (still = calmly.matches))
 let overlayCache = { key: '', value: null }
 // A friend's runs from their share link, replayed and scored here, and the
 // wing of theirs being watched (with the game to come back to).
@@ -485,31 +491,23 @@ function previousFrame() {
   return null
 }
 
-function trailFor(upto) {
-  if (!run?.frames.length) return []
-  const out = []
-  for (let i = 0; i <= upto; i += 3) out.push(run.frames[i].thief)
-  out.push(run.frames[upto].thief)
-  return out
-}
-
 function draw() {
   const w = wing()
   if (!w) return
   const frame = currentFrame()
   const plan = editing() ? overlay() : null
-  const upto = anim ? anim.i : run?.frames.length ? run.frames.length - 1 : -1
   const t0 = plan?.t0 ?? 0
   drawScene(ctx, {
     wing: w,
     frame,
     prev: previousFrame(),
     time: frame.t ?? (watch ? watchT : 0),
-    now: clock,
+    now: still ? null : clock,
+    glance: shownGlance,
     patrols: editing(),
     plan,
     hint: hintOn() ? { path: buildPath(editor.origin, shownHint.knots), knots: shownHint.knots, origin: editor.origin } : null,
-    trail: upto > 0 ? trailFor(upto) : [],
+    prints: run?.frames.length ? footprints(run) : null,
     rings: rings.map((r) => ({ ...r, age: clock - r.born })),
     pops: pops.map((p) => ({ ...p, age: (clock - p.born) / 1.2 })),
     running: !!anim,
@@ -1042,9 +1040,16 @@ function loop(now) {
       pops = pops.filter((p) => clock - p.born < 1.2)
       dirty = true
     }
-    if (dirty || anim || animating(clock)) {
+    // While nothing's going on but a glint on a frame, twelve pictures a second do.
+    const glance = phase === 'plan' && !watch && !still ? glanceAt(clock) : null
+    if (glance !== shownGlance) {
+      shownGlance = glance
+      dirty = true
+    }
+    if (dirty || anim || (now - lastIdle > 80 && animating(clock))) {
       draw()
       dirty = false
+      lastIdle = now
     }
   }
   requestAnimationFrame(loop)

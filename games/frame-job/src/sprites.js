@@ -186,17 +186,17 @@ function guard(R, dir, f, skin) {
 // ---------- the thief ----------
 
 const K = {
-  suit: '#2a2a38',
-  suitL: '#454560',
-  suitD: '#18181f',
-  stripe: '#3a3a52',
-  pants: '#15151c',
-  pantsD: '#0d0d12',
-  shoe: '#060609',
-  glove: '#0f0f14',
-  beanie: '#1c1c26',
-  beanieL: '#33334a',
-  fold: '#2c2c3a',
+  suit: '#2f3048',
+  suitL: '#565a80',
+  suitD: '#1f2032',
+  stripe: '#aeb2cc',
+  pants: '#23243a',
+  pantsD: '#171828',
+  shoe: '#0a0a12',
+  glove: '#3c3e5a',
+  beanie: '#26273c',
+  beanieL: '#50547a',
+  fold: '#3c3f5c',
   mask: '#8b6cff',
   maskD: '#6249d0',
   eye: '#f6f3ea',
@@ -297,6 +297,47 @@ function thief(R, dir, f, loot) {
   }
 }
 
+// Two poses of their own: arms out to take a painting down (seen from behind,
+// the picture is drawn over them), and hands up.
+function thiefPosed(R, pose, loot) {
+  const n = Math.min(3, loot)
+  legsFront(R, 0, K.pants, K.pantsD, K.shoe)
+  if (pose === 'caught') {
+    // The sack lands on the floor beside them.
+    sack(R, 12, 14 - n, 4, 6 + n, n)
+    R(2, 4, 2, 6, K.suitD)
+    R(12, 4, 2, 6, K.suitD)
+    R(2, 2, 2, 2, K.glove)
+    R(12, 2, 2, 2, K.glove)
+    R(1, 2, 1, 1, K.suitL)
+    R(14, 2, 1, 1, K.suitL)
+  } else {
+    sack(R, 11, 7 - n, 3 + n, 4 + n, n)
+    R(2, 10, 2, 3, K.suitD)
+    R(12, 10, 2, 3, K.suitD)
+    R(1, 12, 2, 2, K.glove)
+    R(13, 12, 2, 2, K.glove)
+  }
+  R(4, 9, 8, 6, K.suit)
+  R(4, 10, 8, 1, K.stripe)
+  R(4, 12, 8, 1, K.stripe)
+  R(4, 14, 8, 1, K.suitD)
+  R(5, 10, 1, 3, K.suitL)
+  R(4, 5, 8, 3, K.skin)
+  R(5, 8, 6, 1, K.skinD)
+  R(4, 5, 8, 2, K.mask)
+  R(4, 6, 8, 1, K.maskD)
+  // Eyes wide.
+  const tall = pose === 'caught' ? 2 : 1
+  R(6, 5, 1, tall, K.eye)
+  R(9, 5, 1, tall, K.eye)
+  if (pose === 'caught') R(7, 8, 2, 1, '#5a2a24')
+  R(5, 1, 6, 1, K.beanie)
+  R(4, 2, 8, 2, K.beanie)
+  R(5, 1, 2, 1, K.beanieL)
+  R(4, 4, 8, 1, K.fold)
+}
+
 // ---------- lookup ----------
 
 function sprite(kind, dir, f, extra) {
@@ -314,6 +355,13 @@ function sprite(kind, dir, f, extra) {
 
 export const guardSprite = (a, f, skin) => sprite('guard', facing(a), f, skin)
 export const thiefSprite = (a, f, loot) => sprite('thief', facing(a), f, loot)
+
+export function thiefPose(pose, loot) {
+  const key = 'pose:' + pose + ':' + loot
+  let c = cache.get(key)
+  if (!c) cache.set(key, (c = make((R) => thiefPosed(R, pose, loot))))
+  return c
+}
 
 // A one-pixel ring of colour hugging a sprite's outline, so the player always
 // finds the thief. The halo is two pixels larger each way: draw it at (x - 10, y - 23).
