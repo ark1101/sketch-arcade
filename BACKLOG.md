@@ -94,11 +94,6 @@ level is otherwise the one the day would have had.
 - The hub announces the day's special on the ticker and flashes it on that
   cabinet's screen; every cabinet's card says when its next one is.
 
-## The arcade, later
-
-- **Seasonal prizes:** snow on the marquees in winter, a pumpkin for the cat in
-  October, sold only in their month.
-
 ## Polish pass (researched 2026-12-16), shipped
 
 An audit of the whole repo: every page loaded on a desktop and a phone with
@@ -134,11 +129,55 @@ it found, and what was done:
 11. **A licence.** MIT for the code, art, music and words (`LICENSE`); the two
     fonts keep their own SIL Open Font License.
 
-## Polish, later
+## The whole-arcade pass (December 2026), shipped
 
-- **Shared audio.** The games' `audio.js` files share almost nothing word for word
-  (each synthesises its own sounds), so they stay apart for now. A shared mixer
-  (volume, mute, unlock on first tap) would be the place to start.
+An audit of everything, then every part of the arcade reworked and reviewed.
+
+Shared:
+
+- **Today's round:** a sheet with every daily on it, days in a row, the day to share as
+  words or a picture, and a button from each game's results to the next machine.
+- **One look:** the ten games' stylesheets were nearly copies of each other. What they
+  share is one theme now, with the buttons docked under your thumb on a phone.
+- **Lettering:** capitals and figures that were hard to tell apart are redrawn.
+- **Sound desk:** one volume for the whole arcade (full, quiet, off), a limiter, and
+  nothing running while the page is hidden.
+- **How to play** in four small moving pictures, with the rules folded away under them.
+- **Seasons:** the floor dresses for the time of year, and two prizes for the cat are
+  sold only in their month. Every cabinet has its own roof figure, side art and neon.
+- **Offline:** updates keep the games already on a device, and a broken browser storage
+  never stands between a visitor and a page.
+- **Hi-score server:** a route redrawn at a doorway in Frame Job is held to the walls,
+  odd requests are turned away before any work is done, and the rate limit counts the
+  address the network saw.
+- **Checks:** every game is played through in a browser on a desktop and two phones,
+  offline and accessibility checks run on every pull request, and the hi-score function
+  has tests of its own.
+
+Games:
+
+- **Frame Job:** real torchlight, paintings worth stealing, routes by tap or keyboard,
+  and who saw you.
+- **Firebreak:** new fire, a wind countdown, and results that say what cost the most.
+- **Snowplow:** redraw from any corner of your line, a warning before a wasted night, and
+  a night crew to beat.
+- **Herd:** redrawn, with true-size rings, second-finger barking and results that say
+  where the time went.
+- **Downhill Line:** relief, skier poses, a forerunner to chase, and where the time went.
+- **Ant Trail:** redrawn, playable by keyboard, with a forecast before you send the ants
+  and results that show a better way.
+- **Tide Moat:** keyboard digging, a stream and wave forecast, a redrawn beach, and
+  results that say which wave did the damage.
+- **Minnow:** new animals and water, danger drawn where it really is, and what became of
+  each of the family.
+- **Lamplighter:** a town you can read at dusk, light that warms it, numbered wind signs,
+  and undo in practice.
+- **Floodlight:** fills a phone, warns you in time, hits harder, and plays by keyboard.
+
+## Hi-scores, later
+
+- **The day's runs kept back.** Hide today's entries' runs, on the server too, until
+  you've played that puzzle yourself, so a leader's run can't be borrowed.
 
 ## Other games to explore
 
@@ -246,12 +285,14 @@ with no map at all (a word or number puzzle).
 
 ## Lamplighter, later
 
-- **Undo in practice.** Practice towns could allow a step back; dailies shouldn't.
 - **More weather.** Fog that hides the dim arrows, or a lull where nothing blows
   for three turns, as other special days if Wednesday gets crowded.
 - **A lamp that's hard to light:** an oil lamp that needs two turns beside it.
 
 ## Minnow, later
 
+- **A clear start.** On some days a barracuda's beat crosses the start, and a minnow that
+  waits there is eaten within seconds. New reefs should keep it off, from a set date,
+  with the hi-score server moved to the new rules at the same time.
 - **Night reef.** A dark day where only the glowing plankton near the minnow lights
   the way, and the barracuda's eyes shine.
