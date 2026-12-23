@@ -898,25 +898,34 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !live() && phase !== 'paused') return e.preventDefault()
   if (KEY_DIRS[e.code] && (live() || phase === 'paused') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
     pauseRun(false)
     keys.add(e.code)
+    held.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
     // Space on a button you've tabbed to presses it.
     if (e.target.closest?.('button, a')?.matches(':focus-visible')) return
     e.preventDefault()
+    held.add(e.code)
     if (!e.repeat) dart()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
     e.preventDefault()
     pauseRun(phase === 'run')
   }
 })
-document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  held.delete(e.code)
+})
 window.addEventListener('blur', () => {
+  held.clear()
   letGo()
   pauseRun(true)
 })

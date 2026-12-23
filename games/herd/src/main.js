@@ -821,24 +821,33 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !live()) return e.preventDefault()
   if (KEY_DIRS[e.code] && live()) {
     e.preventDefault()
     keys.add(e.code)
+    held.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
     // Before the off, Space still presses whichever button has the focus.
     if (phase !== 'run' && e.target.closest?.('button, a, summary')) return
     e.preventDefault()
+    held.add(e.code)
     if (!e.repeat) bark()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
     e.preventDefault()
     pauseRun(phase === 'run')
   }
 })
-document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  held.delete(e.code)
+})
 window.addEventListener('blur', () => {
+  held.clear()
   keys.clear()
   pointer = null
   pauseRun(true)

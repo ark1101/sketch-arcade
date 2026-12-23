@@ -1302,8 +1302,11 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !canOrder()) return e.preventDefault()
   const key = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey || e.altKey) {
     if (key === 'z' && !e.altKey && canOrder()) {
@@ -1329,10 +1332,13 @@ document.addEventListener('keydown', (e) => {
       if (!e.key.startsWith('Arrow')) return
       canvas.focus({ preventScroll: true })
     }
+    held.add(e.code)
     mapKey(e)
   }
 })
+document.addEventListener('keyup', (e) => held.delete(e.code))
 window.addEventListener('blur', () => {
+  held.clear()
   endStroke()
   pauseRun(true)
 })
