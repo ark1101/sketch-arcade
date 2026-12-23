@@ -530,7 +530,7 @@ function renderRibbon() {
       : phase === 'intro' || phase === 'done'
         ? field.name
         : h.gate < field.fences.length
-          ? `${n}/${h.sheep.length} through gate ${h.gate + 1}`
+          ? `${n}/${h.sheep.length} past gate ${h.gate + 1}`
           : `${n}/${h.sheep.length} penned`
   const left = LIMIT - h.tick
   const clock = $('#clock')
