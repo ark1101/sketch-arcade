@@ -2,7 +2,7 @@
 // what the bus still needs, and, once the night's over, what would have scored
 // more. Nothing in here decides anything: plow.js has the rules, and this only
 // asks them. No browser needed.
-import { EDGES, edgeEnds, neighbour, edgeBetween, pathTo, NODES, hops } from './town.js'
+import { EDGES, neighbour, edgeBetween, pathTo, NODES, hops } from './town.js'
 import { CLEAR, DEEP, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS } from './plow.js'
 
 // ---------- how a street looks ----------
@@ -150,5 +150,3 @@ export function gainOf(town, before, after) {
   for (const x of town.early) if (before.firstAt[x.edge] < 0 && after.firstAt[x.edge] >= 0 && after.firstAt[x.edge] <= x.by) n += EARLY_POINTS
   return n
 }
-
-export { edgeEnds }

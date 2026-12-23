@@ -4,7 +4,7 @@
 // and the planning overlays go on top of it every frame.
 import { R, BIG, makeCanvas, ctx2d, drawText, textWidth, clamp, lerp } from './pixel.js'
 import { PAL, NIGHT, DAWN, SIDES, edgeRect, blockXY, lotXY, pathRect, chimneyXY, plowSprite, busSprite, building, cornerSign, signCorners, paintGround, paintStreets, glow, lamps, house } from './paint.js'
-import { AW, AH, EDGES, NODES, BLOCKS, nodeXY, edgeEnds, horizontal, neighbour, edgeBetween, blockEdges, STEPS, LOT_HOUSE } from './town.js'
+import { AW, AH, EDGES, NODES, BLOCKS, nodeXY, horizontal, neighbour, edgeBetween, blockEdges, STEPS, LOT_HOUSE } from './town.js'
 import { snowAt, clock } from './plow.js'
 import { LOOK, lookOf, laneLines } from './plan.js'
 
@@ -469,7 +469,12 @@ function ghostLine(g, view) {
   for (let i = 1; i < nodes.length; i++) {
     const [ax, ay] = center(nodes[i - 1]),
       [bx, by] = center(nodes[i])
-    for (let k = off; k < 32; k += 6) R(g, ax + Math.sign(bx - ax) * k - 1, ay + Math.sign(by - ay) * k - 1, 2, 2, k % 12 < 6 ? PAL.orange : '#7a3a12')
+    for (let k = off; k < 32; k += 6) {
+      const x = ax + Math.sign(bx - ax) * k,
+        y = ay + Math.sign(by - ay) * k
+      R(g, x - 2, y - 2, 4, 4, '#7a3a12')
+      R(g, x - 1, y - 1, 2, 2, PAL.orange)
+    }
   }
 }
 
@@ -509,7 +514,7 @@ function labels(g, view) {
     const y = top ? by + 13 : by
     const [back, ink] = {
       wait: view.hurry?.[i] && Math.floor(now * 4) % 2 ? [PAL.amber, PAL.ink] : ['#fff3c4', PAL.ink],
-      ok: ['#1f9d57', '#ffffff'],
+      ok: ['#177a43', '#ffffff'],
       late: ['#d8362b', '#ffffff'],
       gone: ['#7a2430', '#ffc9bd'],
     }[s.state]
@@ -572,5 +577,3 @@ function ring(g, cx, cy, r, color) {
   }
   for (const [x, y] of rings.get(r)) R(g, cx + x, cy + y, 1, 1, color)
 }
-
-export { LAMPS, edgeEnds }

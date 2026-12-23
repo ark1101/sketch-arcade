@@ -23,7 +23,7 @@ function demoTown() {
     if (specials[i >> 2]) lots[i] = 0
     else if (lots[i] === LOT_HOUSE) houses[blockEdges(i >> 2)[i & 3]]++
   }
-  const lot = 20 * 4 + 2 // the early shift in the second picture
+  const lot = 26 * 4 + 2 // the early shift in the second picture
   lots[lot] = LOT_HOUSE
   return {
     seed: 'how-to-play',
@@ -40,7 +40,7 @@ function demoTown() {
     school: nodeIdx(6, 1),
     gas: nodeIdx(2, 3),
     specials,
-    early: [{ lot, edge: blockEdges(20)[2], by: 15, job: '' }],
+    early: [{ lot, edge: blockEdges(26)[2], by: 15, job: '' }],
   }
 }
 const town = demoTown()
@@ -99,7 +99,7 @@ export const STEPS = [
   {
     text: `<b>Early shifts</b> need their street clear by the time on the tag: ${EARLY_POINTS} points each.`,
     still: 4.4,
-    draw: picture(nodeIdx(1, 3), [S, E, E], around(1, 3), ({ t, frame }) => frame({ T: Math.min(12, (t % 5) * 3.6) })),
+    draw: picture(nodeIdx(1, 4), [S, E, E], around(1, 4), ({ t, frame }) => frame({ T: Math.min(12, (t % 5) * 3.6) })),
   },
   {
     text: `<b>Every street burns fuel.</b> Pass the gas station to fill the tank.`,

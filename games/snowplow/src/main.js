@@ -429,6 +429,12 @@ function startDrive(res) {
   cursor = null
   if (!speedPicked) speed = 2
   render()
+  showMap()
+}
+
+// Buttons further down the page start things on the map: bring it back in sight.
+function showMap() {
+  if (canvas.getBoundingClientRect().top < 0) scrollTo(0, 0)
 }
 
 function startBus() {
@@ -877,7 +883,7 @@ function renderPanel() {
     html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${plan.run.salt > 0 ? specialTip() : ''}${challenge}${meters}`
     controls = btn('go', 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back', 'title="Take one street off the end. Hold to keep going."')}${btn('clear', 'Clear', '', 'trash')}</div>`
     if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
-    note = `<div class="legend"><span><i class="fresh"></i>New snow</span><span><i class="again"></i>Already clear</span><span><i class="busline"></i>Bus’s way</span></div>`
+    note = `<div class="legend"><span><i class="plowed"></i>Clear: 2 min</span><span><i class="snowy"></i>Snow: 4</span><span><i class="drifts"></i>Drifts: 6</span><span><i class="busline"></i>Bus’s way</span></div>`
   } else if (phase === 'drive') {
     html = `<p class="kicker">${watching ? esc(watching.label) : 'Plowing'}</p><h2>${watching ? 'Replay' : 'Out on the roads'}</h2><p class="lede" aria-live="off"></p>${meters}`
     controls = speedRow() + (watching ? btn('stopwatch', 'Stop watching', '', 'stop') : '')
@@ -1072,7 +1078,8 @@ document.addEventListener('click', (e) => {
       result = null
       setRoute([])
       undos = []
-      return toPlan()
+      toPlan()
+      return showMap()
     case 'practice':
       location.hash = '#practice'
       return

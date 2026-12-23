@@ -42,7 +42,7 @@
   box-shadow: 0 0 0 2px var(--ink);
 }
 #board .shift.ok b {
-  background: #1f9d57;
+  background: #177a43;
   color: #fff;
 }
 #board .shift.late b,
@@ -82,14 +82,21 @@
 
 /* ---------- the plan ---------- */
 
-.legend i.fresh,
-.legend i.again {
-  height: 4px;
-  background: repeating-linear-gradient(90deg, #ff8f24 0 10px, #a9500c 10px 16px);
-  box-shadow: none;
+/* How long each sort of street takes, as they look on the map. */
+.legend i {
+  margin-right: 6px;
 }
-.legend i.again {
-  background: repeating-linear-gradient(90deg, #ffd9a8 0 10px, #87684f 10px 16px);
+.legend i.plowed,
+.legend i.snowy,
+.legend i.drifts {
+  height: 10px;
+  background: linear-gradient(#eaf1ff 2px, #2a2c45 2px 8px, #eaf1ff 8px);
+}
+.legend i.snowy {
+  background: #c3d3f8;
+}
+.legend i.drifts {
+  background: repeating-linear-gradient(90deg, #dbe6ff 0 2px, #6d84c6 2px 4px, #a9bcec 4px 6px, #c3d3f8 6px 8px);
 }
 .legend i.busline {
   background: repeating-linear-gradient(90deg, #ffd21f 0 4px, transparent 4px 8px);
@@ -156,7 +163,7 @@
   display: inline-block;
   min-width: 34px;
   padding: 0 3px;
-  background: #1f9d57;
+  background: #177a43;
   color: #fff;
   font-style: normal;
   text-align: center;

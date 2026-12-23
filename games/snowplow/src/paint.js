@@ -3,7 +3,7 @@
 // so the job left to do shows at a glance. Everything is painted twice, by
 // night and by the light of 7:00, and the renderer fades from one to the other.
 import { makeCanvas, ctx2d, R, h3, hashStr, rgb, shade } from './pixel.js'
-import { AW, AH, NX, NY, NODES, EDGES, BLOCKS, BX, nodeXY, edgeEnds, horizontal, blockEdges, neighbour, edgeBetween, blockCorner, LOT_HOUSE, LOT_TREES, LOT_SNOWMAN } from './town.js'
+import { AW, AH, NX, NY, NODES, EDGES, BLOCKS, BX, nodeXY, edgeEnds, horizontal, neighbour, edgeBetween, LOT_HOUSE, LOT_TREES, LOT_SNOWMAN } from './town.js'
 import { LOOK } from './plan.js'
 
 const mix = (a, b, k) => {
@@ -650,5 +650,3 @@ export function glow(r, color) {
       }
   })
 }
-
-export { blockEdges, blockCorner, mix }
