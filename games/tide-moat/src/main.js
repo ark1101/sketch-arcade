@@ -784,7 +784,7 @@ function renderPanel() {
     const towers = r.parts.slice(0, 4).filter((p) => p >= 0.8).length
     const verdict = beat ? 'Beat it!' : r.score >= 100 ? 'Not a grain lost' : r.score >= 90 ? 'Still standing' : r.score >= 70 ? 'Soggy but proud' : r.score >= 40 ? 'Half a castle' : 'Washed away'
     html = `<p class="kicker">${kick} · high tide</p><h2>${verdict}</h2>
-<div class="ledger"><div class="sum"><span>Castle standing · ${towers} of 4 towers${r.parts[4] >= 0.8 ? ' and the keep' : ''}</span><span>${r.score}%</span></div>${
+<div class="ledger"><div class="sum"><span>${towers} of 4 towers${r.parts[4] >= 0.8 ? ' and the keep' : ''}</span><span>${r.score}%</span></div>${
       retry && counted?.done ? `<div><span>Your counted tide</span><span>${counted.score}%</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}%</span></div>` : ''}</div>${waveStrip(r.log)}${bestLine()}<p class="lede">${advice(r, tide.spade - tide.dug)}</p>${mode === 'daily' ? board.line(day) + nextMachine('tide-moat', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
