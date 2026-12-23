@@ -406,6 +406,7 @@ function finish(res, { quiet = false } = {}) {
   story = storyOf(town, res.night.log)
   par ??= solve(town, { beam: 60 }).score // ten milliseconds or so
   dawnAt = quiet || reduced ? -1e9 : lastFrame
+  resetEffects() // or the last turn's words would be in the picture
   cheer = null
   if (!quiet) sound(isBest ? 'best' : res.burning >= res.of - 1 ? 'good' : res.burning >= res.of / 2 ? 'okay' : 'bad')
   render()
