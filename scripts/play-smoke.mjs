@@ -273,6 +273,10 @@ async function hub({ page, look }, base) {
   await page.locator('#sheet [data-act="close"]').first().click({ timeout: 10000 })
   await page.locator('#to-arcade').click()
   await card('play').waitFor({ timeout: 15000 })
+  // A game whose day is all played out sends its player to Today's round.
+  await page.goto(base + 'games/herd/')
+  await page.evaluate(() => (location.href = '../../#today'))
+  await page.locator('#round[open]').waitFor({ timeout: 10000 })
 }
 
 // Floodlight is a story, so it has no practice level: start the first mission,

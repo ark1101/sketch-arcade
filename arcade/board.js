@@ -417,13 +417,16 @@ function tryLater() {
 }
 
 let flushing = false
-// Sends everything that's waiting, one run at a time, and stops at the first
-// that doesn't get through.
+// Sends everything that's waiting, one run at a time, and stops once there's no
+// getting through. A server that answers badly, or not in time, may only be
+// choking on that one run, so the ones behind it still get their turn.
 export async function flushRuns() {
   if (flushing) return
   flushing = true
   try {
-    for (const { game, day } of queuedRuns()) if (!(await sendRuns(game, day))) break
+    for (const { game, day } of queuedRuns()) {
+      if (!(await sendRuns(game, day)) && !['down', 'timeout'].includes(failed.get(sentKey(game, day)))) break
+    }
   } finally {
     flushing = false
   }

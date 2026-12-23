@@ -26,7 +26,8 @@ export function levelFrom(volume, sound) {
   return sound === true && level === 'off' ? 'full' : level
 }
 
-const saved = (old) => levelFrom(read('arcade:volume'), read('arcade:sound') ?? (old ? read(old) : null))
+let before = null // a game's own switch from before the shared one (see honour)
+const saved = () => levelFrom(read('arcade:volume'), read('arcade:sound') ?? (before ? read(before) : null))
 let level = saved()
 const listeners = new Set()
 
@@ -60,7 +61,8 @@ export const isOn = () => level !== 'off'
 // Games used to keep a switch each (`herd:sound`). Someone who turned one off
 // back then, and hasn't touched the shared one since, still has it off.
 export function honour(old) {
-  if (read('arcade:volume') == null && read('arcade:sound') == null) apply(saved(old))
+  before = old
+  if (read('arcade:volume') == null && read('arcade:sound') == null) apply(saved())
 }
 
 // ---------- the context ----------

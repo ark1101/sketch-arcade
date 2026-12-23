@@ -19,6 +19,10 @@
 //
 // Only this site's own files are touched: never the hi-score board, and never
 // what another site on the same address keeps.
+//
+// If this worker ever has to go, deleting the file isn't enough: browsers carry
+// on with the one they have. Put an older version back (its caches are its own),
+// or swap in one that deletes the caches below and calls registration.unregister().
 const CACHE = 'sketch-arcade-2'
 const OURS = /^sketch-arcade-/
 const SCOPE = self.registration.scope
@@ -69,6 +73,8 @@ self.addEventListener('message', (event) => {
           const url = new URL(name)
           url.hash = ''
           if (!url.href.startsWith(SCOPE)) continue
+          // The first start from the home screen, before this worker saw to pages.
+          if (url.search === '?app') await note('installed')
           if (STAMP.test(url.search)) await need(url.href)
           else if (/(\/|\.html)$/.test(url.pathname)) await keepPage(keyOf(url), null)
           else if (!(await cache.match(url.href, LOOSE))) await put(url.href, await fetch(url.href))
@@ -78,6 +84,7 @@ self.addEventListener('message', (event) => {
       }
       // Let the game that was just opened settle before fetching anything else.
       await sleep(4000)
+      await fetchLost()
       await lookAhead()
     })().catch(() => {}),
   )
@@ -89,6 +96,10 @@ const isPage = (res) => good(res) && !res.redirected && /^text\/html/.test(res.h
 
 // A page goes by its address alone, whatever ?query it was opened with.
 const keyOf = (url) => url.origin + url.pathname.replace(/\/index\.html$/, '/')
+
+// The copy kept here, if there is one. A browser's storage can break or stop
+// answering, and that must never stand between an online visitor and a page.
+const look = (name) => Promise.race([caches.open(CACHE).then((cache) => cache.match(name, LOOSE)), sleep(PATIENCE)]).catch(() => {})
 
 async function put(name, res) {
   if (good(res)) await (await caches.open(CACHE)).put(name, res)
@@ -105,7 +116,7 @@ async function page(event, url) {
   // The home-screen icon opens ./?app (see the manifest).
   if (url.search === '?app') event.waitUntil(note('installed'))
 
-  const old = await (await caches.open(CACHE)).match(key, LOOSE)
+  const old = await look(key)
   try {
     const res = await (old ? Promise.race([fresh, sleep(PATIENCE)]) : fresh)
     return old && (!res || res.status >= 500) ? old : res
@@ -115,7 +126,7 @@ async function page(event, url) {
 }
 
 async function stamped(event, href) {
-  const hit = await (await caches.open(CACHE)).match(href, LOOSE)
+  const hit = await look(href)
   if (hit && !DEV) return hit
   const file = bring(href, event.request)
   event.waitUntil(file.kept)
@@ -130,13 +141,13 @@ async function stamped(event, href) {
 async function asset(event, href) {
   const fresh = fetch(event.request)
   event.waitUntil(fresh.then((res) => put(href, res.clone())).catch(() => {}))
-  return (await (await caches.open(CACHE)).match(href, LOOSE)) || fresh
+  return (await look(href)) || fresh
 }
 
 async function other(event, href) {
   const fresh = fetch(event.request)
   event.waitUntil(fresh.then((res) => put(href, res.clone())).catch(() => {}))
-  const old = await (await caches.open(CACHE)).match(href, LOOSE)
+  const old = await look(href)
   if (!old) return fresh
   return Promise.race([fresh, sleep(PATIENCE).then(() => old)]).catch(() => old)
 }
@@ -223,10 +234,13 @@ async function clearOut() {
 
 // Takes over whole pages from an older version of this worker's cache, so an
 // update never costs anyone the games they could play offline. Nothing here
-// waits for the network: requests are held up until it's done.
+// waits for the network: requests are held up until it's done. The first worker
+// threw out the old copy of a file as soon as a new one came by, so by the time
+// this runs most of its pages aren't whole; those are listed for fetchLost.
 async function moveIn(name) {
   const from = await caches.open(name)
   const to = await caches.open(CACHE)
+  const lost = []
   pages: for (const old of await pagesIn(from)) {
     const key = keyOf(new URL(old))
     const res = await from.match(old, LOOSE)
@@ -234,13 +248,35 @@ async function moveIn(name) {
     const files = []
     for (const f of filesOf(html, key)) {
       const copy = await from.match(f, LOOSE)
-      if (!copy || (await stampOf(await copy.clone().arrayBuffer())) !== f.match(STAMP)[1]) continue pages
+      if (!copy || (await stampOf(await copy.clone().arrayBuffer())) !== f.match(STAMP)[1]) {
+        lost.push(key)
+        continue pages
+      }
       files.push([f, copy])
     }
     for (const [f, copy] of files) await to.put(f, copy)
     await to.put(key, res)
   }
   for (const { url } of await from.keys()) if (ASSET.test(new URL(url).pathname)) await to.put(url, await from.match(url, LOOSE))
+  if (lost.length) await to.put(LOST, new Response(JSON.stringify(lost)))
+}
+
+// Gets the pages an update couldn't bring along afresh, whatever the line: they
+// were on this device already, and somebody may be counting on them. Cut short,
+// it tries again at the next page.
+const LOST = SCOPE + '.note/lost'
+async function fetchLost() {
+  const cache = await caches.open(CACHE)
+  const list = await (await cache.match(LOST))?.json()
+  if (!list || navigator.connection?.saveData) return
+  const still = []
+  for (const key of list) {
+    if (await cache.match(key, LOOSE)) continue
+    const res = await fetch(key)
+    if (res.status !== 404 && !(await keepPage(key, res, true))) still.push(key)
+  }
+  if (still.length) await cache.put(LOST, new Response(JSON.stringify(still)))
+  else await cache.delete(LOST)
 }
 
 // ---------- fetching the rest of the arcade ----------
@@ -266,8 +302,8 @@ const gamesOf = (html, base) => namesIn(html, /href="((?:\.\/)?games\/[a-z0-9-]+
 // or changed, one file at a time. Cut short, it carries on at the next page.
 async function lookAhead() {
   if (Date.now() - (await noted('tidied')) > HALF_DAY) {
+    await clearOut() // first: with the storage full, there's no room for the note
     await note('tidied')
-    await clearOut()
   }
   if (Date.now() - (await noted('ahead')) < HALF_DAY || !(await mayLookAhead())) return
   const cache = await caches.open(CACHE)

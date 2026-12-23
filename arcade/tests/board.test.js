@@ -343,6 +343,16 @@ test('two Floodlight runs from offline are both sent, in order', async () => {
   assert.deepEqual(entry(key), { code: 'one', rank: 1, score: 900, initials: 'ZOE' })
 })
 
+test('a run the server chokes on doesn’t hold up the ones behind it', async () => {
+  const stuck = 'arcade:hs:ant-trail:' + HERE.day
+  put(stuck, { code: 'bad', queued: 1 })
+  put(KEY, { code: '2~run', queued: 1 })
+  answer = (b) => (b.code === 'bad' ? json(546, {}) : json(200, { score: 1, initials: b.initials, rank: 1 }))
+  await flushRuns()
+  assert.equal(entry().rank, 1)
+  assert.deepEqual(entry(stuck), { code: 'bad', queued: 1 }, 'and keeps its own place in the queue')
+})
+
 test('without initials nothing is sent', async () => {
   data.delete('arcade:initials')
   put(KEY, { code: '2~run' })

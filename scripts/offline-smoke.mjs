@@ -8,7 +8,10 @@
 //     opened since is still its old self offline, never half and half;
 //   - a page that arrives ahead of its files isn't kept over the whole one;
 //   - a network that hangs shows the kept page within a few seconds;
-//   - a game that isn't kept says so and offers the ones that are.
+//   - a game that isn't kept says so and offers the ones that are;
+//   - an update from the first worker brings the games on this device along,
+//     even in a browser that won't say what kind of line it's on;
+//   - a browser whose storage is broken still gets its pages.
 //
 // Needs Playwright. Then: node scripts/offline-smoke.mjs
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -139,6 +142,41 @@ try {
   await unlucky.page.locator('main li a').click()
   check(await started(unlucky.page), 'which opens')
   await unlucky.context.close()
+  await online(true)
+
+  // The first worker kept only the newest copy of each file, so a page it kept
+  // may have lost some of its own by the time this one takes over.
+  const real = readFileSync(join(root, 'sw.js'), 'utf8')
+  const shy = "Object.defineProperty(navigator, 'connection', { value: undefined })\n"
+  const worker = (src) => writeFileSync(join(root, 'sw.js'), src)
+  worker("addEventListener('install', () => skipWaiting()); addEventListener('activate', (e) => e.waitUntil(clients.claim()))")
+  const regular = await visitor(browser, { serviceWorkers: 'allow' })
+  await regular.page.goto(base + 'games/herd/')
+  await regular.page.evaluate(async (base) => {
+    const cache = await caches.open('sketch-arcade-1')
+    for (const p of [base, base + 'games/minnow/']) {
+      const html = await (await fetch(p)).text()
+      await cache.addAll([p, ...new Set([...html.matchAll(/"([^"\s]+\?v=\w{10})"/g)].map((m) => new URL(m[1], p).href))])
+    }
+    for (const r of await cache.keys()) if (/minnow\/src\/main/.test(r.url)) await cache.delete(r)
+  }, base)
+  worker(shy + real)
+  await regular.page.goto(base + 'games/herd/')
+  const has = async (p) => (await kept(regular.page)).pages.includes(base + p)
+  const moved = () => regular.page.evaluate(async () => (await caches.keys()).join() === 'sketch-arcade-2')
+  check((await until(moved)) && (await has('')), 'an update takes over a page the first worker kept')
+  await regular.page.goto(base + 'games/herd/')
+  check(await until(() => has('games/minnow/')), 'and gets one afresh that it couldn’t take whole')
+  check(!(await has('games/snowplow/')), 'but nothing that wasn’t here, on a line it knows nothing about')
+  await regular.context.close()
+
+  worker("caches.open = () => Promise.reject(new Error('no storage'))\n" + real)
+  const broken = await visitor(browser, { serviceWorkers: 'allow' })
+  await broken.page.goto(base + 'games/herd/')
+  await broken.page.waitForFunction(() => navigator.serviceWorker.controller)
+  const still = await broken.page.goto(base + 'games/minnow/').catch(() => null)
+  check(still?.status() === 200 && (await started(broken.page)), 'with the storage broken, an online visitor still gets the page')
+  await broken.context.close()
 } finally {
   await browser.close()
   server.closeAllConnections()

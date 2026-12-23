@@ -167,7 +167,9 @@ ${r.count ? `<div class="round-row-btns">${button('share', 'Share', r.left ? '' 
     dlg.innerHTML = `<div class="round-body">${list()}</div>`
     if (at) dlg.querySelector('.round-list').scrollTop = at
     if (note) say(note)
-    if (was?.round) dlg.querySelector(`[data-round="${was.round}"]` + (was.id ? `[data-id="${was.id}"]` : ''))?.focus({ preventScroll: true })
+    if (!was) return
+    const same = was.round && dlg.querySelector(`[data-round="${was.round}"]` + (was.id ? `[data-id="${was.id}"]` : ''))
+    ;(same || dlg.querySelector('#round-title')).focus({ preventScroll: true })
   }
   const say = (text) => (dlg.querySelector('.round-note').textContent = text)
 
