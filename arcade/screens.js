@@ -196,7 +196,7 @@ function lamplighterDemo(g, t) {
   })
   // Her, with the pole and its little flame.
   const face = u >= 4.2 && u < 8.6 ? -1 : 1
-  R(g, me - 1, 18, 3, 5, '#2f5a4a')
+  R(g, me - 1, 18, 3, 5, '#d9543f')
   R(g, me - 1, 16, 3, 2, '#e8c49a')
   R(g, me - 1, 15, 3, 1, '#2b2a3e')
   P(g, me - 1, 23, '#1e1d2a')

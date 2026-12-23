@@ -847,10 +847,7 @@ textarea.copy {
     height: 32px;
   }
 }
-@media (max-width: 420px) {
-  :root {
-    --gutter: 8px;
-  }
+@media (max-width: 480px) {
   h1 {
     gap: 8px;
     font-size: 22px;
@@ -861,6 +858,11 @@ textarea.copy {
   }
   nav {
     gap: 4px;
+  }
+}
+@media (max-width: 420px) {
+  :root {
+    --gutter: 8px;
   }
   .icon-btn {
     width: 44px;
@@ -874,19 +876,24 @@ textarea.copy {
   h1 {
     gap: 6px;
     font-size: 20px;
+    letter-spacing: 0.5px;
   }
 }
 @media (max-width: 365px) {
   h1 {
     font-size: 18px;
-    letter-spacing: 0.5px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 350px) {
+  h1 {
+    font-size: 17px;
   }
 }
 @media (max-width: 340px) {
   h1 {
     gap: 4px;
     font-size: 14px;
-    letter-spacing: 0;
   }
   h1 img {
     width: 24px;
