@@ -145,6 +145,8 @@ function catchUp() {
   for (const k in learned) S.learned[k] = Math.max(S.learned[k], learned[k])
   if (screen === 'lantern') lantern()
   else if (screen === 'stash') stash()
+  else if (screen === 'mission') missionScreen(missionShown)
+  else if (screen === 'arcade') arcadeScreen() // these two show the difficulty it plays at
   else foot()
 }
 window.addEventListener('storage', (e) => e.key === KEY && catchUp())
