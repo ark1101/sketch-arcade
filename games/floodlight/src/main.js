@@ -150,7 +150,8 @@ function title() {
   const up = S.prologue ? (next < 0 ? 'All five missions cleared' : `Next: ${nameOf(next)} · ${esc(MISSIONS[next].title)}`) : 'Shoot. Duck. Grab the salvage. Get out.'
   show(`<div class="title">
     <div><p class="logo">FLOODLIGHT</p><p class="logo-sub">A salvage story of Saint Brine</p></div>
-    <div class="go"><p>${up}</p>${btn('start', icon('play') + (S.prologue ? 'Continue' : 'Start'), 'primary')}${btn('help', 'How to play')}</div>
+    <p class="up">${up}</p>
+    <div class="go">${btn('start', icon('play') + (S.prologue ? 'Continue' : 'Start'), 'primary')}${btn('help', 'How to play')}</div>
   </div>`)
 }
 

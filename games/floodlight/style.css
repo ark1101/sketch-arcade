@@ -221,17 +221,13 @@ main.wrap {
 .go > .btn.primary {
   flex-grow: 1.6;
 }
-.go > p {
-  margin: 0;
+.title .up {
+  margin: auto 0 6px;
   padding: 3px 10px 2px;
   background: rgba(7, 6, 13, 0.8);
   color: var(--text);
   font: 400 12px/1.4 var(--label);
   text-transform: uppercase;
-}
-/* A full line to itself, whatever its width. */
-.go > p + .btn {
-  flex-basis: 34%;
 }
 /* A story card: words on a dark band across the picture. */
 .card {

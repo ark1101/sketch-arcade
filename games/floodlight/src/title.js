@@ -86,14 +86,14 @@ export function drawTitle(g, a) {
   const cone = beam(120, 5, 52, LAMP, 0.95)
   g.drawImage(cone, cx - (cone.width >> 1), top + 17)
   const light = pool(56, 13, LAMP, 1)
-  g.drawImage(light, cx - 56, 136)
+  g.drawImage(light, cx - 56, 127)
   // Rings pushed out by the rotors.
   for (let i = 0; i < 3; i++) {
     const u = ((t / 90 + i / 3) % 1 + 1) % 1
-    ring(g, cx, 149, 20 + u * 70, 4 + u * 15, `rgba(255,240,200,${(0.45 * (1 - u)).toFixed(2)})`)
+    ring(g, cx, 140, 20 + u * 70, 4 + u * 15, `rgba(255,240,200,${(0.45 * (1 - u)).toFixed(2)})`)
   }
-  for (let i = 0; i < 16; i++) if ((t + i * 11) % 50 < 26) R(g, cx - 46 + Math.floor(h3(i, 5) * 92), 139 + Math.floor(h3(i, 6) * 20), 2 + (i % 3), 1, '#fff6d8')
-  skiff(g, 160, 148 + (Math.sin(t / 40) > 0 ? 1 : 0))
+  for (let i = 0; i < 16; i++) if ((t + i * 11) % 50 < 26) R(g, cx - 46 + Math.floor(h3(i, 5) * 92), 130 + Math.floor(h3(i, 6) * 20), 2 + (i % 3), 1, '#fff6d8')
+  skiff(g, 160, 139 + (Math.sin(t / 40) > 0 ? 1 : 0))
   moth(g, cx, top, t)
   // Rain, bright where it falls through the beam.
   for (const d of a.rain) {
