@@ -1533,7 +1533,8 @@ requestAnimationFrame((now) => {
 // A game whose day is all played out sends its player here (lib/parts.js).
 if (location.hash === '#today') {
   history.replaceState(null, '', location.pathname + location.search)
-  openRound()
+  // Right away, over the pull back out of that game's screen.
+  round.open()
 }
 
 // For the browser checks.
