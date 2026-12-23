@@ -4,7 +4,7 @@
 import { R, P, h3, alpha, dither, drawText, textImage, textWidth, clamp, easeOut, makeCanvas, ctx2d, AW, AH } from './pixel.js'
 import { KIND, screenPos, hitBox, hitTest, hostile, LOOT_MULT, TPS, SHOT_GAP, COMBO_STEP, comboMult } from './sim.js'
 import { bossHp, bossMax, threatPoint, locked, partBox } from './bosses.js'
-import { paintScene, animateLayer } from './scenes.js'
+import { paintScene, animateLayer, FORE_SPEED } from './scenes.js'
 import { spriteFor, SPRITE, drawProp, drawRide, paintCover, drawBoss } from './sprites.js'
 import { BOSS_TITLES } from './story.js'
 import { drawGun, gunAt, streak } from './gun.js'
@@ -263,6 +263,10 @@ export function draw(g, view, raid, { mouse = null, ducking = false, paused = fa
   for (const d of ground) d.draw()
   for (const d of air) d.draw()
 
+  if (sc.fore && !view.reduced) for (const at of sc.fore.at) {
+    const x = Math.round(at - FORE_SPEED * camX - sc.fore.c.width / 2)
+    if (x > -sc.fore.c.width - 8 && x < AW + 8) g.drawImage(sc.fore.c, x, 0)
+  }
   drawEffects(g, view, camX, false)
   drawRain(g, view, sc, camX)
   if (view.lift) pickUp(g, view, t)
@@ -273,7 +277,7 @@ export function draw(g, view, raid, { mouse = null, ducking = false, paused = fa
 
   yourCover(g, view, raid)
   // Over your cover, so you can see from behind it when it's safe to stand.
-  if (!paused) for (const e of raid.enemies) {
+  if (!paused && !raid.result) for (const e of raid.enemies) {
     healthBars(g, raid, e)
     bracket(g, raid, e, t)
   }
@@ -691,12 +695,28 @@ function drawRain(g, view, sc, camX) {
     }
     return
   }
-  g.fillStyle = 'rgba(170,190,230,0.35)'
   const from = sc.rainFrom != null ? sc.rainFrom - camX : -10
-  for (const d of view.rain) {
-    if (d.x < from) continue
-    g.fillRect(Math.round(d.x), Math.round(d.y), 1, d.len)
+  // Splashes where it lands, each in a new place every few ticks.
+  const splash = view.rain.length >> 2
+  for (let i = 0; i < splash; i++) {
+    const k = view.t + i * 5
+    const n = Math.floor(k / 14),
+      age = k % 14
+    const x = Math.round(((h3(i, n) * (AW + 40) - camX) % AW + AW) % AW),
+      y = 108 + Math.floor(h3(n, i) ** 0.7 * 68)
+    if (age > 6 || x < from) continue
+    g.fillStyle = age < 3 ? 'rgba(200,215,245,0.6)' : 'rgba(170,190,230,0.3)'
+    if (age < 3) g.fillRect(x, y - 1 - age, 1, 1)
+    g.fillRect(x - 1 - (age >> 1), y, 1, 1)
+    g.fillRect(x + 1 + (age >> 1), y, 1, 1)
   }
+  view.rain.forEach((d, i) => {
+    if (d.x < from) return
+    // One in five is close to you: longer and brighter.
+    const near = i % 5 === 0
+    g.fillStyle = near ? 'rgba(200,215,245,0.5)' : 'rgba(170,190,230,0.3)'
+    g.fillRect(Math.round(d.x), Math.round(d.y), 1, near ? d.len + 4 : d.len)
+  })
 }
 
 // ---------- HUD ----------
@@ -801,7 +821,8 @@ function hud(g, view, raid, t, small, touch) {
 // notch for each part still to break.
 function bossBar(g, view, raid, small) {
   const boss = raid.enemies.find((e) => KIND[e.kind].how === 'boss' && !e.dead && e.entering === 0)
-  if (!boss) return
+  // Its name's already across the screen while it arrives.
+  if (!boss || view.banner?.text === boss.name) return
   const w = 128,
     x = AW / 2 - w / 2,
     y = small ? 24 : 30
@@ -919,12 +940,13 @@ export function tick(view) {
     }
   }
   view.fx = view.fx.filter((f) => f.age < f.life)
-  for (const d of view.rain) {
-    d.y += d.v
-    d.x -= d.v * 0.25
+  view.rain.forEach((d, i) => {
+    const v = i % 5 ? d.v : d.v * 1.5
+    d.y += v
+    d.x -= v * 0.25
     if (d.y > AH) {
       d.y = -d.len
       d.x = Math.random() * (AW + 40)
     }
-  }
+  })
 }

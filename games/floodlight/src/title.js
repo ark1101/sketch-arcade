@@ -2,7 +2,7 @@
 // on the water, and Wick in the light with the night's haul.
 import { makeCanvas, ctx2d, R, P, h3, alpha, shade, AW, AH } from './pixel.js'
 import { rng } from './rng.js'
-import { blend, glow, skyline, sign, water, animateLayer } from './scenes.js'
+import { blend, glow, skyline, sign, water, animateLayer, searchlight } from './scenes.js'
 import { beam, pool } from './light.js'
 
 const LAMP = '#ffe9b0'
@@ -80,8 +80,8 @@ export function drawTitle(g, a) {
   g.drawImage(s.layers[0].c, 0, 0)
   animateLayer(g, s, 0, 0, s.layers[0], t)
   // TIDEWATCH's searchlights, a long way off.
-  far(g, 52, 78, Math.sin(t / 170) * 26)
-  far(g, 276, 78, Math.sin(t / 210 + 2) * 30)
+  searchlight(g, 52, 78, Math.sin(t / 170) * 26)
+  searchlight(g, 276, 78, Math.sin(t / 210 + 2) * 30)
   // The floodlight, and where it lands.
   const cone = beam(120, 5, 52, LAMP, 0.95)
   g.drawImage(cone, cx - (cone.width >> 1), top + 17)
@@ -100,14 +100,6 @@ export function drawTitle(g, a) {
     const lit = d.y > top + 18 && Math.abs(d.x - cx) < 5 + ((d.y - top - 17) / 120) * 47
     g.fillStyle = lit ? 'rgba(255,244,214,0.75)' : 'rgba(170,190,230,0.32)'
     g.fillRect(Math.round(d.x), Math.round(d.y), 1, d.len)
-  }
-}
-
-function far(g, x, y, lean) {
-  g.fillStyle = 'rgba(255,120,120,0.10)'
-  for (let j = 0; j < 62; j++) {
-    const half = 1 + j * 0.09
-    g.fillRect(Math.round(x + (lean * j) / 62 - half), y - j, Math.round(half * 2), 1)
   }
 }
 

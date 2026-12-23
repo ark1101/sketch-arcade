@@ -263,7 +263,7 @@ function stash() {
     const shown = lv || u.levels[have - 1]
     const pips = u.levels.map((_, k) => `<i class="${k < have ? 'on' : ''}"></i>`).join('')
     const short = lv && lv.cost > S.credits ? ` · ${money(lv.cost - S.credits)} short` : ''
-    return `<li class="${lv ? '' : 'done'}"><span class="pic">${icon(u.key, 36)}</span><div><strong>${esc(shown.name)}</strong><small>${esc(shown.desc)}${short}</small><span class="pips" role="img" aria-label="Level ${have} of ${u.levels.length}">${pips}</span></div>
+    return `<li class="${lv ? '' : 'done'}"><span class="pic">${icon(u.key, 36)}</span><div><strong>${esc(shown.name)}</strong><small>${esc(coarse ? shown.desc.replace('Press F to freeze', 'Freezes') : shown.desc)}${short}</small><span class="pips" role="img" aria-label="Level ${have} of ${u.levels.length}">${pips}</span></div>
       ${lv ? btn('buy', money(lv.cost), S.credits >= lv.cost ? 'small gold' : 'small', `data-key="${u.key}" aria-label="Buy ${esc(lv.name.toLowerCase())} for ${money(lv.cost)}" ${S.credits >= lv.cost ? '' : 'disabled'}`) : '<span class="owned">Owned</span>'}</li>`
   }).join('')
   show(
@@ -298,7 +298,7 @@ function arcadeScreen() {
     panel({
       kicker: 'Arcade run',
       title: 'All fifteen areas, back to back',
-      body: `<p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, at ${num(CONTINUE_COST)} points each. Salvage isn’t banked, but stars are. Every run goes on the arcade’s hi-score board, and the fights shift a little each day.</p>
+      body: `<p>From the canal to the gate crown in one go, for the hi-score board. You get ${ARCADE_CONTINUES} continues, at ${num(CONTINUE_COST)} points each. The fights shift a little each day. New stars count; salvage doesn’t.</p>
       <div class="ledger"><div><span>Best arcade run</span><span>${a.best ? num(a.best) : 'None yet'}</span></div><div><span>Runs</span><span>${a.runs}</span></div></div>
       <h3>Difficulty</h3>${modePicker('arcade-mode', a.mode, ['normal', 'hard'])}`,
       foot: `${backTo()}<button type="button" class="btn" data-board="open">Hi-scores</button>${btn('arcade-start', icon('play') + 'Start', 'primary')}`,
@@ -1365,7 +1365,7 @@ function statsHTML() {
     </div>
     <div class="ledger">
       <div><span>Stars</span><span>${totalStars(S)} of 45</span></div>
-      <div><span>Best arcade run</span><span>${S.arcade.best ? num(S.arcade.best) : hardOpen(S) ? '·' : 'After the finale'}</span></div>
+      <div><span>Best arcade run</span><span>${S.arcade.best ? num(S.arcade.best) : hardOpen(S) ? 'None yet' : 'After the finale'}</span></div>
     </div>
     <h3>Best full runs</h3>
     <div class="ledger">${rows}</div>

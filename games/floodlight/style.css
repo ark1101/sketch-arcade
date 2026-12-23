@@ -221,14 +221,16 @@ main.wrap {
   flex-grow: 1.6;
 }
 .go > p {
-  flex: 1 0 100%;
   margin: 0;
+  padding: 3px 10px 2px;
+  background: rgba(7, 6, 13, 0.8);
   color: var(--text);
   font: 400 12px/1.4 var(--label);
   text-transform: uppercase;
-  text-shadow:
-    1px 1px 0 var(--ink),
-    2px 2px 0 var(--ink);
+}
+/* A full line to itself, whatever its width. */
+.go > p + .btn {
+  flex-basis: 34%;
 }
 /* A story card: words on a dark band across the picture. */
 .card {
@@ -1265,5 +1267,18 @@ button.leg:hover {
   .medals svg {
     width: 36px;
     height: 36px;
+  }
+}
+
+/* Six figures fit a narrow phone. */
+@media (max-width: 480px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stats div {
+    padding-inline: 2px;
+  }
+  .stats strong {
+    font-size: 21px;
   }
 }
