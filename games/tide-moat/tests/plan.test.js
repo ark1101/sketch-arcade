@@ -82,6 +82,18 @@ test('looking ahead changes nothing, and sees the stream coming', () => {
   assert.deepEqual(whole.hit, none.hit)
 })
 
+test('a stream that nibbles at the castle and drains away isn’t said to miss it', () => {
+  for (const day of ['2027-01-09', '2027-01-12']) {
+    const b = makeBeach(day),
+      { steps } = solve(b)
+    const { log } = replay(b, steps)
+    assert.ok(log.waves[0].stream > 0.9 && !log.waves[0].sea, day + ': the stream alone takes a little in the first wave')
+    const f = foresee(b, newTide(b), steps[0])
+    while (!f.run(12));
+    assert.deepEqual(sidesHit(f.hit), ['back'], day)
+  }
+})
+
 test('the outlook says what’s in the way, in words', () => {
   const calm = { front: 0, back: 0, left: 0, right: 0 }
   assert.deepEqual(outlook(1, calm, null), { wave: { ok: true, text: 'Wave 1 stays off the castle' }, stream: null })

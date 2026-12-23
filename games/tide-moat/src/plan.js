@@ -106,9 +106,12 @@ export function foresee(b, t, drafts) {
       for (; n > 0 && f.left > 0; n--, f.left--) {
         step(calm, s)
         for (let i = 0; i < N; i++) if (s.sea[i]) salt[i] = 1
+        // Every tick, and the most it comes to: water that eats at the castle
+        // and then drains away has still eaten at it.
+        const now = eaten(b, start, s, salt)
+        for (const side of SIDES) f.hit[side] = Math.max(f.hit[side], now[side])
       }
       for (let i = 0; i < N; i++) f.cells[i] |= s.water[i] > WET && !salt[i] ? 1 : 0
-      f.hit = eaten(b, start, s, salt)
       return f.left <= 0
     },
   }
