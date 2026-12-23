@@ -3,12 +3,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeTown, NIGHT, TILE, OX, OY, HOUSE, STREET, idx, inside, isStreet } from '../src/town.js'
-import { newNight, step, canMove, threat } from '../src/night.js'
+import { newNight, step, canMove, threat, play } from '../src/night.js'
 import { stepHints, wayToDark } from '../src/hints.js'
 import { storyOf, advice, lostTo } from '../src/report.js'
 import { solve, stroll } from '../src/solver.js'
 import { surfaceAt, tileCenter, ROOF, FRONT, GROUND } from '../src/paint.js'
 import { brightness, band, sees, skyAt, REACH, SPAN } from '../src/light.js'
+import { finishedSave, keyFor, write } from '../src/store.js'
 
 const DAYS = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-30']
 const copy = (st) => ({ ...st, lit: st.lit.slice() })
@@ -144,6 +145,23 @@ test('the sky darkens from sunset to midnight, then pales', () => {
   assert.deepEqual(skyAt(99), skyAt(40))
 })
 
+test('a step the results call better could have ended the night brighter', () => {
+  // On this night the step that saved most lamps walked away from better ones.
+  const town = makeTown('practice:lv39'),
+    { log } = stroll(town)
+  let told = 0
+  for (const [t, l] of [[town, log], ...DAYS.map((day) => [makeTown(day), stroll(makeTown(day)).log])]) {
+    const story = storyOf(t, l)
+    const worst = story.blows.reduce((a, b) => (b.dark > (a?.dark ?? 2) ? b : a), null)
+    if (!worst?.dodge) continue
+    told++
+    const from = (m) => solve(t, { beam: 60, from: play(t, l.slice(0, worst.t - 1) + m).night }).score
+    assert.ok(from(worst.dodge) > from(l[worst.t - 1]), `${worst.dodge} at ${worst.t}`)
+  }
+  assert.ok(told, 'some nights have one')
+  assert.ok(!/would have been better/.test(advice(town, storyOf(town, log), 0, 999)))
+})
+
 test('looking ahead asks the rules, and changes nothing', () => {
   const town = makeTown('2026-12-23')
   const st = newNight(town)
@@ -152,4 +170,15 @@ test('looking ahead asks the rules, and changes nothing', () => {
   wayToDark(town, st)
   stepHints(town, st)
   assert.equal(JSON.stringify(st), was)
+})
+
+test('a night finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => (kept[k] = v) }
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: 'nn' })
+  assert.equal(finishedSave('2026-12-15'), null)
+  write(keyFor('2026-12-15'), { log: 'z'.repeat(36), done: true, score: 40 })
+  assert.equal(finishedSave('2026-12-15').score, 40)
+  delete globalThis.localStorage
 })

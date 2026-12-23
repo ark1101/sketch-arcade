@@ -10,7 +10,7 @@ import { tileCenter, wayOf, LAMP_UP } from './paint.js'
 import { openTown, draw, stepLights, stirring, updateEffects, resetEffects, floatText, sparks, smoke, mote, burst } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestOther, streak, shareText, share } from './store.js'
 import { sound, unlock, gust as gustSound, snuff, rain as rainSound } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -84,7 +84,7 @@ let story = null // the finished night, told for the results
 let isBest = false
 let dawnAt = -1e9 // when the sun started coming up on the results
 let par = null // what a careful night here makes
-let queued = null
+let queued = [] // steps asked for while one plays out
 let watching = null // { night, log, label, back, wait }
 let speed = 1
 let introLeft = 0
@@ -118,7 +118,7 @@ function load() {
   retry = false
   watching = null
   anim = null
-  queued = null
+  queued = []
   counted = mode === 'daily' ? read(keyFor(day)) : null
   if (counted && !validSave(counted)) counted = null
   reset()
@@ -127,7 +127,8 @@ function load() {
     if (res) {
       night = res.night
       settle()
-      if (counted.done && res.finished) return finish(res, { quiet: true })
+      // Done, or closed while the last step was still playing out.
+      if (res.finished) return finish(res, { quiet: true })
       phase = 'ready'
       render()
       if (night.t > 0) toast('Your night picks up where you left it.')
@@ -345,21 +346,20 @@ function endAnim() {
   settle(false)
   if (watching) return
   if (night.t >= NIGHT) return finish({ ...scoreOf(town, night) })
-  saveRun()
   render()
-  if (queued) {
-    const m = queued
-    queued = null
-    move(m)
-  }
+  while (queued.length && !anim) move(queued.shift())
 }
 
-function move(m) {
+// Every press of the pad or a key is a step, however quick. A key held down
+// only ever has one waiting, or she'd walk on after it's let go; and a tap on the
+// map says where to go, so the newest one stands.
+function move(m, { held = false, newest = false } = {}) {
   unlock()
   if (phase === 'intro') toReady()
   if (phase !== 'ready') return
   if (anim) {
-    queued = m
+    if (newest) queued = [m]
+    else if (!held || !queued.length) queued.push(m)
     return
   }
   if (!canMove(town, night, m)) {
@@ -370,6 +370,7 @@ function move(m) {
     return
   }
   takeTurn(night, m)
+  saveRun() // at once: a page closed while it plays out mustn't take the step back
   render()
 }
 
@@ -379,7 +380,7 @@ function undo() {
   if (!canUndo()) return
   night = play(town, night.log.slice(0, -1)).night
   anim = null
-  queued = null
+  queued = []
   result = null
   allLit = false
   phase = 'ready'
@@ -390,15 +391,26 @@ function undo() {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !night.t) return
+  if (mode !== 'daily' || retry || counted?.done || !night.t || finishedSave(day)) return
   write(keyFor(day), { log: night.log })
+}
+
+// Whether this night is the one that counts. If another tab got there first,
+// that night stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
   result = res
   phase = 'done'
-  queued = null
-  if (mode === 'daily' && !retry && !counted?.done) {
+  queued = []
+  if (firstToFinish()) {
     counted = { log: res.night.log, done: true, score: res.score, burning: res.burning, of: res.of }
     write(keyFor(day), counted)
   }
@@ -408,15 +420,16 @@ function finish(res, { quiet = false } = {}) {
   dawnAt = quiet || reduced ? -1e9 : lastFrame
   resetEffects() // or the last turn's words would be in the picture
   cheer = null
+  if (!quiet) today = dayOf() // one that ran past midnight keeps its results on show
   if (!quiet) sound(isBest ? 'best' : res.burning >= res.of - 1 ? 'good' : res.burning >= res.of / 2 ? 'okay' : 'bad')
   render()
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))
 }
 
-// The best day before this one, if today's counted night has beaten it.
+// The best of the other days, if this one's counted night has beaten it.
 function beaten() {
   if (mode !== 'daily' || retry || !counted?.done) return null
-  const old = bestBefore(day)
+  const old = bestOther(day)
   return old && counted.score > old.score ? old : null
 }
 
@@ -515,7 +528,7 @@ window.addEventListener('pointerup', (e) => {
   if (phase === 'intro') return toReady()
   if (phase !== 'ready') return
   const m = moveToward(tileAt(artXY(e)))
-  if (m) move(m)
+  if (m) move(m, { newest: true })
   else sound('nope')
 })
 window.addEventListener('pointercancel', () => (swipe = null))
@@ -544,7 +557,7 @@ function frame(now) {
   }
   if (phase === 'watch') tickWatch(dt)
   // A step asked for while the last one plays out hurries it along.
-  if (anim && tickAnim(dt * (watching ? speed : queued ? 2.2 : 1))) {
+  if (anim && tickAnim(dt * (watching ? speed : queued.length ? 1.2 + queued.length : 1))) {
     endAnim()
     panelDirty = true
   }
@@ -890,7 +903,7 @@ document.addEventListener('click', (e) => {
   unlock()
   switch (b.dataset.act) {
     case 'move':
-      return move(b.dataset.m)
+      return move(b.dataset.m, { held: !e.detail && pressing })
     case 'undo':
       return undo()
     case 'speed':
@@ -933,8 +946,13 @@ document.addEventListener('click', (e) => {
   }
 })
 
+const taken = new Set() // keys the night has used, until they're let go
+let pressing = false // whether Enter is being held down on a button
 document.addEventListener('keydown', (e) => {
+  pressing = e.repeat
   if (sheet.open || e.target.closest?.('input, textarea')) return
+  // Still held from the last step: it mustn't scroll the results away.
+  if (e.repeat && taken.has(e.code) && phase !== 'ready') return e.preventDefault()
   if (e.code === 'KeyU' || e.code === 'Backspace' || (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey))) {
     if (!canUndo()) return
     e.preventDefault()
@@ -950,8 +968,11 @@ document.addEventListener('keydown', (e) => {
   }
   if (phase !== 'ready') return
   e.preventDefault()
-  if (!e.repeat || m !== 'z') move(m)
+  taken.add(e.code)
+  if (!e.repeat || m !== 'z') move(m, { held: e.repeat })
 })
+document.addEventListener('keyup', (e) => taken.delete(e.code))
+window.addEventListener('blur', () => taken.clear())
 
 function tick() {
   const ms = msToMidnight()

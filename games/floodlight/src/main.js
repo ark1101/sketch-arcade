@@ -2,7 +2,7 @@
 import { newRaid, step, recorder, TPS, loadout, LOOT_MULT, MODES, threat, hitTest } from './sim.js'
 import { makeView, takeEvents, draw, backdrop, tick as tickView, LATE } from './render.js'
 import { MISSIONS, PROLOGUE, CAST, ENDINGS, SELL_PRICE } from './story.js'
-import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
+import { KEY, load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
 import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
 import { sound, unlock, startMusic, stopMusic, setMood } from './audio.js'
@@ -136,6 +136,20 @@ const lineHTML = ([who, text]) => {
 function foot() {
   $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · Stars ${totalStars(S)} of 45 · Credits ${money(S.credits)}`
 }
+// Another tab has saved since this page read the save: take that up, or the next
+// thing saved here would undo it. The same goes for a page the Back button revives.
+function catchUp() {
+  if (!read(KEY)) return
+  const { learned } = S
+  S = load()
+  for (const k in learned) S.learned[k] = Math.max(S.learned[k], learned[k])
+  if (screen === 'lantern') lantern()
+  else if (screen === 'stash') stash()
+  else foot()
+}
+window.addEventListener('storage', (e) => e.key === KEY && catchUp())
+window.addEventListener('pageshow', (e) => e.persisted && catchUp())
+
 // The mission to play next: the first one open and not yet cleared, or -1.
 const nextMission = () => MISSIONS.findIndex((_, i) => unlocked(S, i) && !S.missions[i].cleared)
 const nameOf = (i) => (i < 4 ? 'Mission ' + (i + 1) : 'Finale')
@@ -1107,7 +1121,8 @@ canvas.addEventListener('pointerleave', (e) => {
   stale = true
 })
 const FINGER = 13 // how far off a tap can be, in screen pixels
-canvas.addEventListener('pointerdown', (e) => {
+canvas.addEventListener('pointerdown', (e) => press(e, e.button))
+function press(e, button) {
   unlock()
   if (screen !== 'raid' || paused) return
   e.preventDefault()
@@ -1120,12 +1135,12 @@ canvas.addEventListener('pointerdown', (e) => {
     mouse = toArt(e)
     if (e.pointerType === 'mouse') wantLock()
   }
-  if (e.button === 2) {
+  if (button === 2) {
     if (toggleDuck) duckToggled = !duckToggled
     else duckMouse = true
     return
   }
-  if (e.button !== 0) return
+  if (button !== 0) return
   let pt = mouse.map((v, i) => clamp(Math.round(v), 0, (i ? AH : AW) - 1))
   if (touch) {
     pt = snapTap(raid, ...pt, Math.min(10, (FINGER * AW) / canvas.getBoundingClientRect().width))
@@ -1134,16 +1149,32 @@ canvas.addEventListener('pointerdown', (e) => {
     setTimeout(() => (stale = true), 520)
   }
   pending = { pt, age: 0 }
-})
-window.addEventListener('pointerup', (e) => {
-  if (e.button === 2) duckMouse = false
-})
+}
+// With one mouse button down, a browser reports a second one going down or up
+// only as a move. Go by which are held, or a duck would be missed or left on.
+let held = 0
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+  window.addEventListener(
+    type,
+    (e) => {
+      if (e.pointerType !== 'mouse') return
+      const second = held && type === 'pointermove' ? e.buttons & ~held : 0
+      if (held & ~e.buttons & 2) duckMouse = false
+      held = e.buttons
+      if (e.target !== canvas) return
+      if (second & 2) press(e, 2)
+      if (second & 1) press(e, 0)
+    },
+    true,
+  )
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
 const DUCK_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight', 'KeyS', 'ControlLeft'])
+const taken = new Set() // keys the fight has used, until they're let go
 window.addEventListener('keydown', (e) => {
   if ($('#sheet').open) return
   if (screen === 'raid' && !paused) {
+    taken.add(e.code)
     if (DUCK_KEYS.has(e.code)) {
       e.preventDefault()
       if (e.repeat) return
@@ -1161,10 +1192,12 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'KeyF') flashQueued = true
     else if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault()
-      pause(true)
+      if (!e.repeat) pause(true)
     }
     return
   }
+  // Still held from the fight: it mustn't press the button that has just come up.
+  if (e.repeat && taken.has(e.code)) return e.preventDefault()
   // In the menus the arrows move between the buttons, and Esc goes back.
   if (AIM_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault()
@@ -1175,12 +1208,14 @@ window.addEventListener('keydown', (e) => {
   }
 })
 window.addEventListener('keyup', (e) => {
+  taken.delete(e.code)
   duckKeys.delete(e.code)
   aimKeys.delete(e.code)
   if (FIRE_KEYS.has(e.code)) fireKey = false
 })
 window.addEventListener('blur', () => {
   letGo()
+  taken.clear()
   if (screen === 'raid' && !raid?.result) pause(true)
 })
 document.addEventListener('visibilitychange', () => {

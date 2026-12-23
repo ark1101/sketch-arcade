@@ -8,7 +8,7 @@ import { paintBeach } from './paint.js'
 import { draw, updateEffects, resetEffects, busyAir, floatText, clearFloats, crumbs, splash, collapse, bunting, dig as flick } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestOther, streak, shareText, share } from './store.js'
 import { sound, unlock, surf, wash, crunch } from './audio.js'
 import { steps as howSteps } from './howto.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
@@ -227,7 +227,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drawing = { id: e.pointerId, touch: e.pointerType === 'touch', points: [artXY(e)], path: null, sand: 0 }
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (drawing?.id !== e.pointerId) return
   const pts = drawing.points
   const xy = artXY(e)
@@ -235,8 +235,14 @@ canvas.addEventListener('pointermove', (e) => {
   if ((xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 < 9 || pts.length > 600) return
   pts.push(xy)
   drawing.fresh = true
-})
-canvas.addEventListener('pointerup', (e) => drawing?.id === e.pointerId && endStroke())
+}
+const liftPointer = (e) => drawing?.id === e.pointerId && endStroke()
+canvas.addEventListener('pointermove', followPointer)
+canvas.addEventListener('pointerup', liftPointer)
+// Chrome drops the beach's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the beach is never heard.
+window.addEventListener('pointermove', (e) => e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && liftPointer(e))
 canvas.addEventListener('pointercancel', (e) => drawing?.id === e.pointerId && dropStroke())
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
@@ -314,7 +320,15 @@ function clearDrafts() {
   say('All cleared. Undo brings them back.')
 }
 // Keeps the plan, so a page closed by mistake comes back as it was.
-const counts = () => mode === 'daily' && !retry && !counted?.done
+// If another tab has finished the day since, that tide stands and this one's for fun.
+function counts() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
 function savePlan() {
   if (counts()) write(keyFor(day), { steps, drafts })
 }
@@ -474,6 +488,7 @@ function finish(res, { quiet = false } = {}) {
   }
   isBest = !!beaten()
   if (!quiet) {
+    today = dayOf() // one that ran past midnight keeps its results on show
     toast(null)
     const beat = target != null && res.score > target
     sound(isBest ? 'best' : beat || res.score >= 85 ? 'good' : res.score >= 55 ? 'okay' : 'bad')
@@ -485,10 +500,10 @@ function finish(res, { quiet = false } = {}) {
   if (mode === 'daily' && counted?.done) board.finished(day, encodeSteps(counted.steps))
 }
 
-// The best day before this one, if today's counted tide has beaten it.
+// The best of the other days, if this one's counted tide has beaten it.
 function beaten() {
   if (mode !== 'daily' || retry || !counted?.done) return null
-  const old = bestBefore(day)
+  const old = bestOther(day)
   return old && counted.score > old.score ? old : null
 }
 
@@ -996,8 +1011,11 @@ document.addEventListener('keydown', (e) => {
     moveSpade(ARROWS[e.key], e.shiftKey)
   } else if (on && (e.key === ' ' || e.key === 'Enter')) return // the button's own
   else if (e.key === ' ') pressSpade()
-  else if (e.key === 'Enter') drawing?.pins ? endStroke() : drawing || go()
-  else if (e.key === 'Backspace') takeBack()
+  else if (e.key === 'Enter') {
+    // The press that dug a trench, held a moment too long, mustn't send the wave in.
+    if (drawing?.pins) endStroke()
+    else if (!drawing && !e.repeat) go()
+  } else if (e.key === 'Backspace') takeBack()
   else if (e.key === 'Escape' && drawing) dropStroke()
   else return
   e.preventDefault()
@@ -1008,7 +1026,8 @@ function tick() {
   const h = Math.floor(ms / 3600000),
     m = Math.floor((ms % 3600000) / 60000)
   $('#reset').textContent = 'New beach in ' + (h ? h + 'h ' : '') + m + 'm'
-  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run') load()
+  // Midnight: on to the new beach, unless there's a tide half played here.
+  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run' && !(phase === 'plan' && steps.length)) load()
 }
 
 // A run picked on the hi-score board loads like a friend's link, then plays.

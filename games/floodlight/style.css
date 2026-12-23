@@ -193,6 +193,9 @@ main.wrap {
 .logo {
   margin: 0;
   font: 700 clamp(30px, 11cqw, 110px)/0.95 'Pixelify Sans', sans-serif;
+  /* One long word, already as wide as the screen takes: larger text would run it off. */
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
   color: var(--lamp);
   letter-spacing: 2px;
   text-shadow:
