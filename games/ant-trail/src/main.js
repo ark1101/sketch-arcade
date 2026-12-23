@@ -1,9 +1,10 @@
 // Ant Trail: game flow, drawing the scent trails, panels, saving and sharing.
-import { makeField, AW, AH, ANTS, FOODS } from './field.js'
+import { makeField, blockedAt, AW, AH, ANTS, FOODS } from './field.js'
 import { newColony, setTrail, step, play, scoreOf, TPS, LIMIT, MAX_POINTS } from './colony.js'
 import { encodeSteps, decodeSteps, simplify } from './codec.js'
 import { paintGround } from './paint.js'
 import { draw, updateEffects, resetEffects, floatText, burst, lightning, crumbOf } from './render.js'
+import { NAMES, ends, near, checkTrail, foodName, isArrow, nudge, under, bearing } from './pen.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
@@ -48,8 +49,6 @@ const mmss = (ticks) => {
   const s = Math.max(0, Math.ceil(ticks / TPS))
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
 }
-const NAMES = ['Trail out', 'Trail home']
-const REACH = 22 // a trail has to start and end this close to the nest or the food
 
 // ---------- state ----------
 
@@ -77,7 +76,8 @@ let acc = 0,
 let watching = null // { colony, steps, k, label, back }
 let counted = null,
   retry = false
-let drawing = null
+let drawing = null,
+  dirty = true // something on the map has changed since it was last drawn
 let lastFrame = performance.now()
 let lastCrumbSound = 0,
   lastJam = 0
@@ -142,6 +142,7 @@ function toPlan({ quiet = false } = {}) {
   phase = 'plan'
   drafts = [[], []]
   strokes = [[], []]
+  pen = null
   introLeft = 0
   if (!steps.length) allowed = [0]
   else if (lastStop === 'food') allowed = [1]
@@ -165,6 +166,7 @@ canvas.addEventListener('pointerdown', (e) => {
   unlock()
   if (phase !== 'plan' || e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
+  pen = null
   strokes[editing].push(drafts[editing].length)
   drawing = { id: e.pointerId }
   drafts[editing].push(artXY(e))
@@ -181,36 +183,123 @@ canvas.addEventListener('pointermove', (e) => {
 function endStroke() {
   if (!drawing) return
   drawing = null
-  renderPanel()
+  drawn()
 }
 canvas.addEventListener('pointerup', endStroke)
 canvas.addEventListener('pointercancel', endStroke)
 
 function undo() {
   if (!strokes[editing].length) return
-  drafts[editing].length = strokes[editing].pop()
+  // Clearing can be undone too: it keeps what it took.
+  const was = strokes[editing].pop()
+  if (Array.isArray(was)) drafts[editing] = was
+  else drafts[editing].length = was
   sound('undo')
-  renderPanel()
+  if (pen) takePen()
+  drawn()
 }
 function clearDraft() {
   if (!drafts[editing].length) return
-  strokes[editing].push(drafts[editing].length)
+  strokes[editing].push(drafts[editing])
   drafts[editing] = []
   sound('undo')
+  if (pen) takePen()
+  drawn()
+}
+// The trail being drawn has changed.
+function drawn() {
+  dirty = true
   renderPanel()
 }
 
-const close = (p, o) => (p[0] - o.x) ** 2 + (p[1] - o.y) ** 2 <= REACH * REACH
+// ---------- drawing with the keys ----------
 
-// A trail out runs nest to food, a trail home food to nest. Drawn the wrong way
-// round, it's turned round.
-function checkTrail(w, p) {
-  const [from, to] = w === 0 ? [field.nest, field.food] : [field.food, field.nest]
-  if (p.length < 2) return { error: 'Draw the ' + NAMES[w].toLowerCase() + ' first.' }
-  if (!close(p[0], from) && close(p[0], to) && close(p[p.length - 1], from)) p = p.slice().reverse()
-  if (!close(p[0], from)) return { error: NAMES[w] + ' has to start at the ' + (w === 0 ? 'nest.' : 'food.') }
-  if (!close(p[p.length - 1], to)) return { error: NAMES[w] + ' has to reach the ' + (w === 0 ? 'food.' : 'nest.') }
-  return { path: p }
+// The pen: { x, y, on, down, held }. `on` is what's under it, as last read out,
+// and `down` means there's a line from the trail's last bend to the pen.
+let pen = null
+
+// Reads something out without showing it.
+let sayTimer = 0
+function say(text, wait = 0) {
+  clearTimeout(sayTimer)
+  sayTimer = setTimeout(() => ($('#say').textContent = text), wait)
+}
+
+function takePen() {
+  const d = drafts[editing]
+  const [from] = ends(field, editing)
+  const [x, y] = d.length ? d[d.length - 1].map(Math.round) : [from.x, from.y]
+  pen = { x, y, on: null, down: d.length > 0 && !laid(), held: 0 }
+}
+// Is the trail being drawn finished, from one end to the other?
+const laid = () => !checkTrail(field, editing, drafts[editing]).error
+
+function movePen(e) {
+  if (!pen) takePen()
+  pen.held = e.repeat ? pen.held + 1 : 0
+  Object.assign(pen, nudge(pen, e.key, { fine: e.shiftKey, held: pen.held }))
+  const on = under(field, pen.x, pen.y, colony.rained)
+  if (on !== pen.on) say(on[0].toUpperCase() + on.slice(1) + '.', 120)
+  pen.on = on
+}
+
+// Space: starts the trail, puts a bend in it, or finishes it at the far end.
+function dab() {
+  if (!pen) takePen()
+  const d = drafts[editing]
+  const [from, to] = ends(field, editing)
+  if (laid()) {
+    say('The ' + NAMES[editing].toLowerCase() + ' is laid. Backspace takes back a bend, Enter sends the ants.')
+    return sound('nope')
+  }
+  const last = d[d.length - 1]
+  if (last && last[0] === pen.x && last[1] === pen.y) return
+  if (!d.length && !near([pen.x, pen.y], from)) {
+    sound('nope')
+    say('Start at ' + (editing ? foodName(field) : 'the nest') + '. It’s ' + bearing(pen.x, pen.y, from) + '.')
+    return
+  }
+  strokes[editing].push(d.length)
+  d.push([pen.x, pen.y])
+  pen.down = !laid()
+  const goal = editing ? 'The nest' : 'The food'
+  if (!pen.down) {
+    sound('found')
+    say('That’s the ' + NAMES[editing].toLowerCase() + ' laid. Enter sends the ants.')
+  } else {
+    sound('tick')
+    say((d.length === 1 ? 'The trail starts here. ' : 'Bend ' + (d.length - 1) + '. ') + goal + ' is ' + bearing(pen.x, pen.y, to) + '.')
+  }
+  drawn()
+}
+
+canvas.addEventListener('keydown', penKey)
+function penKey(e) {
+  if (phase !== 'plan' || drawing || e.ctrlKey || e.metaKey || e.altKey) return
+  if (isArrow(e.key)) movePen(e)
+  else if (e.key === ' ') dab()
+  else if (e.key === 'Backspace') {
+    undo()
+    say(drafts[editing].length ? 'Took back a bend.' : 'The trail’s gone.')
+  } else if (e.key === 'Delete') clearDraft()
+  else if (e.key === 'Escape' && pen) pen = null
+  else if (e.code === 'KeyT' && allowed.length > 1) {
+    editTrail(1 - editing)
+    say('Now drawing the ' + NAMES[editing].toLowerCase() + '.')
+  } else return
+  if (e.key !== 'Escape' && !pen) takePen()
+  dirty = true
+  e.preventDefault()
+}
+canvas.addEventListener('blur', () => {
+  pen = null
+  dirty = true
+})
+
+function editTrail(w) {
+  editing = w
+  pen = null
+  renderPanel()
 }
 
 // ---------- running ----------
@@ -218,6 +307,8 @@ function checkTrail(w, p) {
 function go() {
   if (phase !== 'plan') return
   unlock()
+  // A line still on its way to the pen counts, if the pen's got there.
+  if (pen?.down && near([pen.x, pen.y], ends(field, editing)[1])) dab()
   const step = []
   for (const w of allowed) {
     const d = drafts[w]
@@ -229,7 +320,7 @@ function go() {
       }
       continue
     }
-    const { path, error } = checkTrail(w, simplify(d, 1.5).slice(0, MAX_POINTS))
+    const { path, error } = checkTrail(field, w, simplify(d, 1.5).slice(0, MAX_POINTS))
     if (error) {
       editing = w
       sound('nope')
@@ -244,6 +335,7 @@ function go() {
   if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { steps })
   drafts = [[], []]
   strokes = [[], []]
+  pen = null
   acc = 0
   phase = 'run'
   if (!speedPicked) speed = 2
@@ -379,6 +471,7 @@ function frame(now) {
     reduced,
     label: labelNow(),
     empty: !steps.length,
+    pen: phase === 'plan' && pen && { x: pen.x, y: pen.y, bad: blockedAt(field, pen.x, pen.y, colony.rained), from: pen.down ? drafts[editing].at(-1) : null },
   }
   updateEffects(dt, view)
   draw(g, view)
@@ -550,7 +643,12 @@ function open(html, buttons = btn('close', 'Got it', 'primary')) {
 sheet.addEventListener('click', (e) => {
   if (e.target === sheet) sheet.close()
 })
+// Back to the garden, so the arrow keys draw without hunting for it first.
+sheet.addEventListener('close', () => {
+  if (document.activeElement === document.body) canvas.focus({ preventScroll: true })
+})
 
+const KEYS = '<p><b>Keys.</b> With the garden selected, the arrows move the pen (Shift for a pixel at a time). Space starts the trail and puts in each bend; get to the far end and press Space there to finish. Backspace takes back a bend, Delete clears the lot, T swaps trails after the rain, and Enter sends the ants.</p>'
 function help() {
   write('ant-trail:seen-help', true)
   open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
@@ -561,7 +659,7 @@ function help() {
 <p><b>The beetle</b> walks to and fro on its beat. Any ant it meets is bowled over and drops its crumb.</p>
 <p><b>Rain.</b> A shower comes partway through: the dotted circles show where new puddles will form. The garden pauses so you can fix either trail.</p>
 <p><b>Daily.</b> Everyone gets the same garden each day, and only your first try counts. Practice gardens never run out.</p>
-<p><b>Keys.</b> Ctrl+Z undoes a stroke, Enter sends them out.</p>`)
+${KEYS}`)
 }
 
 function stats() {
@@ -604,8 +702,7 @@ document.addEventListener('click', (e) => {
     case 'go':
       return go()
     case 'edit':
-      editing = Number(b.dataset.v)
-      return renderPanel()
+      return editTrail(Number(b.dataset.v))
     case 'undo':
       return undo()
     case 'clear':
@@ -661,6 +758,9 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('button')) {
     e.preventDefault()
     go()
+  } else if (isArrow(e.key) && phase === 'plan' && document.activeElement === document.body) {
+    canvas.focus({ preventScroll: true })
+    penKey(e)
   }
 })
 

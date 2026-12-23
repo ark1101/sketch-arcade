@@ -376,6 +376,7 @@ export function draw(g, view) {
 
   tags.length = 0
   if (view.planning) notes(g, view)
+  if (view.pen) penAt(g, view)
   for (const fl of floats) {
     g.globalAlpha = Math.min(1, fl.life * 2.5)
     drawText(g, said(fl), fl.x, fl.y, fl.color, { outline: PAL.line, center: true })
@@ -439,7 +440,6 @@ function notes(g, view) {
   if (!c.rained) tag(g, 'RAIN ' + clock(f.rain), f.rainPuddles[0].x, f.rainPuddles[0].y - f.rainPuddles[0].r - 9, '#bfe8ff')
   const b = f.beetle
   tag(g, 'BEETLE', (b.ax + b.bx) / 2, Math.min(b.ay, b.by) - 17, '#8ff0c4')
-  if (view.cursor) cursor(g, view.cursor, now, view.reduced)
 }
 
 // A spot where the ants will bunch up.
@@ -450,21 +450,25 @@ function queue(g, q, now, still) {
   tag(g, 'QUEUE', q.x + (q.x < AW / 2 ? 24 : -24), q.y - 2, '#ffc766')
 }
 
-function cursor(g, { x, y, bad }, now, still) {
-  const X = Math.round(x),
-    Y = Math.round(y),
-    gap = 3 + (still ? 0 : Math.floor(now * 3) % 2)
-  const col = bad ? '#ff6b5e' : '#ffffff'
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const L = 5
-    const ax = X + dx * gap + (dx < 0 ? -L + 1 : 0),
-      ay = Y + dy * gap + (dy < 0 ? -L + 1 : 0)
-    R(g, ax - 1, ay - 1, dx ? L + 2 : 3, dy ? L + 2 : 3, PAL.line)
+// The keyboard's pen: a cross with its middle open, and the line it'd draw.
+const ARMS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+]
+function penAt(g, { pen: { x, y, bad, from }, editing, now, reduced }) {
+  if (from) {
+    dashes(g, [from, [x, y]], PAL.line, 0, 1, 0)
+    dashes(g, [from, [x, y]], DRAFT[editing][0], reduced ? 0 : Math.floor(now * 14), 4, 2)
   }
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const L = 5
-    R(g, X + dx * gap + (dx < 0 ? -L + 1 : 0), Y + dy * gap + (dy < 0 ? -L + 1 : 0), dx ? L : 1, dy ? L : 1, col)
+  const gap = 3 + (reduced ? 0 : Math.floor(now * 3) % 2)
+  const arm = (dx, dy, grow, color) => {
+    const at = (p, d) => p + d * gap - (d < 0 ? 4 : 0) - grow
+    R(g, at(x, dx), at(y, dy), (dx ? 5 : 1) + grow * 2, (dy ? 5 : 1) + grow * 2, color)
   }
+  for (const [dx, dy] of ARMS) arm(dx, dy, 1, PAL.line)
+  for (const [dx, dy] of ARMS) arm(dx, dy, 0, bad ? '#ff6b5e' : '#ffffff')
 }
 
 // A label on a dark plate, moved down or up if another one's in its place.
