@@ -631,7 +631,7 @@ function renderRibbon() {
   put('#clock', phase !== 'done' ? fmt(hundredths(r.finish ?? r.tick)) : result.dnf ? 'DNF' : fmt(result.score))
   // On a phone the board is out of sight below, so the ribbon carries what counts.
   put('#pips', racing ? r.gates.map((st) => `<i class="${st || ''}"></i>`).join('') : '')
-  put('#kmh', racing ? `${r.down ? 0 : kmh(r.s)}<small> km/h</small>` : '')
+  put('#kmh', racing ? `${r.down || !r.tick ? 0 : kmh(r.s)}<small> km/h</small>` : '')
   put('#gap', racing && gap != null ? `<span class="${gap <= 0 ? 'ahead' : 'behind'}">${signed(gap)}</span>` : '')
   $('#ribbon').classList.toggle('racing', racing)
 }
@@ -643,7 +643,7 @@ function renderBoard() {
   const gates = r.gates
     .map((st, i) => `<i class="stage ${st === 'ok' ? 'ok' : st === 'miss' ? 'miss' : i === next ? 'now' : ''}">${i + 1}</i>`)
     .join('')
-  const pct = r.down ? 0 : Math.min(100, Math.round((r.s / MAX) * 100))
+  const pct = r.down || !r.tick ? 0 : Math.min(100, Math.round((r.s / MAX) * 100))
   // Each split, and the line itself once you're over it, against the other run.
   const times = course.splits.map((y, i) => ['S' + (i + 1), r.splits[i], rival.run.splits[i], y])
   if (r.finish != null) times.push(['End', r.finish, rival.run.finish, AH])
@@ -659,7 +659,7 @@ function renderBoard() {
     '#board',
     `<div class="board-head"><span>${esc(course.name)}<br /><b>${rival.who} ${fmt(rival.score)}</b></span><strong>${time}<small>${phase === 'done' && result.dnf ? '' : 's'}</small></strong></div>
 <ul>
-<li><span class="lbl">Speed</span><span class="bar"><i style="width:${pct}%"></i></span><b>${r.down ? 0 : kmh(r.s)}<small> km/h</small></b></li>
+<li><span class="lbl">Speed</span><span class="bar"><i style="width:${pct}%"></i></span><b>${r.down || !r.tick ? 0 : kmh(r.s)}<small> km/h</small></b></li>
 <li><span class="lbl">Gates</span><span class="stages">${gates}</span></li>
 <li><span class="lbl">Splits</span><span class="splits">${splits}</span></li>
 <li><span class="lbl">Falls</span><span class="falls">${s.crashes ? '✕'.repeat(Math.min(8, s.crashes)) : 'none'}</span><b></b></li>
