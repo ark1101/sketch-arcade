@@ -2,6 +2,7 @@ import { makeNight, makeEndlessWing, ROUND_LIMIT } from './level.js'
 import { COLS, ROWS, ENTER_Y, EXIT_Y, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
+import { routesFit } from './routes.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
 import { drawScene, animating, footprints, glanceAt } from './render.js'
@@ -125,10 +126,6 @@ function resize() {
 
 // ---------- loading and saving ----------
 
-function routeOk(w, knots, adjustments) {
-  if (!knots.length || blockedAt(w.grid, buildPath(w.start, knots)) >= 0) return false
-  return true
-}
 
 const newId = () => Math.random().toString(36).slice(2, 10).padEnd(8, '0')
 
@@ -138,7 +135,7 @@ function verify(code) {
   if (!plans) return null
   const out = []
   for (const [i, plan] of plans.entries()) {
-    if (!routeOk(night[i], plan.knots)) return null
+    if (!routesFit(night[i], plan.knots, plan.adjustments)) return null
     const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
     out.push({ ...plan, run: r, score: scoreRun(night[i], r) })
   }
@@ -195,11 +192,11 @@ function load() {
   const save = mode === 'daily' ? read(keyFor(day)) : null
   if (validSave(save)) {
     for (const [i, plan] of save.wings.entries()) {
-      if (i >= night.length || !routeOk(night[i], plan.knots, plan.adjustments)) break
+      if (i >= night.length || !routesFit(night[i], plan.knots, plan.adjustments)) break
       const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
       results.push({ knots: plan.knots, adjustments: plan.adjustments, run: r, score: scoreRun(night[i], r) })
     }
-    if (save.pending && results.length < night.length && routeOk(night[results.length], save.pending.knots)) {
+    if (save.pending && results.length < night.length && routesFit(night[results.length], save.pending.knots, save.pending.adjustments)) {
       index = results.length
       pending = { knots: save.pending.knots, adjustments: save.pending.adjustments }
       run = simulate(wing(), pending.knots, { interactive: true, adjustments: pending.adjustments })
