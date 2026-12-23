@@ -23,8 +23,11 @@ export function resetEffects() {
   shake = 0
 }
 export function floatText(x, y, text, color = '#ffffff', life = 1.5) {
-  // One at a time in one place, or nobody can read either.
-  for (const f of floats) if (Math.abs(f.x - x) < 40 && Math.abs(f.y - y) < 8) f.y -= 8
+  // Never two on top of each other: the older ones move up.
+  const w = textWidth(text)
+  let top = y
+  for (const f of floats.slice().reverse())
+    if (Math.abs(f.x - x) < (w + textWidth(f.text)) / 2 + 2 && f.y > top - 9 && f.y < y + 9) top = f.y = top - 9
   floats.push({ x, y, text, color, life })
 }
 const throwBits = (n, at) => {

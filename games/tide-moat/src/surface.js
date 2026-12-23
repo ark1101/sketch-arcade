@@ -35,9 +35,19 @@ const axis = (n, cells) => {
 }
 const [XA, XB, XT] = axis(AW, GW),
   [YA, YB, YT] = axis(AH, GH)
-const line = new Float32Array(GW)
+const line = new Float32Array(GW),
+  bare = new Uint8Array(GH)
 function spread(f, out) {
+  // Most of the beach is bare: rows with nothing in them are quickly done.
+  for (let y = 0, i = 0; y < GH; y++) {
+    bare[y] = 1
+    for (let x = 0; x < GW; x++, i++) if (f[i]) bare[y] = 0
+  }
   for (let y = 0, o = 0; y < AH; y++) {
+    if (bare[YA[y]] && bare[YB[y]]) {
+      out.fill(0, o, (o += AW))
+      continue
+    }
     const a = YA[y] * GW,
       b = YB[y] * GW,
       t = YT[y]
@@ -51,7 +61,7 @@ function spread(f, out) {
 const NET = 64
 const net = new Float32Array(NET * NET)
 {
-  const pts = Array.from({ length: 46 }, (_, k) => [h3(k, 1, 91) * NET, h3(k, 2, 91) * NET])
+  const pts = Array.from({ length: 84 }, (_, k) => [h3(k, 1, 91) * NET, h3(k, 2, 91) * NET])
   for (let y = 0; y < NET; y++)
     for (let x = 0; x < NET; x++) {
       let a = 1e9,
@@ -92,12 +102,28 @@ const BAND = Float32Array.from({ length: 256 }, (_, i) => {
   const t = (w - DEPTHS[k][0]) / (DEPTHS[k + 1][0] - DEPTHS[k][0])
   return k + Math.max(0, Math.min(1, (t - 0.55) / 0.45))
 })
+// The open sea is too deep to see the sand through, so its colours are ready
+// mixed: by depth, and by what the swell has marked there.
+const OPEN = 2.6
+const SEA_COLORS = Uint32Array.from({ length: 32 }, (_, i) => {
+  const D = DEPTHS[i & 7],
+    mark = i >> 3
+  const wet = [150, 118, 80]
+  return pack(
+    ...[1, 2, 3].map((k) => {
+      const v = (wet[k - 1] + (D[k] - wet[k - 1]) * D[4]) * (mark === 1 ? [0.84, 0.88, 0.92][k - 1] : 1)
+      return v + (C.foam[k - 1] - v) * [0, 0, 0.34, 0.92][mark]
+    }),
+  )
+})
 const DITHER = Float32Array.from({ length: 64 }, (_, i) => dither(i & 7, i >> 3))
 
 // ---------- the frame ----------
 
 const rel = new Float32Array(GW * GH), // sand heaped (+) or dug (-), in hands
   tall = new Float32Array(GW * GH), // the same with the castle on it, for shadows
+  shore = new Uint8Array(GW * GH), // the next wave's reach, as it's drawn
+  ahead = new Uint8Array(GW * GH), // where the stream will run and doesn't yet
   busy = new Uint8Array(GW * GH) // cells with something to draw besides the sand
 const relP = new Float32Array(PX),
   zP = new Float32Array(PX),
@@ -129,12 +155,25 @@ export function compose(buf, b, view) {
     tall[i] = c > 0 ? c : rel[i]
   }
   mark(b, view)
+  openSea(b, t)
   buf.set(base.pixels)
   spread(rel, relP)
   spread(W, waterP)
   spread(WET, wetP)
-  if (view.reach) spread(view.reach, reachP)
-  if (view.ghost) spread(view.ghost.cells, ghostP)
+  if (view.reach) {
+    // The line runs on round behind a rock the wave only laps at.
+    shore.set(view.reach)
+    for (let pass = 0; pass < 3; pass++)
+      for (let i = GW; i < N - GW; i++) if (b.rock[i] && !shore[i] && (shore[i - 1] || shore[i + 1] || shore[i + GW] || shore[i - GW])) shore[i] = 1
+    spread(shore, reachP)
+  }
+  const drowned = [0, ...b.rocks.map(([x, y]) => W[idx(x, y)] > 0.03)]
+  if (view.ghost) {
+    // Only the ground it hasn't got to: not a cell more of bank either side of it.
+    const c = view.ghost.cells
+    for (let i = 0; i < N; i++) ahead[i] = c[i] && W[i] <= 0.02 && !(i % GW && W[i - 1] > 0.02) && !(i % GW < GW - 1 && W[i + 1] > 0.02) ? 1 : 0
+    spread(ahead, ghostP)
+  }
   // Heights, with the edges drawn in a little so a trench has sides and not slopes.
   for (let i = 0; i < PX; i++) {
     const v = relP[i]
@@ -166,17 +205,38 @@ export function compose(buf, b, view) {
           down[x] = down[x + 1] = down[x + 2] = down[x + 3] = y
           continue
         }
-        const salt = SEA && SEA[cell]
+        let salt = SEA && SEA[cell]
+        if (busy[cell] === 3) {
+          for (let x = cx * CELL; x < cx * CELL + CELL; x++) {
+            const o = y * AW + x
+            const w = waterP[o]
+            const q = BAND[w >= 15.9 ? 255 : (w * 16) | 0] + DITHER[(y & 7) * 8 + (x & 7)]
+            buf[o] = SEA_COLORS[(crest[o] << 3) | (q >= 7.999 ? 7 : q | 0)]
+            down[x] = y
+          }
+          continue
+        }
+        // The corners of a rock's cells are open water, if it's standing in any.
+        let round = 0
+        if (b.rock[cell])
+          for (let k = 0; k < 9; k++) {
+            const j = cell + (k % 3) - 1 + (((k / 3) | 0) - 1) * GW
+            if (j < 0 || j >= N || b.rock[j]) continue
+            if (W[j] > round) round = W[j]
+            if (SEA && SEA[j]) salt = 1
+          }
         for (let x = cx * CELL; x < cx * CELL + CELL; x++) {
           const o = y * AW + x
           const p = base.pixels[o]
           let r = p & 255,
             g = (p >> 8) & 255,
             bl = (p >> 16) & 255
-          const w = waterP[o],
+          const stone = base.rocky[o]
+          const w = stone && !drowned[stone] ? 0 : round && !stone ? Math.max(round, waterP[o]) : waterP[o],
             wt = wetP[o]
           let z = zP[o]
-          const under = w > 0.03
+          // The edge of the sea is never quite straight.
+          const under = w > (salt ? 0.05 + 0.07 * (1 + LAP[(x + (scroll >> 2) * 3) & 63]) : 0.03)
           const ruin = !t.castle[cell] && b.castle[cell] > 0
           // What the sand's like here.
           if (z < -0.25) {
@@ -208,9 +268,9 @@ export function compose(buf, b, view) {
           if (o > AW * 5) {
             const h = tallP[o]
             if (h < 3 && ((x > 1 && tallP[o - 2 - AW] - h > 0.9) || (x > 3 && tallP[o - 4 - AW * 2] - h > 2.2) || (x > 6 && tallP[o - 7 - AW * 3] - h > 4) || (x > 9 && tallP[o - 10 - AW * 4] - h > 6))) {
-              r *= 0.78
-              g *= 0.76
-              bl *= 0.8
+              r *= 0.8
+              g *= 0.75
+              bl *= 0.7
             }
           }
           // Wet sand is darker, and shines while the water's only just left it.
@@ -225,7 +285,7 @@ export function compose(buf, b, view) {
               bl += (235 - bl) * 0.45
             }
             const f = view.foam[cell]
-            if (f > 0.02 && lace(x + 7, y - drift) < f * 1.5) {
+            if (f > 0.02 && lace(x + 7, y) < f * 1.15 && h3(x, y, 9) < 0.35 + f * 0.6) {
               r += (C.foam[0] - r) * 0.8
               g += (C.foam[1] - g) * 0.8
               bl += (C.foam[2] - bl) * 0.8
@@ -234,7 +294,9 @@ export function compose(buf, b, view) {
           if (!under) {
             // Where the next wave gets to: hatched, with a broken line of foam along
             // its edge. Where the stream will run: dots, streaming the way it goes.
-            if (view.reach && reachP[o] >= 0.5) {
+            if (stone) {
+              // Rock: neither striped nor dotted.
+            } else if (view.reach && reachP[o] >= 0.5) {
               const m = reachP
               const edge = (y > 0 && m[o - AW] < 0.5) || (x > 0 && m[o - 1] < 0.5) || (x < AW - 1 && m[o + 1] < 0.5) || (y < AH - 1 && m[o + AW] < 0.5)
               if (edge) {
@@ -269,9 +331,11 @@ export function compose(buf, b, view) {
             }
           } else {
             const d = DITHER[(y & 7) * 8 + (x & 7)]
-            const q = BAND[w >= 15.9 ? 255 : (w * 16) | 0] + d
+            // The stream's only a skin of water, so it's given a little more colour.
+            const wd = salt ? w : w * 1.6 + 0.3
+            const q = BAND[wd >= 15.9 ? 255 : (wd * 16) | 0] + d
             const D = DEPTHS[q >= 7.999 ? 7 : q | 0]
-            const a = D[4]
+            const a = stone ? D[4] * 0.6 : D[4]
             r += (D[1] - r) * a
             g += (D[2] - g) * a
             bl += (D[3] - bl) * a
@@ -283,8 +347,8 @@ export function compose(buf, b, view) {
               const solid = 0.1 + rush * 0.34,
                 thin = 0.55 + rush * 1.5
               if (w < solid) foam = 0.95
-              else if (w < thin) foam = n < (1 - (w - solid) / (thin - solid)) * (1.1 + rush * 1.6) ? 0.8 : 0
-              else if (w < 2.4 && n < 0.35) foam = 0.16 // light on the ripples
+              else if (w < thin) foam = n < (1 - (w - solid) / (thin - solid)) * (0.9 + rush * 1.3) ? 0.8 : 0
+              else if (w < 2.4 && n < 0.25) foam = 0.16 // light on the ripples
               if (mk === 3) foam = Math.max(foam, 0.92)
               else if (mk === 2) foam = Math.max(foam, 0.34)
               else if (mk === 1 && !foam) {
@@ -301,7 +365,8 @@ export function compose(buf, b, view) {
               if (s > 0.00004) {
                 const m = Math.sqrt(s)
                 const v = ((((x * fx + y * fy) / m - scroll * 1.5) % 9) + 9) % 9
-                if (v < 1.2 && h3(x >> 1, y >> 1, 1) > 0.35) foam = Math.max(foam, 0.7)
+                if (v < 1.2 && h3(x >> 1, y >> 1, 1) > 0.35) foam = Math.max(foam, 0.75)
+                else if (v > 4 && v < 5.4 && h3(x >> 1, y >> 2, 2) > 0.6) (r *= 0.86), (g *= 0.92), (bl *= 0.96)
               }
             }
             if (foam) {
@@ -335,6 +400,7 @@ export function compose(buf, b, view) {
     if (cy >= box.y0 && cy <= box.y1) castleRow(buf, b, t, cy, view)
   }
 }
+const LAP = Float32Array.from({ length: 64 }, (_, i) => Math.sin(i * 0.196) * 0.6 + Math.sin(i * 0.589 + 1) * 0.4)
 const FOAMY = hex('#d9f6fb')
 
 // Which cells have anything on them but dry, flat sand.
@@ -349,6 +415,21 @@ function mark(b, view) {
       const far = tall[i] > 0 ? 3 : 1
       for (let yy = Math.max(0, y - 1); yy <= Math.min(GH - 1, y + 1 + (far > 1 ? 1 : 0)); yy++)
         for (let xx = Math.max(0, x - 1); xx <= Math.min(GW - 1, x + far); xx++) if (!busy[yy * GW + xx]) busy[yy * GW + xx] = 1
+    }
+}
+
+// The open sea: nothing but deep water, here and next door, and nothing standing
+// in it or behind it.
+function openSea(b, t) {
+  const W = t.water
+  if (!t.sea) return
+  for (let y = 1; y < GH; y++)
+    for (let x = 0; x < GW; x++) {
+      const i = y * GW + x
+      if (!t.sea[i] || W[i] < OPEN || rel[i - GW] || b.castle[i - GW]) continue
+      let clear = 1
+      for (let yy = y - 1; clear && yy <= Math.min(GH - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(GW - 1, x + 1); xx++) if (rel[yy * GW + xx] || W[yy * GW + xx] < OPEN || b.rock[yy * GW + xx] || b.castle[yy * GW + xx]) clear = 0
+      if (clear) busy[i] = 3
     }
 }
 
