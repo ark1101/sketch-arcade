@@ -108,24 +108,30 @@ function runner(f, c, steps, each) {
 
 // Sends a copy of the colony down the trails as drawn, up to the next pause.
 // Call `work(ms)` until it's true; then `result` is
-//   { arrive, stuck, queues, stop, tick }
+//   { arrive, sandwich, stuck, queues, stop, tick }
 // `arrive` is the tick the first ant reaches the food or, once there's a way
-// home, the next one gets a crumb back: null if none does. `stuck` is the spot
+// home, the next one gets a crumb back: null if none does. `sandwich` is whether
+// it's the Picnic Sunday sandwich that ant finds first. `stuck` is the spot
 // most of them can't get past, if there is one, and which trail it's `on`.
 const STUCK = 0.25 // of all the ants' time, spent in one place
 export function forecast(f, colony, trails) {
   const c = copyColony(colony)
   const home = !!c.trails[1] || trails.some(([w]) => w === 1)
   const t = tally()
-  let arrive = null
+  let arrive = null,
+    sandwich = false
   const run = runner(f, c, [trails], (c, why) => {
     count(f, c, t)
-    if (arrive == null && c.events.length) arrive = c.events.find((e) => e.type === (home ? 'drop' : 'pick'))?.tick ?? null
+    if (arrive == null && c.events.length) {
+      const first = c.events.find((e) => e.type === (home ? 'drop' : 'pick'))
+      arrive = first?.tick ?? null
+      sandwich = !!first?.sandwich
+    }
     if (!why) return false
     const spots = queues(t, 3, Math.max(50, t.ticks * 0.012))
     const stuck = spots[0]?.n > t.ticks * STUCK ? spots.shift() : null
     if (stuck) stuck.on = nearest(c.trails, stuck)
-    job.result = { arrive, stuck, queues: spots.slice(0, 2), stop: why, tick: c.tick }
+    job.result = { arrive, sandwich, stuck, queues: spots.slice(0, 2), stop: why, tick: c.tick }
     return true
   })
   const job = { result: null, work: (ms = 4) => !!job.result || run(performance.now() + ms) }
@@ -150,7 +156,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1)
 
 // The forecast in words, worst news first: a list of { kind, text }, where kind
 // is ok, bad, slow or rain. `w` is the trail it's mostly about.
-export function inWords(f, w, { arrive, stuck, queues }, trouble, rained) {
+export function inWords(f, w, { arrive, sandwich, stuck, queues }, trouble, rained) {
   const out = []
   const food = foodName(f),
     trail = w ? 'the trail home' : 'the trail out'
@@ -160,7 +166,7 @@ export function inWords(f, w, { arrive, stuck, queues }, trouble, rained) {
   else if (arrive == null) out.push({ kind: 'bad', text: rained ? 'Not one more crumb would get home.' : w ? `No crumb would be home before the rain at ${clock(f.rain)}.` : `Nobody would find ${food} before the rain.` })
   else if (!rained) {
     const spare = Math.floor((f.rain - arrive) / TPS)
-    out.push({ kind: 'ok', text: w ? `First crumb home at ${clock(arrive)}, ${spare} second${spare === 1 ? '' : 's'} before the rain.` : `First ant at ${food} at ${clock(arrive)}.` })
+    out.push({ kind: 'ok', text: w ? `First crumb home at ${clock(arrive)}, ${spare} second${spare === 1 ? '' : 's'} before the rain.` : `First ant at ${sandwich ? 'the sandwich' : food} at ${clock(arrive)}.` })
     if (!w && arrive > trouble?.pace * 1.7 + 60) out.push({ kind: 'slow', text: 'That’s slow: something’s holding them up.' })
   }
   if (queues.length) out.push({ kind: 'slow', text: queues.length > 1 ? 'They’ll queue at the two ringed spots.' : 'They’ll queue at the ringed spot.' })
@@ -229,42 +235,45 @@ export function review(f, steps, score) {
       had = c.crumbs
     }
   })
-  let routes = null,
-    tries = null
+  let tries = null
   const gaps = [0, 1, 2].flatMap((a) => [3, 4, 5].map((b) => [f.gaps[a], f.gaps[b]]))
   const [nest, food] = [f.nest, f.food].map((o) => [o.x, o.y])
 
-  // Every pair of gaps there is, one at a time, then the pairs worth a try.
-  function scout() {
-    routes ??= []
-    const at = routes.length
-    if (at < gaps.length) {
-      const [a, b] = gaps[at]
+  // Every pair of gaps there is, then the pairs worth a try. Finding a way is
+  // slow, so it stops for breath after each one.
+  function* scout() {
+    const routes = []
+    for (const [a, b] of gaps) {
       const path = route(f, nest, food, { via: [[b.x, b.y], [a.x, a.y]] })
       routes.push({ a, b, path, t: path ? pace(f, path) : Infinity })
-      return
+      yield
     }
     const pairs = []
     const shared = (g, h) => (g !== h ? 0 : g.w > 14 ? 40 : 120)
     for (const o of routes) for (const h of routes) pairs.push({ o, h, t: o.t + h.t + shared(o.a, h.a) + shared(o.b, h.b) })
     pairs.sort((x, y) => x.t - y.t)
-    tries = []
+    const list = []
     const own = plan(f)
-    if (own) tries.push(own)
+    if (own) list.push(own)
+    yield
     const known = new Set()
     for (const { o, h, t } of pairs) {
-      if (tries.length > TRIES || t === Infinity) break
+      if (list.length > TRIES || t === Infinity) break
       const key = o.path.join() + '|' + h.path.join()
       if (known.has(key)) continue
       known.add(key)
       const home = route(f, food, nest, { avoid: o.path, via: [[h.a.x, h.a.y], [h.b.x, h.b.y]] })
-      if (home) tries.push({ out: o.path, home })
+      if (home) list.push({ out: o.path, home })
+      yield
       // On Picnic Sunday, the same again with the sandwich on the way.
-      if (!f.picnic || tries.length > 4) continue
+      if (!f.picnic || list.length > 4) continue
       const out = route(f, nest, food, { via: [[o.b.x, o.b.y], [f.picnic.x, f.picnic.y], [o.a.x, o.a.y]] })
-      if (out && home) tries.push({ out, home })
+      if (out && home) list.push({ out, home })
+      yield
     }
+    tries = list
   }
+  const scouting = scout()
   function next() {
     const { out, home } = tries.shift()
     const steps = [[[0, out]], [[1, home]], []]
@@ -289,7 +298,7 @@ export function review(f, steps, score) {
           job.held.stuck = !!job.held.spot && job.held.spot.n > t.ticks * STUCK
           return false
         }
-      } else if (!tries) scout()
+      } else if (!tries) scouting.next()
       else if (tries.length) next()
       else job.done = true
     }

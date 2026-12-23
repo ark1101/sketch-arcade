@@ -10,7 +10,7 @@ import { hold, ask } from './steer.js'
 import { STEPS } from './steps.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share, fmt } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, quickest, streak, shareText, share, fmt } from './store.js'
 import { sound, unlock, whoosh, scrape, thud, cheer, clack } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -140,9 +140,12 @@ function load() {
       rec = recorder(counted.log)
       wantH = run.want
       if (counted.done) {
+        const best = mine
         mine = null // it isn't raced against itself
         rival = pickRival()
-        return finish({ ...res, log: counted.log }, { quiet: true })
+        finish({ ...res, log: counted.log }, { quiet: true })
+        mine = best
+        return
       }
       look()
       // A run that was cut short picks up where it stopped.
@@ -237,12 +240,16 @@ canvas.addEventListener('pointerdown', (e) => {
   begin()
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
+  // A second finger on the snow takes over; once it's gone, the first has the
+  // steering back.
+  if (!pointer && e.pointerType !== 'mouse' && e.buttons && (phase === 'run' || phase === 'count')) pointer = { ...hold(null, artXY(e), run), id: e.pointerId }
   if (!pointer || e.pointerId !== pointer.id) return
   // A second mouse button going down or up arrives as a move.
   pointer = { ...hold(pointer, artXY(e), run), tuck: e.pointerType === 'mouse' && !!(e.buttons & 2) }
   aim()
-})
+}
+canvas.addEventListener('pointermove', followPointer)
 canvas.addEventListener('contextmenu', (e) => live() && e.preventDefault())
 function aim() {
   const now = ask(pointer, run)
@@ -254,6 +261,10 @@ function endPointer(e) {
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 
 // The Tuck and Brake buttons work while held.
 document.addEventListener('pointerdown', (e) => {
@@ -306,9 +317,10 @@ const letGo = () => {
 }
 
 function pauseRun(on) {
-  if (on && phase === 'run') {
-    phase = 'paused'
+  if (on && (phase === 'run' || phase === 'count')) {
+    phase = phase === 'run' ? 'paused' : 'ready'
     letGo()
+    saveRun()
   } else if (!on && phase === 'paused') {
     phase = 'ready'
     begin()
@@ -412,9 +424,20 @@ function atSplit(r, loud) {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !run.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !run.tick || finishedSave(day)) return
   savedAt = run.tick
   write(keyFor(day), { log: rec.log, tick: run.tick })
+}
+
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
@@ -422,13 +445,13 @@ function finish(res, { quiet = false } = {}) {
   run = res.run
   phase = 'done'
   letGo()
-  const counts = mode === 'daily' && !retry && !counted?.done
+  const counts = firstToFinish()
   if (counts) {
     counted = { log: res.log, tick: run.tick, done: true, score: res.score, time: res.time, misses: res.misses, crashes: res.crashes }
     write(keyFor(day), counted)
   }
-  // Quicker than every daily before it, if there's been one.
-  const before = mode === 'daily' && !retry ? bestBefore(day) : null
+  // Quicker than every other daily, if there's been one.
+  const before = mode === 'daily' && !retry ? quickest(pastDays(), day) : null
   res.record = !res.dnf && before != null && res.score < before
   res.beat = !res.dnf && res.score < rival.score
   res.went = res.dnf ? null : whereItWent(course, res.log, rival.run)
@@ -724,7 +747,7 @@ function renderPanel() {
   } else if (phase === 'ready' || phase === 'count' || phase === 'run' || phase === 'paused') {
     const fresh = run.tick === 0
     const pace = `Time to beat: ${fmt(rival.score)}, ${rival.who}`
-    const challenge = shared && fresh ? `<p class="tip"><b>Beat ${fmt(shared.result.score)}.</b> Their ghost races you down. ${shared.result.misses ? 'They missed ' + shared.result.misses + '.' : 'They made every gate.'}</p>` : ''
+    const challenge = shared && fresh ? `<p class="tip"><b>Beat ${fmt(shared.result.score)}.</b> ${rival.run === shared.result.run ? 'Their ghost races you down. ' : ''}${shared.result.misses ? 'They missed ' + shared.result.misses + '.' : 'They made every gate.'}</p>` : ''
     if (phase === 'ready' && fresh)
       html = `<p class="kicker">${pace}</p><h2>Drop in</h2><p class="lede">${
         coarse
@@ -827,6 +850,7 @@ function shareRun() {
 
 const sheet = $('#sheet')
 function open(html, buttons = btn('close', 'Got it', 'primary')) {
+  pauseRun(true) // nobody can ski from behind a sheet
   $('#sheet-body').innerHTML = html + (buttons ? '<div class="row" style="margin-top:14px">' + buttons + '</div>' : '')
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
@@ -858,7 +882,7 @@ function help() {
 
 function stats() {
   const past = pastDays()
-  const best = past.reduce((n, p) => (n == null || p.score < n ? p.score : n), null)
+  const best = quickest(past)
   const clean = past.filter((p) => !p.misses && !p.crashes).length
   open(`<h2 id="sheet-title" tabindex="-1" autofocus>Your record</h2>
 <div class="stats"><div><strong>${past.length}</strong><span>Days</span></div><div><strong>${streak(
@@ -870,7 +894,7 @@ ${
     ? `<p>Clean runs, no misses and no falls: <b>${clean}</b> of ${past.length}.</p><div class="ledger">` +
       past
         .slice(0, 7)
-        .map((p) => `<div><span>${prettyDay(p.day)}${p.misses ? ' · ' + p.misses + ' missed' : ''}</span><span>${fmt(p.score)}</span></div>`)
+        .map((p) => `<div><span>${prettyDay(p.day)}${p.drawn ? ' · drawn line' : ''}${p.misses ? ' · ' + p.misses + ' missed' : ''}</span><span>${fmt(p.score)}</span></div>`)
         .join('') +
       '</div>'
     : '<p>Finish a day’s run to start your record.</p>'
@@ -948,8 +972,12 @@ document.addEventListener('click', (e) => {
 
 const STEER_KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }
 const STANCE_KEYS = { ArrowDown: 'tuck', KeyS: 'tuck', ArrowUp: 'brake', KeyW: 'brake' }
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return
+  // Still held from the run: it mustn't scroll the time away.
+  if (e.repeat && held.has(e.code) && !live()) return e.preventDefault()
+  if (live() && (STEER_KEYS[e.code] || STANCE_KEYS[e.code] || e.code === 'Space')) held.add(e.code)
   const onButton = e.target.closest?.('button, a')
   if (STEER_KEYS[e.code] && live()) {
     e.preventDefault()
@@ -979,21 +1007,21 @@ document.addEventListener('keydown', (e) => {
   }
 })
 document.addEventListener('keyup', (e) => {
+  held.delete(e.code)
   // Let go of one arrow with the other still down, and that one takes over.
   const k = steerKeys.indexOf(e.code)
   if (k >= 0) steerKeys.splice(k, 1)
   if (STANCE_KEYS[e.code]) stanceKeys.delete(STANCE_KEYS[e.code])
 })
 window.addEventListener('blur', () => {
+  held.clear()
   letGo()
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) return
-  pauseRun(true)
-  if (phase === 'paused') saveRun()
+  if (document.hidden) pauseRun(true)
 })
-window.addEventListener('pagehide', () => (phase === 'run' || phase === 'paused') && saveRun())
+window.addEventListener('pagehide', saveRun)
 
 function tick() {
   const ms = msToMidnight()
@@ -1011,7 +1039,10 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'downhill', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has skied today’s course yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)

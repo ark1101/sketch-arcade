@@ -2,7 +2,7 @@ import { makeNight, makeEndlessWing, ROUND_LIMIT } from './level.js'
 import { COLS, ROWS, ENTER_Y, EXIT_Y, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
-import { routesFit } from './routes.js'
+import { routesFit, wingsThatFit } from './routes.js'
 import { initGuard } from './guards.js'
 import { RouteEditor } from './editor.js'
 import { drawScene, animating, footprints, glanceAt } from './render.js'
@@ -190,13 +190,16 @@ function load() {
   run = anim = null
   watch = false
   const save = mode === 'daily' ? read(keyFor(day)) : null
+  let refused = false
   if (validSave(save)) {
-    for (const [i, plan] of save.wings.entries()) {
-      if (i >= night.length || !routesFit(night[i], plan.knots, plan.adjustments)) break
+    const fit = wingsThatFit(night, save.wings)
+    for (const [i, plan] of save.wings.slice(0, fit).entries()) {
       const r = simulate(night[i], plan.knots, { adjustments: plan.adjustments, film: false })
       results.push({ knots: plan.knots, adjustments: plan.adjustments, run: r, score: scoreRun(night[i], r) })
     }
-    if (save.pending && results.length < night.length && routesFit(night[results.length], save.pending.knots, save.pending.adjustments)) {
+    const next = fit === save.wings.length && fit < night.length && save.pending
+    refused = fit < save.wings.length || (!!next && !routesFit(night[fit], next.knots, next.adjustments))
+    if (next && !refused) {
       index = results.length
       pending = { knots: save.pending.knots, adjustments: save.pending.adjustments }
       run = simulate(wing(), pending.knots, { interactive: true, adjustments: pending.adjustments })
@@ -216,6 +219,7 @@ function load() {
   }
   index = results.length
   enterPlan()
+  if (refused) toast('Part of this save couldn’t be used. Carry on from here.')
 }
 
 function persist() {
@@ -226,6 +230,14 @@ function persist() {
     done: results.length === night.length,
     total: totalScore(),
   })
+}
+
+// Whether another tab has finished this wing since this one loaded. That run is
+// the one that counts.
+function movedOn() {
+  if (mode !== 'daily' || retry) return false
+  const save = read(keyFor(day))
+  return validSave(save) && save.wings.length > results.length && wingsThatFit(night, save.wings) > results.length
 }
 
 // Saved runs are replayed without film. Film them again when they are shown.
@@ -266,6 +278,10 @@ function go(full = false) {
   const knots = editor.knots
   if (phase === 'plan' && !knots.length) return toast('Draw a route first: drag from the thief.')
   if (knots.length && invalidRoute()) return toast('Your route runs into a wall. Move the red part.')
+  if (movedOn()) {
+    load()
+    return toast('This wing’s been done in another tab. Here’s where the job stands.')
+  }
   const from = phase === 'pause' ? run.frames.length - 1 : 0
   pending =
     phase === 'plan'
@@ -1319,9 +1335,18 @@ document.addEventListener('keyup', (e) => {
 })
 window.addEventListener('blur', () => editing() && letGo())
 
+let held = null // Enter or Space, pressed in the game and not let go of yet
+document.addEventListener('keyup', (e) => {
+  if (e.key === held) held = null
+})
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('dialog')) return
-  if (e.target.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return
+  const pressing = e.key === 'Enter' || e.key === ' '
+  if (pressing && !e.repeat) held = editing() || anim ? e.key : null
+  if (e.target.closest?.('a, button') && pressing) return
+  // One press does one thing: held on to, it mustn't choose for you at the next
+  // doorway, or scroll the result away.
+  if (e.repeat && e.key === held) return e.preventDefault()
   const k = e.key.toLowerCase()
   if (editing()) {
     if (ARROWS[k]) steer(ARROWS[k], e.shiftKey)

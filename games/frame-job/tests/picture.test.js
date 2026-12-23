@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeNight } from '../src/level.js'
 import { dayShift } from '../src/rng.js'
-import { solidAt, PLINTH, FLOOR } from '../src/grid.js'
+import { solidAt, OUTSIDE_Y, PLINTH, FLOOR } from '../src/grid.js'
 import { simulate } from '../src/sim.js'
 import { buildPath, blockedAt } from '../src/thief.js'
 import { SCENES, film } from '../src/help.js'
@@ -29,8 +29,9 @@ test('a beam lights the floor a guard can see, and no other', () => {
             for (let x = 0; x < AW; x += 3) {
               const at = { x: (x + 0.5) / T, y: (y + 0.5) / T }
               const d = Math.hypot(at.x - g.x, at.y - g.y)
-              // Bumping into a guard is another matter, and nobody's seen outside.
-              if (solidAt(w.grid, at.x, at.y) || d < 0.7 || d > def.range + 1 || at.y > 17.9) continue
+              // Bumping into a guard is another matter.
+              if (solidAt(w.grid, at.x, at.y) || d < 0.7 || d > def.range + 1) continue
+              if (at.y > OUTSIDE_Y) assert.ok(!lit.has(y * AW + x), 'nobody’s seen in the entrance')
               checked++
               if (sight(g, def, w.grid, at) > 0 !== lit.has(y * AW + x)) wrong++
             }

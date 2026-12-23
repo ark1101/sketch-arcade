@@ -15,3 +15,10 @@ export function routesFit(wing, knots, adjustments) {
     return !at || fits(wing.grid, at, route)
   })
 }
+
+// How many of a saved night's wings can be used: all of them up to the first
+// that doesn't fit.
+export function wingsThatFit(night, wings) {
+  const bad = wings.findIndex((w, i) => i >= night.length || !routesFit(night[i], w.knots, w.adjustments))
+  return bad < 0 ? wings.length : bad
+}

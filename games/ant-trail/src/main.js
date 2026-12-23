@@ -9,7 +9,7 @@ import { forecast, troubles, inWords, clock, review, heldUp, wayRound } from './
 import { NAMES, ends, near, checkTrail, foodName, isArrow, nudge, under, bearing } from './pen.js'
 import { ctx2d, clamp, easeOut } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, streak, shareText, share } from './store.js'
 import { sound, unlock, rain as rainSound, thunder } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -173,6 +173,8 @@ function artXY(e) {
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
   if (phase !== 'plan' || e.button !== 0) return
+  // One line at a time: a palm or a second finger isn't part of it.
+  if (drawing && drawing.id !== e.pointerId) return
   canvas.setPointerCapture(e.pointerId)
   pen = null
   strokes[editing].push(drafts[editing].length)
@@ -180,21 +182,26 @@ canvas.addEventListener('pointerdown', (e) => {
   drafts[editing].push(artXY(e))
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
+function followPointer(e) {
   if (!drawing || e.pointerId !== drawing.id) return
   const d = drafts[editing]
   const xy = artXY(e)
   const last = d[d.length - 1]
-  if ((xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 >= 9) d.push(xy)
+  if (!last || (xy[0] - last[0]) ** 2 + (xy[1] - last[1]) ** 2 >= 9) d.push(xy)
   if (d.length > 900) d.length = 900
-})
-function endStroke() {
-  if (!drawing) return
+}
+canvas.addEventListener('pointermove', followPointer)
+function endStroke(e) {
+  if (e.pointerId !== drawing?.id) return
   drawing = null
   drawn()
 }
 canvas.addEventListener('pointerup', endStroke)
 canvas.addEventListener('pointercancel', endStroke)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => drawing?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endStroke(e))
 
 function undo() {
   if (!strokes[editing].length) return
@@ -362,7 +369,7 @@ function editTrail(w) {
 // ---------- running ----------
 
 function go() {
-  if (phase !== 'plan') return
+  if (phase !== 'plan' || drawing) return // Enter, with the line still in hand
   unlock()
   // A line still on its way to the pen counts, if the pen's got there.
   if (pen?.down && near([pen.x, pen.y], ends(field, editing)[1])) dab()
@@ -375,7 +382,7 @@ function go() {
   }
   steps.push(step)
   for (const [w, p] of step) setTrail(colony, w, p)
-  if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { steps })
+  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { steps })
   drafts = [[], []]
   strokes = [[], []]
   pen = null
@@ -467,6 +474,17 @@ function onPause(why) {
   toPlan()
 }
 
+// Whether this afternoon is the one that counts. If another tab got there first,
+// that one stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
+
 function finish(res, { quiet = false } = {}) {
   result = res
   colony = res.colony
@@ -475,8 +493,7 @@ function finish(res, { quiet = false } = {}) {
   guess = null
   ghost = null
   best = null
-  const counts = mode === 'daily' && !retry && !counted?.done
-  if (counts) {
+  if (firstToFinish()) {
     // Beaten every day before it? The first day ever has nothing to beat.
     const before = pastDays().filter((p) => p.day !== day)
     const was = Math.max(...before.map((p) => p.score))
@@ -684,6 +701,7 @@ function specialTip() {
   return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} Run the trail out past it and ants take a sandwich crumb straight home, while the ${field.picnic.crumbs} last.</p>` : ''
 }
 
+let shownControls = ''
 function renderPanel() {
   let html = '',
     controls = '',
@@ -753,7 +771,8 @@ ${best ? `<p class="best">Your best garden yet! It was ${best.was}.</p>` : ''}
   if ($('#call').innerHTML !== html) $('#call').innerHTML = html
   // The buttons are drawn afresh, so whoever's on one with the keyboard stays on it.
   const { act, v } = $('#controls').contains(document.activeElement) ? document.activeElement.dataset : {}
-  $('#controls').innerHTML = controls
+  // If nothing's changed they stay put: one of them may be halfway through a click.
+  if (controls !== shownControls) $('#controls').innerHTML = shownControls = controls
   if (act) ($(`#controls [data-act="${act}"]${v ? `[data-v="${v}"]` : ''}:not(:disabled)`) || (phase === 'plan' ? canvas : $('#controls .btn:not(:disabled)')))?.focus({ preventScroll: true })
   $('#note').innerHTML = note
   $('#note').hidden = !note
@@ -965,9 +984,10 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && phase === 'plan') {
     e.preventDefault()
     undo()
-  } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('button')) {
+  } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('a, button')) {
     e.preventDefault()
-    go()
+    // Still held from the last button: that's not a yes to these trails.
+    if (!e.repeat) go()
   } else if (isArrow(e.key) && phase === 'plan' && document.activeElement === document.body) {
     canvas.focus({ preventScroll: true })
     penKey(e)
