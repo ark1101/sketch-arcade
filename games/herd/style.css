@@ -29,3 +29,80 @@
   background: repeating-linear-gradient(90deg, #ffffff 0 2px, transparent 2px 6px);
   box-shadow: none;
 }
+.legend i.ewe {
+  background: repeating-linear-gradient(90deg, #7fe0ff 0 2px, transparent 2px 6px);
+}
+
+/* Out of breath: Bark goes dim, and a bar along the bottom fills as she gets it back. */
+#bark-btn {
+  --breath: 1; /* 0 just after a bark, 1 when she can bark again */
+  position: relative;
+}
+#bark-btn.spent {
+  filter: saturate(0.5) brightness(0.62);
+}
+#bark-btn.spent::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: calc((100% - 8px) * var(--breath));
+  height: 4px;
+  background: #fff;
+}
+
+/* The last ten seconds. */
+#clock.late {
+  color: var(--red);
+}
+
+/* ---------- the results ---------- */
+
+.best {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  background: #3a2f12;
+  color: #ffe9b0;
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.best .ico {
+  color: var(--yellow);
+}
+/* Where the time went: the whole width is the two and a half minutes. */
+.strip {
+  display: flex;
+  gap: 2px;
+  margin: 0 2px 6px;
+}
+.strip div {
+  flex: 1 1 0;
+  min-width: 44px;
+  padding: 14px 0 0;
+  background: linear-gradient(var(--leg), var(--leg)) 0 0 / 100% 10px no-repeat;
+  color: var(--soft);
+  font: 400 11px/1.3 var(--label);
+  text-transform: uppercase;
+}
+.strip b {
+  display: block;
+  color: var(--text);
+  font: 700 16px/1.2 'Pixelify Sans', sans-serif;
+}
+.strip .leg-0 {
+  --leg: #5f9d45;
+}
+.strip .leg-1 {
+  --leg: #86c45a;
+}
+.strip .leg-2 {
+  --leg: #d9bd6a;
+}
+.strip .cut {
+  --leg: var(--red);
+}
+.strip .spare {
+  --leg: #2b3558;
+}
