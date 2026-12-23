@@ -2,7 +2,7 @@
 // would look by day; here each pixel is multiplied by the light that falls on it:
 // a blue night everywhere, lamps and moonlight that never move, and the beams,
 // which light exactly the floor a guard can see. No drawing in here, only sums.
-import { COLS, PLINTH, solidAt, tileAt } from './grid.js'
+import { COLS, OUTSIDE_Y, PLINTH, solidAt, tileAt } from './grid.js'
 import { T, AW, AH } from './pixel.js'
 
 const N = AW * AH
@@ -79,6 +79,8 @@ export function castBeam(grid, g, def, hit) {
       const d = Math.sqrt(d2),
         k = Math.round(((off + def.half) / span) * RAYS)
       if (d > far[k] + spill[k]) continue
+      // Nobody's seen out in the entrance, so no light falls on its floor.
+      if (y >= OUTSIDE_Y * T && !solidAt(grid, (x + 0.5) / T, (y + 0.5) / T)) continue
       // Strong near the lamp, and still plain to see at its far edge.
       hit(y * AW + x, 1 - 0.5 * (d / r) - 0.12 * (off / def.half) ** 2)
     }
