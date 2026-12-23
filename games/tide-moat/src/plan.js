@@ -95,6 +95,7 @@ export function foresee(b, t, drafts) {
   for (const k of ['sea', 'queue', 'cols', 'dW']) s[k] = null
   const fits = dig(calm, s, drafts)
   const start = s.castle.slice()
+  const salt = new Uint8Array(N) // where the sea has been: that's the wave's business
   const f = {
     cells: new Uint8Array(N), // wetted by the stream, not by the sea
     fx: s.fx,
@@ -102,27 +103,29 @@ export function foresee(b, t, drafts) {
     hit: { front: 0, back: 0, left: 0, right: 0 },
     left: fits ? WAVE_TICKS : 0,
     run(n) {
-      for (; n > 0 && f.left > 0; n--, f.left--) step(calm, s)
-      for (let i = 0; i < N; i++) if (s.water[i] > WET && !s.sea?.[i]) f.cells[i] = 1
-      const lost = new Uint8Array(N)
-      for (let i = 0; i < N; i++) if (s.castle[i] < start[i] - 0.02) lost[i] = 1
-      f.hit = eaten(b, start, s, lost)
+      for (; n > 0 && f.left > 0; n--, f.left--) {
+        step(calm, s)
+        for (let i = 0; i < N; i++) if (s.sea[i]) salt[i] = 1
+      }
+      for (let i = 0; i < N; i++) f.cells[i] |= s.water[i] > WET && !salt[i] ? 1 : 0
+      f.hit = eaten(b, start, s, salt)
       return f.left <= 0
     },
   }
   return f
 }
 
-// The sides on which cells lost sand, going by where the water stood.
-function eaten(b, castle, s, lost) {
+// The sides on which the castle has lost sand to fresh water standing by it.
+function eaten(b, castle, s, salt) {
   const hit = { front: 0, back: 0, left: 0, right: 0 }
   const box = b.castleBox
   for (let y = box.y0; y <= box.y1; y++)
     for (let x = box.x0; x <= box.x1; x++) {
-      if (!lost[idx(x, y)]) continue
+      const i = idx(x, y)
+      if (s.castle[i] > castle[i] - 0.02) continue
       for (const [dx, dy, side] of ROUND) {
         const j = idx(x + dx, y + dy)
-        if (castle[j] <= 0 && s.water[j] > WET) hit[side]++
+        if (castle[j] <= 0 && s.water[j] > WET && !salt[j]) hit[side]++
       }
     }
   return hit
@@ -132,17 +135,27 @@ function eaten(b, castle, s, lost) {
 
 const list = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1])
 
+const NAME = { front: 'front', back: 'back', left: 'left side', right: 'right side' }
+const named = (sides) => list(sides.map((s) => NAME[s]))
+
+// Whether a wave that gets to these cells will be leaning on a wall. Walls wear
+// down, so one that stops the wave now may not stop all three surges.
+export function leansOn(heap, reach) {
+  for (let i = GW; i < heap.length - GW; i++) if (heap[i] > 0 && !reach[i] && (reach[i - 1] || reach[i + 1] || reach[i - GW] || reach[i + GW])) return true
+  return false
+}
+
 // How a plan looks, in two short lines: { wave, stream }, each { ok, text }.
 // `stream` is null until its forecast is done.
-export function outlook(wave, waveHit, stream) {
+export function outlook(wave, waveHit, stream, leaning = false) {
   const w = sidesHit(waveHit)
   const out = {
-    wave: { ok: !w.length, text: w.length ? `Wave ${wave} gets to the ${list(w)}` : `Wave ${wave} stays off the castle` },
+    wave: { ok: !w.length, text: w.length ? `Wave ${wave} reaches the ${named(w)}` : `Wave ${wave} stays off${leaning ? ', if your walls hold' : ' the castle'}` },
     stream: null,
   }
   if (stream && stream.left <= 0) {
     const s = sidesHit(stream.hit)
-    out.stream = { ok: !s.length, text: s.length ? `The stream eats into the ${list(s)}` : 'The stream misses the castle' }
+    out.stream = { ok: !s.length, text: s.length ? `The stream eats into the ${named(s)}` : 'The stream misses the castle' }
   }
   return out
 }

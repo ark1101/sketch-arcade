@@ -144,12 +144,11 @@ export function advice(res, spadeLeft) {
   const bad = worst(log)
   if (!bad) return score >= 100 ? 'Four waves and a stream, and not a grain out of place.' : 'Hardly a grain out of place. Every wall held.'
   const all = log.waves.reduce((n, w) => ({ sea: n.sea + w.sea, stream: n.stream + w.stream }), { sea: 0, stream: 0 })
-  const where = { front: 'from the front, facing the sea', back: 'from behind', left: 'round the left side', right: 'round the right side' }[bad.side]
-  const most = bad.lost >= 100 - score - 1
-  const what = bad.by === 'stream' ? `The stream did ${most ? 'the' : 'most of the'} damage: ${bad.lost}% went during wave ${bad.wave}, ${where}.` : `Wave ${bad.wave} did ${most ? 'the' : 'most of the'} damage: it took ${bad.lost}%, ${where}.`
+  const where = { front: 'at the front', back: 'at the back', left: 'on the left side', right: 'on the right side' }[bad.side]
+  const what = bad.by === 'stream' ? `The stream did the worst of it: ${bad.lost}% gone during wave ${bad.wave}, mostly ${where}.` : `Wave ${bad.wave} did the worst of it: ${bad.lost}% gone, mostly ${where}.`
   let tip
-  if (all.stream > all.sea && all.stream >= 3) tip = `Turn the stream before it gets here: a trench that catches it above the castle and runs downhill to the sea would have kept ${whole(all.stream)}% more.`
-  else if (spadeLeft >= 60) tip = `You still had ${Math.round(spadeLeft)} of digging left. A second trench beside a wall heaps it twice as high.`
+  if (all.stream >= 8 && all.stream > all.sea * 0.5) tip = `The stream alone cost you ${whole(all.stream)}%. Catch it above the castle, with a trench that runs downhill past it to the sea.`
+  else if (spadeLeft >= 60) tip = `You had ${Math.round(spadeLeft)} of digging to spare: a second trench beside a wall heaps it twice as high.`
   else if (bad.over) tip = 'It came over the wall. Heap it twice as high there, with a second trench beside the first.'
   else if (bad.side === 'left' || bad.side === 'right') tip = 'Bend the ends of a wall round the castle’s corners, so the water can’t slip in at the side.'
   else tip = 'Save more digging for the last two waves: what you don’t use carries over.'

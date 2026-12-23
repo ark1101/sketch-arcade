@@ -71,15 +71,15 @@ function hand(g, x, y) {
 
 export const steps = (touch) => [
   {
-    text: '<b>Drag</b> to dig a trench. Its sand makes a <b>wall</b> on the castle’s side.',
+    text: `<b>Drag</b>${touch ? '' : ' (or use the <b>arrow keys</b> and <b>Space</b>)'} to dig a trench. Its sand makes a <b>wall</b> on the castle’s side.`,
     still: 2.6,
     draw(g, t) {
       sand(g)
       t %= 4
-      castle(g, 36, 28)
+      castle(g, 36, 31)
       const x = Math.round(mix(16, 78, at(t, 0.5, 2.3)))
-      dug(g, 14, x, 40)
-      if (t < 3.4) hand(g, x, 47 + (touch ? 2 : 0))
+      dug(g, 14, x, 43)
+      if (t < 3.4) hand(g, x, 49)
     },
   },
   {
@@ -113,16 +113,16 @@ export const steps = (touch) => [
       sand(g)
       t %= 4.6
       const up = at(t, 1.5, 2.2) - at(t, 2.9, 4)
-      stripes(g, 40)
-      castle(g, 36, 25)
-      dug(g, 24, 74, 38, 5)
+      stripes(g, 44)
+      castle(g, 36, 30)
+      dug(g, 24, 74, 42, 5)
       if (t > 1.3) {
-        const y = mix(60, 41, up)
+        const y = mix(62, 45, up)
         sea(g, y, t, up > 0.9 ? 3 : 1)
-        dug(g, 24, 74, 38, 5)
-        if (up > 0.6) R(g, 25, 41, 48, 7, PAL.waterM), R(g, 25, 41, 48, 1, PAL.foam)
-        if (t > 2.1 && t < 2.8) for (let k = 0; k < 14; k++) R(g, 26 + k * 3.5, Math.round(38 - h3(k, Math.floor(t * 8)) * 9), 1, 2, PAL.foam)
-      } else if (Math.floor(t * 4) % 4) drawText(g, 'WAVE 2', 12, 33, '#ffffff', { outline: INK, center: true })
+        dug(g, 24, 74, 42, 5)
+        if (up > 0.6) R(g, 25, 45, 48, 7, PAL.waterM), R(g, 25, 45, 48, 1, PAL.foam)
+        if (t > 2.1 && t < 2.8) for (let k = 0; k < 14; k++) R(g, 26 + k * 3.5, Math.round(42 - h3(k, Math.floor(t * 8)) * 9), 1, 2, PAL.foam)
+      } else if (Math.floor(t * 4) % 4) drawText(g, 'WAVE 2', 13, 37, '#ffffff', { outline: INK, center: true })
     },
   },
   {

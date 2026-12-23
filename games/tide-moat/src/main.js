@@ -1,7 +1,7 @@
 // Tide Moat: game flow, digging, the waves, panels, saving and sharing.
 import { makeBeach, AW, AH, GW, WAVES, WAVE_TICKS, TRENCH_R, CELL } from './beach.js'
 import { newTide, dig, step, play, preview, flood, standing, partsLeft, validStep, TPS, MAX_LINES, SPADE } from './tide.js'
-import { trench, cost, touches, sidesHit, foresee, outlook, whereabouts, STEP, MIN_TRENCH } from './plan.js'
+import { trench, cost, touches, sidesHit, foresee, outlook, leansOn, whereabouts, STEP, MIN_TRENCH } from './plan.js'
 import { newLog, dug, note, replay, summary, worst, advice } from './report.js'
 import { encodeSteps, decodeSteps } from './codec.js'
 import { paintBeach } from './paint.js'
@@ -177,7 +177,7 @@ function updateLook() {
   const lines = drawing?.path ? [...drafts, drawing.path] : drafts
   const p = preview(beach, tide, lines)
   const reach = flood(p.height, beach.tide[tide.wave].peak, beach)
-  look = { ...p, reach, hit: touches(beach, tide.castle, reach), stream: foresee(beach, tide, lines) }
+  look = { ...p, reach, hit: touches(beach, tide.castle, reach), leans: leansOn(p.heap, reach), stream: foresee(beach, tide, lines) }
 }
 // Works on the stream's forecast for a few milliseconds at a time.
 function seeStream() {
@@ -693,9 +693,13 @@ function renderBoard() {
     .slice(0, 5)
     .map((p, i) => `<i class="part ${status(p)}">${SHORT[i]}</i>`)
     .join('')}</span></li>
-<li><span class="lbl">Spade</span>${spadeBar(left)}</li>
+${
+    phase === 'done'
+      ? '</ul>'
+      : `<li><span class="lbl">Spade</span>${spadeBar(left)}</li>
 <li><span class="lbl">Tide</span><span class="bar tide"><i style="width:${Math.round(((Math.min(WAVES, t.wave) + inWave) / WAVES) * 100)}%"></i></span><b>${Math.min(WAVES, t.wave + (inWave ? 1 : 0))}/${WAVES}</b></li>
 </ul>`
+  }`
 }
 
 // What's left to dig with, on the board and, on a phone, over the buttons.
@@ -718,7 +722,7 @@ function showButtons() {
 function showOutlook() {
   const el = $('#outlook')
   if (!el || !look) return
-  const o = outlook(tide.wave + 1, look.hit, look.stream)
+  const o = outlook(tide.wave + 1, look.hit, look.stream, look.leans)
   const line = (x, pic) => (x ? `<li class="${x.ok ? 'ok' : 'bad'}">${icon(pic, 18)}<span>${x.text}</span>${icon(x.ok ? 'ok' : 'warn', 18)}</li>` : '')
   const html = line(o.wave, 'wave') + line(o.stream || { ok: true, text: 'The stream…' }, 'drop')
   if (o.stream || !el.innerHTML) el.innerHTML = html
@@ -757,7 +761,7 @@ function renderPanel() {
       head = 'The big one'
       lede = `Wave ${WAVES} is high tide. Dig a second trench beside a wall to heap it twice as high.`
     }
-    html = `<p class="kicker">Before wave ${w} of ${WAVES}</p><h2>${head}</h2><ul id="outlook"></ul><p class="lede">${lede}</p>${first ? specialTip() : ''}${challenge}<div class="meter"><span>${icon('spade', 18)}Spade</span>${spadeBar(leftNow())}</div>`
+    html = `<p class="kicker before">Before wave ${w} of ${WAVES}</p><h2>${head}</h2><ul id="outlook"></ul><p class="lede">${lede}</p>${first ? specialTip() : ''}${challenge}<div class="meter"><span>${icon('spade', 18)}Spade</span>${spadeBar(leftNow())}</div>`
     controls =
       btn('go', first ? 'Bring it on' : w === WAVES ? 'Last wave' : 'Next wave', 'primary', 'play') +
       `<div class="row">${btn('undo', 'Undo', '', 'undo', past.length || drafts.length ? '' : 'disabled')}${btn('clear', 'Clear', '', 'trash', drafts.length ? '' : 'disabled')}</div>`
@@ -778,7 +782,7 @@ function renderPanel() {
     const towers = r.parts.slice(0, 4).filter((p) => p >= 0.8).length
     const verdict = beat ? 'Beat it!' : r.score >= 100 ? 'Not a grain lost' : r.score >= 90 ? 'Still standing' : r.score >= 70 ? 'Soggy but proud' : r.score >= 40 ? 'Half a castle' : 'Washed away'
     html = `<p class="kicker">${kick} · high tide</p><h2>${verdict}</h2>
-<div class="ledger"><div><span>Towers still up</span><span>${towers} of 4</span></div><div><span>The keep</span><span>${r.parts[4] >= 0.8 ? 'Flag flying' : r.parts[4] >= 0.35 ? 'Leaning' : 'Gone'}</span></div><div class="sum"><span>Castle standing</span><span>${r.score}%</span></div>${
+<div class="ledger"><div class="sum"><span>Castle standing · ${towers} of 4 towers${r.parts[4] >= 0.8 ? ' and the keep' : ''}</span><span>${r.score}%</span></div>${
       retry && counted?.done ? `<div><span>Your counted tide</span><span>${counted.score}%</span></div>` : ''
     }${target != null ? `<div><span>To beat</span><span>${target}%</span></div>` : ''}</div>${waveStrip(r.log)}${bestLine()}<p class="lede">${advice(r, tide.spade - tide.dug)}</p>${mode === 'daily' ? board.line(day) + nextMachine('tide-moat', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
