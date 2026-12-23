@@ -120,11 +120,11 @@ function kickUp(dt, view, run) {
   else if (s > 0.7) some(bite * 900, () => throwSnow(outside, 10 + s * 11, 1 + Math.floor(Math.random() * 2)))
   if (snow === 'powder') some(40 + s * 40, () => throwSnow(Math.random() < 0.5 ? -1 : 1, 10 + s * 9, 2 + Math.floor(Math.random() * 2)))
   // The wind goes by in streaks once you're really moving, and more in a tuck.
-  const rush = s - (run.stance === TUCK ? 1.1 : 2.1)
+  const rush = s - (run.stance === TUCK ? 0.8 : 1.6)
   if (rush > 0)
-    some(10 + rush * 26, () => {
+    some(12 + rush * 30, () => {
       const off = (4 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1)
-      bits.push({ x: run.x + px * off + hx * 8, y: run.y - 4 + py * off + hy * 8, vx: -hx * 26, vy: -hy * 26, life: 0.24, wind: [hx * (3 + s * 2.4), hy * (3 + s * 2.4)], fall: 0 })
+      bits.push({ x: run.x + px * off + hx * 8, y: run.y - 4 + py * off + hy * 8, vx: -hx * 26, vy: -hy * 26, life: 0.24, wind: [hx * (3 + s * 3), hy * (3 + s * 3)], fall: 0 })
     })
 }
 
