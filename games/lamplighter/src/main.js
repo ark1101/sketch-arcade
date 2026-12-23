@@ -700,12 +700,9 @@ function outlook() {
   const risk = th.out.length
   const rain = !th.gusts.some((gst) => gst.hits.length)
   const saving = ahead.steps[0].saves.length
-  if (!n.t)
-    return {
-      head: 'Light the lamps',
-      lede: (coarse ? 'Tap a street to step that way, or swipe. Tap her to wait.' : 'Arrow keys or WASD to step, Space to wait, or click a street.') + ' Follow the dots to the nearest lamp: her pole lights the one she’s at and any beside her.',
-      short: 'Follow the dots to a lamp',
-    }
+  // Until her first lamp: where the nearest one is, and how to light it.
+  const first = !n.glow && ahead.way && (ahead.way.path.length > 1 ? { say: 'Follow the dots to the nearest lamp: her pole lights the one she’s at and any beside her.', short: 'Follow the dots to a lamp' } : { say: 'There’s one right beside her: step to it, or wait, and her pole lights it.', short: 'Step to the lamp, or wait' })
+  if (first && !n.t) return { head: 'Light the lamps', lede: (coarse ? 'Tap a street to step that way, or swipe. Tap her to wait. ' : 'Arrow keys or WASD to step, Space to wait, or click a street. ') + first.say, short: first.short }
   if (risk)
     return {
       head: rain ? 'Mind the rain' : 'Mind the wind',
@@ -715,7 +712,7 @@ function outlook() {
   if (saving) return { head: 'Standing firm', lede: `She’s keeping ${plural(saving, 'lamp')} lit just by standing there.`, short: `${sign(1)}Shielding ${plural(saving, 'lamp')}` }
   if (th.gusts.length) return { head: 'A gust to nowhere', lede: 'The wind blows after this step, with no lit lamp in its way.', short: sign(1) + 'Gust hits no lamps' }
   if (ahead.later.length) return { head: 'Wind getting up', lede: 'The sign marked 2 shows where it’ll blow the turn after next.', short: sign(2) + 'Wind in two turns' }
-  if (!n.glow) return { head: 'Light the lamps', lede: 'Follow the dots to the nearest lamp. Her pole lights the one she’s at and any beside her.', short: 'Follow the dots to a lamp' }
+  if (first) return { head: 'Light the lamps', lede: first.say, short: first.short }
   return { head: 'All calm', lede: 'No wind for two turns. A flame on a street means a step there lights a lamp.', short: 'Calm for two turns' }
 }
 
@@ -762,7 +759,7 @@ function renderPanel() {
     if (now) html = `<p class="kicker">${n.t + 1 < NIGHT ? 'Turn ' + (n.t + 1) + ' of ' + NIGHT : 'Last turn'} · ${clockAt(n.t)}</p><h2>${now.head}</h2><p class="lede">${now.lede}</p><p class="hush">${inWords()}</p>${fresh ? specialTip() : ''}${challenge}`
     controls = pad()
     if (shared && fresh) controls += btn('watchshared', 'Watch their night', '', 'eye')
-    note = `<div class="legend"><span>${sign(1)}Blows after this step</span><span>${sign(2)}The step after that</span><span><i class="risk">!</i>Lamp it’ll put out</span></div>`
+    note = `<div class="legend"><span>${sign(1)}After this step</span><span>${sign(2)}The next</span><span><i class="risk">!</i>Goes out</span></div>`
   } else if (phase === 'watch') {
     html = `<p class="kicker">Replay · ${clockAt(watching.night.t)}</p><h2>${esc(watching.label)}</h2><p class="lede">The whole night, step by step.</p>`
     controls = `<div class="row speeds" role="group" aria-label="Speed">${[1, 2, 4].map((v) => btn('speed', v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`)).join('')}</div>` + btn('stopwatch', 'Stop watching', '', 'stop')

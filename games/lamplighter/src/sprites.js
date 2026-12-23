@@ -111,7 +111,7 @@ const CAT = {
 export function cat(g, x, y, awake, t) {
   const rows = awake ? CAT.sit : CAT.asleep
   const blink = awake && Math.floor(t * 4) % 17 === 0
-  g.drawImage(frame(awake ? (blink ? 'cat-blink' : 'cat-up') : 'cat', rows, blink ? { ...FUR, e: FUR.k } : awake ? FUR : { ...FUR, o: '#8a6488', O: '#a57b98', w: '#c0a4b8' }), x - 4, y - rows.length)
+  g.drawImage(frame(awake ? (blink ? 'cat-blink' : 'cat-up') : 'cat', rows, blink ? { ...FUR, e: FUR.k } : awake ? FUR : { ...FUR, o: '#7a5238', O: '#966a48', w: '#a08468' }), x - 4, y - rows.length)
   if (!awake) return
   const s = [0, 1, 2, 1][Math.floor(t * 2.5) % 4]
   R(g, x + 3, y - 2, 3, 2, FUR.k)

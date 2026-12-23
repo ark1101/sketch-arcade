@@ -8,9 +8,8 @@ import { COLS, ROWS, TILE, OX, OY, AW, AH, HOUSE, WATER, idx, inside } from './t
 
 export const PAL = {
   ink: '#07060d',
-  street: '#8f8c98',
-  sett: ['#827f8c', '#8f8c98', '#8f8c98', '#9a97a3', '#a19da6'],
-  joint: '#76737f',
+  sett: ['#8b8894', '#918e9a', '#93909b', '#9794a0', '#9c99a4'],
+  joint: '#7f7c88',
   pave: '#aba7af',
   kerb: '#6a6775',
   grass: '#4b6b4c',
@@ -94,7 +93,7 @@ function cobbles(g, town, x, y) {
         r = Math.min(x0 + TILE, sx + 5)
       if (r <= l) continue
       R(g, l, sy, r - l, 3, PAL.sett[Math.floor(n * PAL.sett.length)])
-      if (n > 0.72) R(g, l, sy, r - l, 1, shade(PAL.sett[4], 0.12))
+      if (n > 0.86) R(g, l, sy, r - l, 1, shade(PAL.sett[4], 0.12))
     }
   }
   // A pavement along every wall, and the shadow the wall drops on it.
@@ -287,9 +286,9 @@ function house(g, town, x, y, out) {
     const cx = x0 + 18 + (look % 5),
       cy = y0 + (front ? 1 : 9)
     R(g, cx - 1, cy - 1, 7, 9, PAL.ink)
-    R(g, cx, cy, 5, 7, '#9a5a48')
-    R(g, cx, cy, 5, 1, '#c98468')
-    R(g, cx + 3, cy + 1, 2, 6, '#74402f')
+    R(g, cx, cy, 5, 7, '#c07a5e')
+    R(g, cx, cy, 5, 1, '#eeb394')
+    R(g, cx + 3, cy + 2, 2, 5, '#8a4e3a')
     R(g, cx + 1, cy + 1, 3, 1, PAL.ink)
     out.chimneys.push({ x: cx + 2, y: cy - 1 })
   }
@@ -299,15 +298,13 @@ function house(g, town, x, y, out) {
 
 function tree(g, x, y, r) {
   R(g, x - 1, y, 2, 4, PAL.trunk)
+  R(g, x - r + 1, y + 3, r * 2, 2, PAL.grassDark)
   for (let j = -r; j <= r; j++) {
     const w = Math.round(Math.sqrt(r * r - j * j))
-    R(g, x - w - 1, y - r + j, w * 2 + 2, 1, PAL.ink)
-  }
-  for (let j = -r + 1; j < r; j++) {
-    const w = Math.round(Math.sqrt((r - 1) ** 2 - j * j) || 0)
     for (let i = -w; i < w; i++) {
-      const k = (i + j) / r + h3(x + i, y + j, 5) * 0.6
-      R(g, x + i, y - r + j, 1, 1, k < -0.1 ? PAL.hedgeHi : k > 0.75 ? PAL.grassDark : PAL.hedge)
+      // Lit from the top left, like everything else.
+      const k = (i * 0.8 + j) / r + h3(x + i, y + j, 5) * 0.7
+      R(g, x + i, y - r + j, 1, 1, k < -0.35 ? '#7aa562' : k < 0.3 ? PAL.hedgeHi : k < 0.95 ? PAL.hedge : '#24392f')
     }
   }
 }
@@ -326,7 +323,7 @@ function fields(g, town) {
     right = OX + COLS * TILE,
     foot = OY + ROWS * TILE
   const hedge = (x, y, w, h) => {
-    R(g, x, y, w, h, PAL.ink)
+    R(g, x, y, w, h, '#24392f')
     for (let j = 0; j < h - 1; j++) for (let i = 0; i < w; i++) R(g, x + i, y + j, 1, 1, h3(x + i, y + j, 9) > 0.6 ? PAL.hedgeHi : PAL.hedge)
   }
   const wild = []

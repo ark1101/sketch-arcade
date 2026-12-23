@@ -421,7 +421,7 @@ function marks(g, view) {
   for (const h of view.steps || []) {
     const [x0, y0] = [px(h.x), py(h.y)]
     const icons = [h.lights.length && FLAME, h.saves.length && SHIELD].filter(Boolean)
-    icons.forEach((rows, k) => badge(g, rows, x0 + TILE - 9 - k * 8, y0 + TILE - 10))
+    icons.forEach((rows, k) => badge(g, rows, h.m === 'z' ? x0 + 1 + k * 8 : x0 + TILE - 9 - k * 8, y0 + TILE - 10))
   }
   if (view.way) {
     const [cx, cy] = tileCenter(...town.lamps[view.way.lamp])

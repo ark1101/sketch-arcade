@@ -217,6 +217,11 @@ kbd {
 
 /* ---------- the results ---------- */
 
+/* They say everything the board does, and more. */
+:root:has(#controls [data-act='share']) #board {
+  display: none;
+}
+
 .best {
   display: flex;
   align-items: center;
