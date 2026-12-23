@@ -19,21 +19,23 @@ export const finishedSave = (day) => {
   return s?.done && validSave(s) ? s : null
 }
 
-// Finished days, newest first, for the stats sheet.
+// Finished days, newest first, for the stats sheet. Times from the old drawn-line
+// Downhill are marked `drawn`: those saves hold `paths`, and tidying never takes
+// them away. It was a different race, so they don't count as anyone's fastest.
 export function history() {
   const out = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
     if (!key?.startsWith(PREFIX)) continue
     const save = read(key)
-    if (save?.done && save.score > 0) out.push({ day: key.slice(PREFIX.length), score: save.score, misses: save.misses ?? 0, crashes: save.crashes ?? 0 })
+    if (save?.done && save.score > 0) out.push({ day: key.slice(PREFIX.length), score: save.score, misses: save.misses ?? 0, crashes: save.crashes ?? 0, drawn: !!save.paths })
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : -1))
 }
-// The quickest daily from any earlier day, or null if this is the first.
-export function bestBefore(day) {
-  const past = history().filter((p) => p.day < day)
-  return past.length ? Math.min(...past.map((p) => p.score)) : null
+// The quickest of these days, leaving one out if you like, or null if there are none.
+export function quickest(days, but = null) {
+  const times = days.filter((p) => !p.drawn && p.day !== but).map((p) => p.score)
+  return times.length ? Math.min(...times) : null
 }
 export function streak(days, today) {
   const set = new Set(days)

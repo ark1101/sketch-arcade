@@ -5,7 +5,8 @@ import { newRun, step, play, hundredths, headingToward, scoreOf, recorder, DOWNH
 import { forerunner, clockDown, gapTo, penalties, whereItWent, gains, ahead, brushed, quicker, advice } from '../src/pace.js'
 import { hold, ask } from '../src/steer.js'
 import { makeBot } from '../src/solver.js'
-import { bestBefore, finishedSave, keyFor } from '../src/store.js'
+import { quickest, history, finishedSave, keyFor } from '../src/store.js'
+import { tidy } from '../../../arcade/tidy.js'
 
 const DAY = '2026-12-22'
 const course = makeCourse(DAY)
@@ -150,20 +151,24 @@ test('the advice goes to what cost the most', () => {
   assert.match(advice({ ...res, dnf: true }, null), /minute and a half/)
 })
 
-test('the time to beat is the quickest day before this one, and nothing on the first', () => {
+test('your fastest is the quickest finished day, and never one from the old drawn-line race', () => {
   const saved = new Map()
   const old = globalThis.localStorage
   globalThis.localStorage = { get length() { return saved.size }, key: (i) => [...saved.keys()][i] ?? null, getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) }
   try {
     const put = (day, save) => saved.set(keyFor(day), JSON.stringify(save))
-    assert.equal(bestBefore('2026-12-23'), null)
+    assert.equal(quickest(history()), null)
     put('2026-12-23', { done: true, score: 900 })
-    put('2026-12-24', { done: true, score: 800 })
     put('2026-12-21', { log: [], tick: 40 })
-    assert.equal(bestBefore('2026-12-23'), null, 'today, later days and unfinished runs are no record')
+    put('2026-12-15', { paths: [[[1, 2], [3, 4]]], done: true, score: 500 })
+    assert.equal(quickest(history(), '2026-12-23'), null, 'this day, a run under way and a drawn line are nothing to beat')
     put('2026-12-20', { done: true, score: 1500 })
-    put('2026-12-19', { done: true, score: 1300 })
-    assert.equal(bestBefore('2026-12-23'), 1300)
+    put('2026-12-24', { log: [], tick: 400, done: true, score: 1300 })
+    assert.equal(quickest(history(), '2026-12-23'), 1300, 'a later day counts as well as an earlier one')
+    assert.equal(quickest(history()), 900)
+    // Long ago, and shrunk to its score: the drawn line is still known for what it was.
+    tidy(globalThis.localStorage, '2027-06-01')
+    assert.equal(quickest(history()), 900)
   } finally {
     globalThis.localStorage = old
   }

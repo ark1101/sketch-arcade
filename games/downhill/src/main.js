@@ -10,7 +10,7 @@ import { hold, ask } from './steer.js'
 import { STEPS } from './steps.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share, fmt } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, quickest, streak, shareText, share, fmt } from './store.js'
 import { sound, unlock, whoosh, scrape, thud, cheer, clack } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -442,8 +442,8 @@ function finish(res, { quiet = false } = {}) {
     counted = { log: res.log, tick: run.tick, done: true, score: res.score, time: res.time, misses: res.misses, crashes: res.crashes }
     write(keyFor(day), counted)
   }
-  // Quicker than every daily before it, if there's been one.
-  const before = mode === 'daily' && !retry ? bestBefore(day) : null
+  // Quicker than every other daily, if there's been one.
+  const before = mode === 'daily' && !retry ? quickest(pastDays(), day) : null
   res.record = !res.dnf && before != null && res.score < before
   res.beat = !res.dnf && res.score < rival.score
   res.went = res.dnf ? null : whereItWent(course, res.log, rival.run)
@@ -874,7 +874,7 @@ function help() {
 
 function stats() {
   const past = pastDays()
-  const best = past.reduce((n, p) => (n == null || p.score < n ? p.score : n), null)
+  const best = quickest(past)
   const clean = past.filter((p) => !p.misses && !p.crashes).length
   open(`<h2 id="sheet-title" tabindex="-1" autofocus>Your record</h2>
 <div class="stats"><div><strong>${past.length}</strong><span>Days</span></div><div><strong>${streak(
@@ -886,7 +886,7 @@ ${
     ? `<p>Clean runs, no misses and no falls: <b>${clean}</b> of ${past.length}.</p><div class="ledger">` +
       past
         .slice(0, 7)
-        .map((p) => `<div><span>${prettyDay(p.day)}${p.misses ? ' · ' + p.misses + ' missed' : ''}</span><span>${fmt(p.score)}</span></div>`)
+        .map((p) => `<div><span>${prettyDay(p.day)}${p.drawn ? ' · drawn line' : ''}${p.misses ? ' · ' + p.misses + ' missed' : ''}</span><span>${fmt(p.score)}</span></div>`)
         .join('') +
       '</div>'
     : '<p>Finish a day’s run to start your record.</p>'
