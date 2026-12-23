@@ -102,6 +102,24 @@
   align-items: center;
   gap: 8px;
 }
+/* With the browser's text turned up the names are cut short, not the seconds:
+   the arrows say it too. */
+.w-now,
+.w-next,
+.w-now > span,
+.w-next > span {
+  min-width: 0;
+}
+#wind small,
+#wind b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#wind .ico,
+#wind strong {
+  flex: none;
+}
 .w-next {
   text-align: right;
 }
@@ -343,7 +361,7 @@ kbd + kbd {
   }
 }
 /* No room for the names: the letters, and the arrows. */
-@media (max-width: 359px), (orientation: landscape) and (max-height: 520px) {
+@media (max-width: 385px), (orientation: landscape) and (max-height: 520px) {
   #wind .long,
   .w-fuse i {
     display: none;
