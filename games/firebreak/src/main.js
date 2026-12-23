@@ -346,7 +346,7 @@ const isBest = () => mode === 'daily' && !retry && day === today && oldBest() > 
 function updateForecast() {
   forecastAge = 0
   forecastT = run.t
-  dirty = true
+  redraw()
   if (!live()) return
   const r = cloneRun(run)
   const end = Math.min(LIMIT, r.t + 450)
@@ -383,7 +383,7 @@ function order(cmd) {
   codeLength = encodeLog(rec.log).length
   forecastAge = 1
   forecastT = -1
-  dirty = true
+  redraw()
   return true
 }
 
@@ -499,7 +499,7 @@ canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
     aiming = e.pointerId
     cursor = i
-    dirty = true
+    redraw()
     return
   }
   if (drawing && e.pointerType === 'touch' && e.pointerId !== drawing.id) {
@@ -517,7 +517,7 @@ canvas.addEventListener('pointermove', (e) => {
   const was = cursor
   cursor = canOrder() && (e.pointerType === 'mouse' || aiming === e.pointerId) ? i : null
   cursorBad = i != null && !dropMode && !run.queue.includes(i) && markProblem(i) != null
-  if (cursor !== was) dirty = true
+  if (cursor !== was) redraw()
   if (!drawing || e.pointerId !== drawing.id || i == null || i === drawing.last || !canOrder()) return
   const a = drawing.last
   for (const [x, y] of line4(a % COLS, (a / COLS) | 0, i % COLS, (i / COLS) | 0).slice(1)) applyCell(idx(x, y), drawing)
@@ -540,7 +540,7 @@ canvas.addEventListener('pointercancel', () => {
 })
 canvas.addEventListener('pointerleave', () => {
   cursor = null
-  dirty = true
+  redraw()
 })
 
 // Keyboard: arrows move a cursor, Space marks or unmarks, Shift+arrows mark
@@ -569,13 +569,13 @@ function startCell() {
 function moveCursor(to) {
   cursor = to
   cursorBad = !run.queue.includes(to) && markProblem(to) != null
-  dirty = true
+  redraw()
   say(LAND_NAMES[valley.land[to]] + (run.queue.includes(to) ? ', marked' : run.fire.dug[to] ? ', dug' : run.fire.start[to] >= 0 ? ', burnt' : hot[to] ? ', too hot' : ''))
 }
 canvas.addEventListener('focus', () => canOrder() && cursor == null && canvas.matches(':focus-visible') && moveCursor(startCell()))
 canvas.addEventListener('blur', () => {
   cursor = null
-  dirty = true
+  redraw()
 })
 function mapKey(e) {
   const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -617,19 +617,42 @@ const shownRun = () => (phase === 'watch' ? watching.run : phase === 'intro' ? n
 // How often each phase is worth drawing. Paused stands still, so it's drawn
 // only when something's changed, as is everything under an open sheet or
 // scrolled out of sight. The crew's fight goes on either way.
-const FPS = { intro: 30, ready: 12, run: 30, watch: 30, done: 8, paused: 0 }
+const FPS = { intro: 30, ready: 10, run: 30, watch: 30, done: 8, paused: 0 }
 let dirty = true, // draw the next frame, whatever the rate
   inSight = true,
   undrawn = 0, // seconds since the last drawing
+  nap = 0, // a timer, while the loop sleeps
   boardTimer = 0
 if ('IntersectionObserver' in window)
   new IntersectionObserver((seen) => {
     inSight = seen[seen.length - 1].isIntersecting
-    dirty = true
+    redraw()
   }).observe(canvas)
 
-function frame(now) {
+// Draw at once, even in the middle of a nap.
+function redraw() {
+  dirty = true
+  if (!nap) return
+  clearTimeout(nap)
+  nap = 0
   requestAnimationFrame(frame)
+}
+// Nothing moves fast until the crew goes in, or once the fire's out, so the
+// loop sleeps between drawings instead of waking the browser 60 times a second.
+function next() {
+  if (dirty || !['ready', 'paused', 'done'].includes(phase)) return requestAnimationFrame(frame)
+  nap = setTimeout(() => {
+    nap = 0
+    requestAnimationFrame(frame)
+  }, 80)
+}
+
+function frame(now) {
+  moveOn(now)
+  next()
+}
+
+function moveOn(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
   if (phase === 'intro' && !sheet.open) {
@@ -834,7 +857,7 @@ function render() {
   renderBoard()
   renderPanel()
   canvas.classList.toggle('locked', !canOrder())
-  dirty = true
+  redraw()
   canvas.classList.toggle('dropping', canOrder() && dropMode)
 }
 
@@ -1122,7 +1145,7 @@ function open(html, buttons = btn('close', 'Got it', 'primary')) {
 sheet.addEventListener('click', (e) => {
   if (e.target === sheet) sheet.close()
 })
-sheet.addEventListener('close', () => (dirty = true))
+sheet.addEventListener('close', redraw)
 
 function help() {
   write('firebreak:seen-help', true)
