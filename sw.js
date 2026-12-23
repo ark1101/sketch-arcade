@@ -73,6 +73,8 @@ self.addEventListener('message', (event) => {
           const url = new URL(name)
           url.hash = ''
           if (!url.href.startsWith(SCOPE)) continue
+          // The first start from the home screen, before this worker saw to pages.
+          if (url.search === '?app') await note('installed')
           if (STAMP.test(url.search)) await need(url.href)
           else if (/(\/|\.html)$/.test(url.pathname)) await keepPage(keyOf(url), null)
           else if (!(await cache.match(url.href, LOOSE))) await put(url.href, await fetch(url.href))
@@ -82,6 +84,7 @@ self.addEventListener('message', (event) => {
       }
       // Let the game that was just opened settle before fetching anything else.
       await sleep(4000)
+      await fetchLost()
       await lookAhead()
     })().catch(() => {}),
   )
@@ -93,6 +96,10 @@ const isPage = (res) => good(res) && !res.redirected && /^text\/html/.test(res.h
 
 // A page goes by its address alone, whatever ?query it was opened with.
 const keyOf = (url) => url.origin + url.pathname.replace(/\/index\.html$/, '/')
+
+// The copy kept here, if there is one. A browser's storage can break or stop
+// answering, and that must never stand between an online visitor and a page.
+const look = (name) => Promise.race([caches.open(CACHE).then((cache) => cache.match(name, LOOSE)), sleep(PATIENCE)]).catch(() => {})
 
 async function put(name, res) {
   if (good(res)) await (await caches.open(CACHE)).put(name, res)
@@ -233,6 +240,7 @@ async function clearOut() {
 async function moveIn(name) {
   const from = await caches.open(name)
   const to = await caches.open(CACHE)
+  const lost = []
   pages: for (const old of await pagesIn(from)) {
     const key = keyOf(new URL(old))
     const res = await from.match(old, LOOSE)
@@ -240,13 +248,35 @@ async function moveIn(name) {
     const files = []
     for (const f of filesOf(html, key)) {
       const copy = await from.match(f, LOOSE)
-      if (!copy || (await stampOf(await copy.clone().arrayBuffer())) !== f.match(STAMP)[1]) continue pages
+      if (!copy || (await stampOf(await copy.clone().arrayBuffer())) !== f.match(STAMP)[1]) {
+        lost.push(key)
+        continue pages
+      }
       files.push([f, copy])
     }
     for (const [f, copy] of files) await to.put(f, copy)
     await to.put(key, res)
   }
   for (const { url } of await from.keys()) if (ASSET.test(new URL(url).pathname)) await to.put(url, await from.match(url, LOOSE))
+  if (lost.length) await to.put(LOST, new Response(JSON.stringify(lost)))
+}
+
+// Gets the pages an update couldn't bring along afresh, whatever the line: they
+// were on this device already, and somebody may be counting on them. Cut short,
+// it tries again at the next page.
+const LOST = SCOPE + '.note/lost'
+async function fetchLost() {
+  const cache = await caches.open(CACHE)
+  const list = await (await cache.match(LOST))?.json()
+  if (!list || navigator.connection?.saveData) return
+  const still = []
+  for (const key of list) {
+    if (await cache.match(key, LOOSE)) continue
+    const res = await fetch(key)
+    if (res.status !== 404 && !(await keepPage(key, res, true))) still.push(key)
+  }
+  if (still.length) await cache.put(LOST, new Response(JSON.stringify(still)))
+  else await cache.delete(LOST)
 }
 
 // ---------- fetching the rest of the arcade ----------
@@ -272,6 +302,7 @@ const gamesOf = (html, base) => namesIn(html, /href="((?:\.\/)?games\/[a-z0-9-]+
 // or changed, one file at a time. Cut short, it carries on at the next page.
 async function lookAhead() {
   if (Date.now() - (await noted('tidied')) > HALF_DAY) {
+    await clearOut() // first: with the storage full, there's no room for the note
     await note('tidied')
   }
   if (Date.now() - (await noted('ahead')) < HALF_DAY || !(await mayLookAhead())) return
@@ -301,5 +332,4 @@ async function offline(key) {
 <style>${font('pixelify-sans-latin-600-normal')}${font('arcade-caps-600', 'unicode-range:U+0025,U+0042-0043,U+0045-0048,U+0053-0054,U+005A,U+0065-0066')}:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0716;color:#eef0f6;font:600 18px/1.5 'Pixelify Sans',system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}h1{color:#ff4fa3;font-size:28px;margin:0 0 8px}p{color:#d2cde6;max-width:28em;margin:0 auto 18px}ul{list-style:none;margin:0 auto 22px;padding:0;max-width:30em;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}a{display:inline-block;padding:9px 16px;color:#7cf5c4;text-decoration:none;box-shadow:inset 0 0 0 3px #3a2f5a}a.home{padding:12px 22px;background:#7cf5c4;color:#07060d;box-shadow:none}a:hover,a:focus-visible{outline:3px solid #ffd24a;outline-offset:2px}</style></head>
 <body><main><h1>You’re offline</h1><p>This machine isn’t on this device yet, so it can’t start without a connection.${games.length ? ' These ones are:' : ''}</p>${games.length ? '<ul>' + games.map(([k, title]) => `<li>${link(k, plain(title))}</li>`).join('') + '</ul>' : ''}${has.has(SCOPE) ? link(SCOPE, 'Back to the arcade', ' class="home"') : ''}</main></body></html>`
   return new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
-    await clearOut() // first: with the storage full, there's no room for the note
 }
