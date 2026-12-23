@@ -106,9 +106,10 @@
 
 .pads {
   display: flex;
+  flex-wrap: wrap; /* beside a tablet's map there's no room for both in a line */
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 12px;
   margin: 2px 0 6px;
 }
 .dpad {
@@ -152,11 +153,18 @@
   color: var(--yellow);
 }
 .beside {
-  flex: 0 1 220px;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: min(220px, 100%);
 }
 .beside .row > .btn {
+  gap: 6px;
   min-height: 60px;
+  padding-inline: 4px;
+}
+@media (min-width: 821px) and (max-width: 900px) {
+  .beside kbd {
+    display: none;
+  }
 }
 .outlook {
   display: none;
@@ -181,6 +189,7 @@ kbd {
       --dock-more: 1.35; /* 132px of pad is this much more than one line */
     }
     #controls .pads {
+      flex-wrap: nowrap;
       gap: 12px;
       height: 132px;
       margin: 0;
@@ -198,6 +207,7 @@ kbd {
     .beside {
       display: grid;
       flex: 1 1 0;
+      min-width: 0;
       grid-template-rows: 1fr 76px;
       height: 100%;
     }
@@ -213,10 +223,22 @@ kbd {
     }
   }
 }
-@media (max-width: 340px) {
+/* The theme's full-size title is too long a word for the bigger phones. */
+@media (min-width: 421px) and (max-width: 450px) {
   h1 {
-    letter-spacing: 0; /* a pixel too wide otherwise */
+    font-size: 22px;
   }
+  h1 img {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 350px) {
+  h1 {
+    letter-spacing: 0; /* a few pixels too wide otherwise */
+  }
+}
+@media (max-width: 340px) {
   #controls .pads {
     gap: 8px;
   }
