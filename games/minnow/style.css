@@ -34,6 +34,9 @@
   align-items: center;
   gap: 4px;
 }
+#place .school {
+  padding-top: 3px;
+}
 #board .school {
   grid-column: 2 / 4;
 }

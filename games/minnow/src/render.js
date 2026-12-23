@@ -404,7 +404,7 @@ export function draw(g, view) {
   if (view.finger) dashes(g, [[view.finger[0], view.finger[1]], [view.finger[2], view.finger[3] + 5]], 'rgba(255, 244, 207, 0.75)', 0, 1, 2)
 
   // The line, tail first so the leader is on top.
-  let coverRings = []
+  const coverRings = []
   for (const m of line) {
     const [dx, dy] = heading(s, m, last)
     const safe = m.state === 'swim' && hidden(f, m, s.tick)
@@ -445,6 +445,9 @@ export function draw(g, view) {
   const blink = Math.floor(now * 12) % 2 === 0
   for (const c of s.cudas) if (c.state === 'windup') sign(g, c.x, Math.max(8, c.y - 14), blink)
   for (let k = 0; k < f.morays.length; k++) if (s.morays[k].state === 'windup') sign(g, f.morays[k].x, f.morays[k].y - 14, blink)
+
+  // Worth saying when there's a barracuda about: it's looking, and can't see you.
+  if (view.live && lead && coverRings.length && hidden(f, lead, s.tick) && s.cudas.some((c) => Math.hypot(c.x - lead.x, c.y - lead.y) < SENSE_R + 16)) tag(g, 'HIDDEN', lead.x, lead.y + (s.cool > 0 ? 15 : 12), MINT)
 
   if (view.live && lead && lead.id === 0) {
     // How long until you can dart again, filling up.

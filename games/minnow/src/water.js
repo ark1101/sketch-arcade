@@ -118,7 +118,7 @@ function growBed(k) {
   const blades = Array.from({ length: Math.round(k.r * 1.7) }, (_, b) => {
     const a = h3(k.x, b, 1) * Math.PI * 2,
       rr = Math.sqrt(h3(k.y, b, 2)) * k.r * 0.92
-    return { x: Math.cos(a) * rr, y: Math.sin(a) * rr, len: 9 + Math.floor(h3(b, k.x, 3) * 7), ph: h3(b, k.y, 4) * 6, front: b % 4 === 0 }
+    return { x: Math.cos(a) * rr, y: Math.sin(a) * rr, len: 9 + Math.floor(h3(b, k.x, 3) * 7), ph: h3(b, k.y, 4) * 6, front: b % 6 === 0 }
   }).sort((a, b) => a.y - b.y)
   const frame = (front, n) => {
     const c = makeCanvas(w, h)

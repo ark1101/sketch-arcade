@@ -77,7 +77,7 @@ const KINDS = {
   silver: { reach: 7, shape: silverFish, plain: true },
 }
 
-// Hidden, a fish is as dim as the kelp it's in, with a green edge.
+// Hidden, a fish is a little dimmer, and its edge turns green.
 const mix = (a, b, t) => {
   const p = rgb(a),
     q = rgb(b)
@@ -85,7 +85,7 @@ const mix = (a, b, t) => {
 }
 const dim = (shape) => (u, v, wag) => {
   const col = shape(u, v, wag)
-  return col && col !== INK ? mix(col, '#1c6f68', 0.42) : col
+  return col && col !== INK ? mix(col, '#1c6f68', 0.22) : col
 }
 for (const k of ['you', 'kin', 'kinLead']) KINDS[k + 'Hid'] = { ...KINDS[k], shape: dim(KINDS[k].shape), edge: '#9dffd8' }
 
@@ -117,8 +117,8 @@ function bake(kind, turn, frame) {
         if (!was[i] && (was[i - 1] || was[i + 1] || was[i - n] || was[i + n])) cells[i] = colour
       }
   }
-  if (edge) rim(edge)
   if (!plain) rim(INK)
+  if (edge) rim(edge)
   const c = makeCanvas(n, n),
     sh = makeCanvas(n, n)
   const g = ctx2d(c),
