@@ -112,3 +112,18 @@ export const brushed = (gate, x) => Math.min(x - gate.x1, gate.x2 - x) < 3.5
 
 // The better of two results on a course (either may be null). Lower wins.
 export const quicker = (a, b) => (!a || a.dnf ? (b && !b.dnf ? b : null) : !b || b.dnf || a.score <= b.score ? a : b)
+
+// One thing to do differently, from what cost the most. HTML.
+export function advice(res, went) {
+  const [worst, cost] = Object.entries(went?.lost || {}).reduce((a, b) => (b[1] > a[1] ? b : a), ['', 0])
+  const s = (h) => '<b>' + (h / 100).toFixed(1) + ' s</b>'
+  if (res.dnf) return 'The clock stops after a minute and a half. Point down the hill and keep moving: even a slow run beats none.'
+  if (res.misses) return `Every missed gate adds <b>10 s</b>. You went wide of gate ${res.run.gates.indexOf('miss') + 1}: start that turn sooner, or brake first.`
+  if (cost < 10) return 'There’s hardly anything left in this one. Tuck a little earlier out of each turn.'
+  if (worst === 'fall') return `Going down cost about ${s(cost)}. When the dots ahead turn red, turn away or brake.`
+  if (worst === 'brake') return `Braking cost about ${s(cost)}. An early, gentle turn holds more speed than the plough.`
+  if (worst === 'skid') return `Skidding cost about ${s(cost)}. Turn sooner and by less, so the skis carve instead of sliding.`
+  if (worst === 'powder') return `Deep powder cost about ${s(cost)}. Keep to the groomed snow, however short the cut looks.`
+  if (went.tucked < 300) return `You were in a tuck for only ${s(went.tucked)}. Tuck whenever the way ahead is straight.`
+  return `A shorter line would find about ${s(cost)}. Go close by the inside flag of each gate, already turning for the next.`
+}

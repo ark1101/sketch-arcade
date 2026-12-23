@@ -117,7 +117,7 @@
       </div>
       <div id="layout">
         <div id="stage">
-          <div id="ribbon"><span id="place"></span><span id="clock"></span></div>
+          <div id="ribbon"><span id="place"></span><span id="pips" aria-hidden="true"></span><span id="kmh"></span><span id="gap"></span><span id="clock"></span></div>
           <canvas
             id="map"
             width="240"
@@ -142,5 +142,6 @@
     </main>
     <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
     <div id="toast" role="status" hidden></div>
+    <div id="said" class="unseen" role="status"></div>
   </body>
 </html>

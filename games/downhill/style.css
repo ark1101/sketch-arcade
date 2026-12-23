@@ -1,5 +1,6 @@
-/* Downhill Line: its own colours, the race board, the snow's legend and the hold buttons.
-   Everything it shares with the other games is in arcade/lib/theme.css. */
+/* Downhill Line: its own colours, the race board, the snow's legend, the hold
+   buttons and what a finished run is made of. Everything it shares with the other
+   games is in arcade/lib/theme.css. */
 
 :root {
   --accent: #8fd3ff;
@@ -11,9 +12,49 @@
   --bar-track: #1d2a4a;
   --bar-fill: #8fd3ff;
 }
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ahead {
+  color: var(--mint);
+}
+.behind {
+  color: #ff8b96;
+}
 
 /* ---------- the run ---------- */
 
+/* The ribbon carries the gates, the speed and the gap where the board is out of sight. */
+#pips,
+#kmh {
+  display: none;
+}
+#gap {
+  margin-left: auto;
+}
+#clock {
+  font-size: 14px;
+}
+.board-head {
+  align-items: center;
+  gap: 12px;
+}
+.board-head b {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--soft);
+  font-weight: 400;
+}
+.board-head strong {
+  min-width: 5ch;
+  text-align: right;
+  white-space: nowrap;
+}
 .stage.miss {
   background: #6b2a33;
   color: #ffd6dc;
@@ -22,10 +63,13 @@
 .splits {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  gap: 2px 14px;
   grid-column: 2 / 4;
   color: var(--muted);
   font: 400 11px var(--label);
+}
+.split {
+  white-space: nowrap;
 }
 .split b {
   color: var(--text);
@@ -33,14 +77,7 @@
   text-shadow: 2px 2px 0 var(--ink);
 }
 .split em {
-  font: 400 11px var(--label);
-  font-style: normal;
-}
-.split em.ahead {
-  color: var(--mint);
-}
-.split em.behind {
-  color: var(--red);
+  font: 700 14px 'Pixelify Sans', sans-serif;
 }
 .falls {
   color: var(--yellow);
@@ -49,20 +86,25 @@
   text-transform: uppercase;
 }
 .legend i.mom {
-  height: 2px;
-  background: #ff7a3c;
-  box-shadow: none;
+  background: #ff6a1f;
 }
 .legend i.ice {
   width: 12px;
   height: 8px;
-  background: #b2e0f4;
+  background: linear-gradient(120deg, #9bdcf3 45%, #fff 45% 60%, #9bdcf3 60%);
 }
 .legend i.powder {
   width: 12px;
   height: 8px;
   background: #ffffff;
-  box-shadow: 0 0 0 2px var(--ink), inset 0 -2px 0 #c9d6ec;
+  box-shadow: 0 0 0 2px var(--ink), inset 0 -2px 0 #bccfec;
+}
+.legend i.slow {
+  height: 6px;
+  background: #e0322f;
+}
+.legend i.quick {
+  background: #0f9d63;
 }
 
 /* Tuck and Brake work while held. */
@@ -70,4 +112,137 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+.holds .btn[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+/* ---------- a finished run ---------- */
+
+.ledger .ahead,
+.ledger .behind {
+  font-weight: 600;
+}
+.ledger .ahead span:first-child,
+.ledger .behind span:first-child {
+  color: var(--text);
+  font-weight: 400;
+}
+/* Where the time went: a bar for each thing that cost some, or won some back. */
+.went {
+  margin: 0 0 14px;
+}
+.went p {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font: 400 12px/1.3 var(--label);
+  text-transform: uppercase;
+}
+.went ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+.went li {
+  display: grid;
+  grid-template-columns: 7.5em 1fr 4em;
+  align-items: center;
+  gap: 10px;
+}
+.went li > span {
+  color: var(--text);
+  font-size: 15px;
+}
+.went li > i {
+  height: 8px;
+  background: var(--bar-track);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.went li i i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+.went li b {
+  text-align: right;
+}
+.btn.next-up {
+  margin: 10px 0 14px;
+}
+#note p {
+  margin: 0;
+}
+#note .legend + p {
+  margin-top: 8px;
+}
+
+/* ---------- on a phone ---------- */
+
+@media (max-width: 820px), (orientation: landscape) and (max-height: 520px) {
+  #ribbon {
+    align-items: center;
+  }
+  #clock {
+    font-size: 18px;
+  }
+  .racing #place {
+    display: none;
+  }
+  .racing #pips {
+    display: flex;
+    gap: 5px;
+    margin-left: 2px;
+  }
+  #pips i {
+    width: 8px;
+    height: 8px;
+    background: #3a4672;
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  #pips i.ok {
+    background: var(--mint);
+  }
+  #pips i.miss {
+    background: var(--red);
+  }
+  .racing #kmh {
+    display: block;
+    min-width: 6.5em;
+    margin-left: auto;
+    color: var(--soft);
+    font-size: 14px;
+    text-align: right;
+  }
+  #kmh small {
+    font-size: 11px;
+  }
+  .racing #gap {
+    min-width: 4.2em;
+    margin-left: 0;
+    font-size: 14px;
+    text-align: right;
+  }
+  .racing #clock {
+    min-width: 3.4em;
+    text-align: right;
+  }
+}
+
+/* Tuck and Brake keep their places in the dock from the start house to the finish:
+   whatever starts, stops or resumes the run sits beside them. */
+@supports selector(:has(*)) {
+  @media (max-width: 820px), (orientation: landscape) and (max-height: 520px) {
+    :root:has(#controls > .holds + .btn.primary) {
+      --shared-holds: 1;
+    }
+    #controls > .holds:has(+ .btn.primary) {
+      flex: 5 1 0;
+    }
+    #controls > .holds + .btn.primary {
+      flex: 4 1 0;
+      font-size: 16px;
+    }
+  }
 }
