@@ -254,6 +254,7 @@ kbd {
   padding-bottom: 9px;
 }
 .bars i {
+  --n: 0; /* lamps burning that turn, set on each bar */
   position: relative;
   flex: 1;
   background:
