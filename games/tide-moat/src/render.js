@@ -49,6 +49,8 @@ export const bunting = (x, y) => throwBits(90, (k) => ({ x: x + wide(16), y: y -
 export const dig = (x, y) => throwBits(5, (k) => ({ x: x + wide(6), y, vx: wide(30), vy: -14 - Math.random() * 18, life: 0.25 + Math.random() * 0.25, color: k % 2 ? PAL.trenchD : PAL.heap }))
 
 // Whether anything's still moving that a pause would leave hanging.
+// Words from the last wave go when the next thing happens.
+export const clearFloats = () => (floats = [])
 export const busyAir = () => bits.length > 0 || floats.length > 0 || shake > 0
 
 export function updateEffects(dt, view, loud) {

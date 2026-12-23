@@ -7,7 +7,6 @@ import { newTide, dig, step, scoreOf, partsLeft, validStep, WET } from './tide.j
 import { SIDES } from './plan.js'
 
 const SURGE = WAVE_TICKS / 3
-const PART = ['the back left tower', 'the back right tower', 'the front left tower', 'the front right tower', 'the keep', 'the walls']
 
 const newWave = () => ({ lost: 0, sea: 0, stream: 0, sides: { front: 0, back: 0, left: 0, right: 0 }, parts: [0, 0, 0, 0, 0, 0], over: 0 })
 
@@ -154,4 +153,3 @@ export function advice(res, spadeLeft) {
   else tip = 'Save more digging for the last two waves: what you don’t use carries over.'
   return what + ' ' + tip
 }
-export { SIDES, PART }

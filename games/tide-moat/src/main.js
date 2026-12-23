@@ -5,7 +5,7 @@ import { trench, cost, touches, sidesHit, foresee, outlook, leansOn, whereabouts
 import { newLog, dug, note, replay, summary, worst, advice } from './report.js'
 import { encodeSteps, decodeSteps } from './codec.js'
 import { paintBeach } from './paint.js'
-import { draw, updateEffects, resetEffects, busyAir, floatText, crumbs, splash, collapse, bunting, dig as flick } from './render.js'
+import { draw, updateEffects, resetEffects, busyAir, floatText, clearFloats, crumbs, splash, collapse, bunting, dig as flick } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share } from './store.js'
@@ -388,6 +388,7 @@ function go() {
   phase = 'run'
   if (!speedPicked) speed = 2
   toast(null)
+  clearFloats()
   sound('go')
   render()
 }
@@ -446,6 +447,7 @@ function react(t, l) {
 }
 
 function onPause(why) {
+  clearFloats()
   if (why === 'done') return finish(summary(beach, tide, log))
   toPlan()
   // How that one went.
