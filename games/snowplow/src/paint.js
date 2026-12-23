@@ -523,20 +523,20 @@ function road(put, len, p, look, e, seed, corner = false) {
         else if (!corner && (b === 2 || b === 5) && n > 0.3) put(a, b, 1, 1, p.slushDark)
       }
   } else {
-    put(0, 0, len, 8, p.asphalt)
+    // Salt Saturday's roads are gritted brown, and stay that way.
+    put(0, 0, len, 8, look === LOOK.salted ? mix(p.asphalt, '#8a5a3c', 0.3) : p.asphalt)
     for (let a = 0; a < len; a++)
       for (let b = 1; b < 7; b++) {
         const n = h3(a, b + e * 9, seed)
         if (n < 0.1) put(a, b, 1, 1, p.asphaltDark)
         else if (n > 0.93) put(a, b, 1, 1, p.asphaltLight)
       }
-    if (!corner) for (let a = 2; a < len - 2; a += 5) put(a, 3, 3, 2, look === LOOK.salted ? '#8d7f92' : p.line)
+    if (!corner) for (let a = 2; a < len - 2; a += 5) put(a, 3, 3, 2, p.line)
     const share = { [LOOK.dusted]: 0.16, [LOOK.dusty]: 0.4 }[look] ?? 0
     for (let a = 0; a < len; a++)
       for (let b = 1; b < 7; b++) {
         if (h3(a * 3, b + e * 5, seed + 3) < share) put(a, b, 1, 1, p.dust)
-        // Salt Saturday's grit.
-        if (look === LOOK.salted && h3(a, b + e * 7, seed + 4) < 0.16) put(a, b, 1, 1, (a + b) % 3 ? '#d9a877' : '#fff0dc')
+        if (look === LOOK.salted && h3(a, b + e * 7, seed + 4) < 0.12) put(a, b, 1, 1, '#c98f62')
       }
   }
   if (corner) return

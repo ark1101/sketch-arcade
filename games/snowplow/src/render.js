@@ -279,6 +279,7 @@ export function draw(g, view) {
   if (under && view.route) routeLine(g, view)
   if (under && view.ghost) ghostLine(g, view)
 
+  if (fx) for (const s of fx.bits) R(g, Math.round(s.x), Math.round(s.y), s.s, s.s, s.color)
   if (view.bus) {
     const b = view.bus
     const img = busSprite(b.d)
@@ -300,7 +301,6 @@ export function draw(g, view) {
   }
 
   if (fx) {
-    for (const s of fx.bits) R(g, Math.round(s.x), Math.round(s.y), s.s, s.s, s.color)
     for (const s of fx.smoke) {
       g.globalAlpha = clamp(s.life / 1.8, 0, 1) * 0.55
       R(g, Math.round(s.x), Math.round(s.y), s.life < 1 ? 2 : 1, 1, '#dfe6fa')

@@ -180,6 +180,9 @@
   font-size: 15px;
   line-height: 1.35;
 }
+#call .hs-line + .more {
+  margin-top: 10px;
+}
 #call .more p {
   margin: 0;
 }
@@ -204,6 +207,18 @@
 }
 #call .next-up {
   margin-bottom: 14px;
+}
+
+@media (max-width: 420px) {
+  #call .verdict {
+    font-size: 26px;
+  }
+  #call .crew {
+    flex-wrap: wrap;
+  }
+  #call .crew p {
+    flex: 1 1 200px;
+  }
 }
 
 /* Said, not shown. */

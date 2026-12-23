@@ -647,9 +647,9 @@ function viewNow(sec) {
   let chip = null
   if (planning() && ghost) chip = { at: ghost.nodes[ghost.nodes.length - 1], ...ghost }
   else if (planning() && (chipFor > 0 || (drawing && drawing.grab == null)) && route.length) {
-    const low = run.fuel <= 3 && run.at !== town.gas
+    const low = run.fuel <= 3 && run.at !== town.gas && END - run.t >= 10
     const gain = drawing ? gainOf(town, drawing.from, run) : 0
-    chip = { at: run.at, text: clock(run.t), note: low ? 'FUEL ' + run.fuel : gain ? '+' + gain : '', bad: low && !reachesGas(town, run) }
+    chip = { at: run.at, text: clock(run.t), note: low ? 'FUEL ' + run.fuel : gain ? '+' + gain : '', bad: low && stranded(run) }
   }
   return {
     art,
@@ -735,7 +735,9 @@ function renderBar() {
 function renderRibbon() {
   const t = phase === 'intro' ? 0 : phase === 'plan' ? plan.run.t : T
   $('#place').textContent = clock(Math.min(t, END + 20)) + ' · ' + town.name
-  $('#clock').textContent = STORMS[town.storm]
+  // How much salt is left, on a Salt Saturday, then the weather.
+  const salt = phase === 'plan' ? plan.run.salt : phase === 'drive' ? town.salt - shown.run.moves.filter((m) => m.salted && m.t1 <= T).length : 0
+  $('#clock').textContent = salt > 0 ? `Salt for ${salt} street${salt === 1 ? '' : 's'}` : STORMS[town.storm]
 }
 
 // The numbers for the board: from the plan while planning, from the clock while driving.
@@ -798,7 +800,7 @@ function metersHtml() {
     fuel = town.tank
     for (const m of run.moves) if (m.t1 <= T) fuel = m.fuel
   }
-  const low = !live && !reachesGas(town, run)
+  const low = !live && stranded(run)
   const marks = shiftsNow()
     .map((x) => `<s class="${x.state}" style="left:${(x.by / END) * 100}%"></s>`)
     .join('')
@@ -823,15 +825,18 @@ function renderCall() {
 // Today's special, if it's a special day.
 function specialTip() {
   const sp = mode === 'daily' && town.salt ? specialOn('snowplow', day) : null
-  return sp ? `<p class="tip special"><b>${sp.name}.</b> It’s snowing harder tonight, but the first ${town.salt} streets you clear get salted and stay clear till morning. Plow the busy ones first.</p>` : ''
+  return sp ? `<p class="tip special"><b>${sp.name}.</b> It’s snowing harder, but the first ${town.salt} streets you clear are salted and stay clear till morning.</p>` : ''
 }
+
+// Whether the tank runs out short of the gas station, with enough night left to mind.
+const stranded = (run) => END - run.t >= 10 && !reachesGas(town, run)
 
 // What to say while planning: how to begin, then whatever wants attention most.
 function planTip() {
   const run = plan.run
   if (!run.moves.length) return '<p class="lede">Drag from the plow along the streets. Clear streets to dig out homes, and get the bus a way to school by 7:00.</p>'
-  if (!reachesGas(town, run)) return `<p class="tip"><b>Not enough fuel to reach the gas station.</b> The plow stops when the tank’s empty.</p>`
-  if (run.fuel <= 3 && run.at !== town.gas) return `<p class="tip"><b>Fuel’s low.</b> Swing by the gas station to fill the tank.</p>`
+  if (stranded(run)) return `<p class="tip"><b>Not enough fuel to reach the gas station.</b> The plow stops when the tank’s empty.</p>`
+  if (run.fuel <= 3 && run.at !== town.gas && END - run.t >= 15) return `<p class="tip"><b>Fuel’s low.</b> Swing by the gas station to fill the tank.</p>`
   return '<p class="lede">This is the town as the plow will leave it at the end of your line. Pick the line up anywhere to change it.</p>'
 }
 
@@ -869,7 +874,7 @@ function renderPanel() {
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const challenge = shared ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend dug out ${shared.result.homes} homes here.</p>` : ''
-    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${specialTip()}${challenge}${meters}`
+    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${plan.run.salt > 0 ? specialTip() : ''}${challenge}${meters}`
     controls = btn('go', 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back', 'title="Take one street off the end. Hold to keep going."')}${btn('clear', 'Clear', '', 'trash')}</div>`
     if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = `<div class="legend"><span><i class="fresh"></i>New snow</span><span><i class="again"></i>Already clear</span><span><i class="busline"></i>Bus’s way</span></div>`
@@ -1099,7 +1104,7 @@ document.addEventListener('pointerdown', (e) => {
       if (!planning() || !route.length) return
       held = true
       stepBack()
-      again(90)
+      again(130)
     }, wait)
   }
   again(420)
