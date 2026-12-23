@@ -435,3 +435,8 @@ kbd + kbd {
   background: repeating-linear-gradient(135deg, #ff5a3c 0 2px, transparent 2px 4px);
   box-shadow: none;
 }
+@media (forced-colors: active) {
+  #wind .ico {
+    color: CanvasText !important;
+  }
+}
