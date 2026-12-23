@@ -29,9 +29,13 @@
   background: repeating-linear-gradient(90deg, #ffffff 0 2px, transparent 2px 6px);
   box-shadow: none;
 }
+.legend i.ewe {
+  background: repeating-linear-gradient(90deg, #7fe0ff 0 2px, transparent 2px 6px);
+}
 
 /* Out of breath: Bark goes dim, and a bar along the bottom fills as she gets it back. */
 #bark-btn {
+  --breath: 1; /* 0 just after a bark, 1 when she can bark again */
   position: relative;
 }
 #bark-btn.spent {
@@ -42,7 +46,7 @@
   position: absolute;
   left: 4px;
   bottom: 0;
-  width: calc((100% - 8px) * var(--breath, 0));
+  width: calc((100% - 8px) * var(--breath));
   height: 4px;
   background: #fff;
 }

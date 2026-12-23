@@ -526,12 +526,12 @@ function renderRibbon() {
   const n = through(field, h)
   $('#place').textContent =
     phase === 'ready' && !h.tick
-      ? 'Hold the field to send ' + field.dogName
+      ? 'Hold to send ' + field.dogName
       : phase === 'intro' || phase === 'done'
         ? field.name
         : h.gate < field.fences.length
-          ? `Gate ${h.gate + 1}: ${n} of ${h.sheep.length} through`
-          : `${n} of ${h.sheep.length} penned`
+          ? `${n}/${h.sheep.length} through gate ${h.gate + 1}`
+          : `${n}/${h.sheep.length} penned`
   const left = LIMIT - h.tick
   const clock = $('#clock')
   clock.textContent = phase === 'done' ? mmss(h.tick) + ' / ' + mmss(LIMIT) : mmss(left) + ' left'
@@ -589,11 +589,13 @@ function renderPanel() {
           : `Hold the mouse button on the field and ${dogName} runs to the pointer; let go and she lies down. Arrow keys work too. <b>Bark</b> with Space or the right button.`
       } The clock starts when she does.</p>${fresh ? specialTip() : ''}${challenge}`
     else if (phase === 'run') html = `<p class="kicker">${where}</p><h2>Away, ${dogName}!</h2><p class="lede">Sheep run from her and stick together. Come at them from behind to drive them on, from the side to turn them.</p>`
-    else html = `<p class="kicker">${where}</p><h2>Paused</h2><p class="lede">${dogName} waits for you.</p>`
+    else html = `<p class="kicker">${where}</p><h2>Paused</h2><p class="lede">${dogName} waits for you. ${coarse ? 'Touch' : 'Press'} the field, or Resume, to carry on.</p>`
     controls =
-      `<div class="row">${btn('bark', 'Bark', 'primary', 'paw', 'id="bark-btn"')}${phase === 'paused' ? btn('resume', 'Resume', '', 'play') : btn('pause', 'Pause', '', 'stop', phase === 'run' ? '' : 'disabled')}</div>`
+      phase === 'paused'
+        ? btn('resume', 'Resume', 'primary', 'play')
+        : `<div class="row">${btn('bark', 'Bark', 'primary', 'paw', 'id="bark-btn"')}${btn('pause', 'Pause', '', 'stop', phase === 'run' ? '' : 'disabled')}</div>`
     if (shared && fresh && phase === 'ready') controls += btn('watchshared', 'Watch their run', '', 'eye')
-    note = `<div class="legend"><span><i class="reach"></i>Sheep run from inside this</span><span><i class="path"></i>Where ${dogName}’s heading</span></div>`
+    note = `<div class="legend"><span><i class="reach"></i>Sheep run from inside this</span>${field.stubborn ? '<span><i class="reach ewe"></i>The black sheep, from inside hers</span>' : `<span><i class="path"></i>Where ${dogName}’s heading</span>`}</div>`
   } else if (phase === 'watch') {
     html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">The whole run, as it happened.</p>`
     controls = `<div class="row speeds" role="group" aria-label="Speed">${[1, 2, 4].map((v) => btn('speed', v + '×', 'small', '', `data-v="${v}" aria-pressed="${speed === v}"`)).join('')}</div>` + btn('stopwatch', 'Stop watching', '', 'stop')
@@ -627,9 +629,9 @@ function bestLine() {
 function timeStrip(r) {
   if (!r.gates) return ''
   const cut = legs(r)
-  const spare = LIMIT - r.herd.tick
+  const spare = r.left * TPS
   const part = (cls, name, ticks) => `<div class="${cls}" style="flex-grow:${slice(ticks).toFixed(1)}">${name}<b>${mmss(ticks)}</b></div>`
-  return `<div class="strip">${cut.map((l, i) => part('leg-' + i + (l.done ? '' : ' cut'), l.name, l.ticks)).join('')}${spare > TPS ? part('spare', 'Spare', spare) : ''}</div>`
+  return `<div class="strip">${cut.map((l, i) => part('leg-' + i + (l.done ? '' : ' cut'), l.name, l.ticks)).join('')}${spare ? part('spare', 'Spare', spare) : ''}</div>`
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -678,6 +680,7 @@ function shareRun() {
 
 const sheet = $('#sheet')
 function open(html, buttons = btn('close', 'Got it', 'primary')) {
+  pauseRun(true) // no reading against the clock
   $('#sheet-body').innerHTML = html + (buttons ? '<div class="row" style="margin-top:14px">' + buttons + '</div>' : '')
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
