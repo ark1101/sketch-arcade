@@ -43,6 +43,9 @@ export const PAL = {
   heap: '#f1d9a2',
   heapL: '#fbecc4',
   heapD: '#c79f68',
+  heapS: '#d8b57d', // a wall's shaded side
+  face: '#b98d55', // where the sand drops away
+  faceD: '#94693c',
   bucket: '#e4503f',
   bucketD: '#a8322a',
   spade: '#3f9ad6',
