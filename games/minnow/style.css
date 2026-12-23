@@ -12,46 +12,167 @@
 
 /* ---------- the reef ---------- */
 
-.legend i.path {
-  height: 2px;
-  background: repeating-linear-gradient(90deg, #ffe08a 0 3px, transparent 3px 5px);
-  box-shadow: none;
+/* The legend's pictures are cut from the map. */
+.legend img,
+.fates img {
+  flex: none;
+  width: 36px;
+  height: 28px;
+  image-rendering: pixelated;
 }
-.legend i.sight {
-  height: 2px;
-  background: repeating-linear-gradient(90deg, #ff968c 0 2px, transparent 2px 4px);
-  box-shadow: none;
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.legend i.moray {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: none;
-  box-shadow: none;
-  outline: 2px dotted #c8ff8c;
-}
+
+/* Everyone at a glance. Each state has its own shape as well as its colour:
+   a fish in the line, a bubble still lost, a heart at home, a cross eaten. */
 .school {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  align-items: center;
+  gap: 4px;
+}
+#place .school {
+  padding-top: 3px;
+}
+#board .school {
   grid-column: 2 / 4;
 }
 .school i {
-  width: 14px;
-  height: 8px;
-  background: #ffb02e;
-  box-shadow: 0 0 0 2px var(--ink), inset 0 -2px 0 #d9781a;
-  clip-path: polygon(0 50%, 25% 0, 80% 0, 100% 30%, 100% 70%, 80% 100%, 25% 100%);
+  width: 16px;
+  height: 10px;
+  background: linear-gradient(#ffb02e 60%, #d9781a 0);
+  clip-path: polygon(0 40%, 12% 20%, 25% 0, 55% 0, 75% 30%, 100% 0, 100% 100%, 75% 70%, 55% 100%, 25% 100%, 12% 80%, 0 60%);
+}
+.school i:first-child {
+  background: linear-gradient(90deg, transparent 5px, #fff 0 7px, transparent 0), linear-gradient(#ff8f1f 60%, #d95f12 0);
 }
 .school i.lost {
-  background: #2a4a66;
-  box-shadow: none;
+  width: 10px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: none;
+  box-shadow: inset 0 0 0 2px #7fb4cc;
+  clip-path: none;
 }
 .school i.home {
-  background: #e36fd0;
-  box-shadow: inset 0 -2px 0 #9c3c96;
+  width: 12px;
+  margin: 0 2px;
+  background: #ff9be6;
+  clip-path: polygon(0 20%, 17% 0, 33% 0, 50% 20%, 67% 0, 83% 0, 100% 20%, 100% 50%, 50% 100%, 0 50%);
 }
 .school i.eaten {
-  background: #6b2a33;
-  box-shadow: none;
+  width: 10px;
+  margin: 0 3px;
+  background: #ff6a6a;
+  clip-path: polygon(0 20%, 20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%);
+}
+#ribbon .go {
+  color: var(--mint);
+  animation: go-blink 1.4s steps(1) infinite;
+}
+@keyframes go-blink {
+  70% {
+    opacity: 0.35;
+  }
+}
+/* The last ten seconds. */
+#clock.late {
+  color: #ff8a8a;
+  animation: go-blink 1s steps(1) infinite;
+}
+.bar.time.late i {
+  background: #ff6a6a;
+}
+
+/* Dart fills up again after each one, along its bottom edge. */
+#dart-btn {
+  --fill: 1; /* how much of it is back, set by main.js */
+  position: relative;
+}
+#dart-btn.cooling {
+  filter: saturate(0.45) brightness(0.72);
+}
+#dart-btn.cooling::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  width: calc((100% - 8px) * var(--fill));
+  height: 6px;
+  background: #06382c;
+}
+
+/* ---------- the results ---------- */
+
+.fates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.fates li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.fates b,
+.fates small {
+  display: block;
+  line-height: 1.2;
+}
+.fates small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.fates .home small {
+  color: #ffc4f3;
+}
+.fates .cuda small,
+.fates .moray small {
+  color: #ff9c9c;
+}
+.better {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border-left: 4px solid #5fd4ff;
+  background: rgba(95, 212, 255, 0.08);
+  color: var(--soft);
+  font-size: 15px;
+}
+.better p {
+  margin: 0;
+}
+#better:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 8px;
+}
+#better p {
+  flex: 1 1 180px;
+}
+#better b {
+  color: var(--gold);
+}
+#call .next-up {
+  margin: 8px 0 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ribbon .go,
+  #clock.late {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .school i {
+    forced-color-adjust: none;
+  }
 }
