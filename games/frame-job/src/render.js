@@ -714,6 +714,7 @@ export function drawScene(ctx, s) {
 
 function drawPlan(g, plan) {
   const { path, blocked, samples, grabs, knots, origin, hold, escaped, key, lockedAt } = plan
+  let stops = null
   if (blocked >= 0) {
     line(g, path.slice(0, blocked + 1), C.route)
     const rest = path.slice(Math.max(0, blocked - 1))
@@ -738,7 +739,10 @@ function drawPlan(g, plan) {
     if (lockedAt) {
       cross(g, P(lockedAt.x), P(lockedAt.y), C.bad)
       tag(g, P(lockedAt.x) + 5, P(lockedAt.y) - 12, 'LOCKED', C.bad)
-    } else if (!escaped && knots.length) thickRing(g, P(end.x), P(end.y), 4, 4, C.bad)
+    } else if (!escaped && knots.length) {
+      thickRing(g, P(end.x), P(end.y), 4, 4, C.bad)
+      if (plan.short && !plan.quiet) stops = end
+    }
   }
   knots.forEach((k, i) => {
     if (k.x === origin.x && k.y === origin.y) return
@@ -748,4 +752,8 @@ function drawPlan(g, plan) {
     if (k.wait && !(k.x === origin.x && k.y === origin.y)) tag(g, P(k.x) + 5, P(k.y) - 12, k.wait + 'S')
   })
   if (hold) tag(g, P(origin.x) + 5, P(origin.y) - 28, hold + 'S')
+  if (stops) {
+    const n = textWidth('STOPS SHORT') + 6
+    tag(g, Math.max(18, Math.min(AW - 18 - n, P(stops.x) - Math.floor(n / 2))), P(stops.y) + 7, 'STOPS SHORT', C.bad)
+  }
 }

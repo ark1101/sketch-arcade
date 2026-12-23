@@ -1,5 +1,5 @@
 import { makeNight, makeEndlessWing, ROUND_LIMIT } from './level.js'
-import { COLS, ROWS, roomAt } from './grid.js'
+import { COLS, ROWS, ENTER_Y, EXIT_Y, roomAt } from './grid.js'
 import { simulate, preview, ghosts, scoreRun, explain, FPS } from './sim.js'
 import { buildPath, blockedAt } from './thief.js'
 import { initGuard } from './guards.js'
@@ -473,6 +473,10 @@ function overlay() {
     const pv = preview(w, st, null)
     value = { path: [], blocked: -1, samples: pv.samples, grabs: pv.grabs, knots: [], origin: editor.origin, hold: 0, escaped: true, dashed: true, t0: pv.t0, key: pv.key, lockedAt: pv.lockedAt }
   } else value = { path, blocked: -1, samples: [], grabs: [], knots, origin: editor.origin, hold: 0, escaped: true, t0: 0 }
+  // A route that ends short of the next doorway leaves the thief standing there
+  // until the night runs out. Better said now than found out.
+  const end = value.samples.at(-1)
+  value.short = knots.length > 0 && value.blocked < 0 && !value.escaped && !value.lockedAt && end.y > (ENTER_Y[(st?.room ?? 0) + 1] ?? EXIT_Y)
   overlayCache = { key, value }
   return value
 }
@@ -558,6 +562,7 @@ function draw() {
   const frame = currentFrame()
   const plan = editing() ? overlay() : null
   const t0 = plan?.t0 ?? 0
+  if (plan) plan.quiet = !!editor.drag
   drawScene(ctx, {
     wing: w,
     frame,
@@ -788,7 +793,7 @@ function renderPanel() {
     const drawn = editor.knots.length > 0
     call = `<p class="kicker">Gallery ${run.room + 1} of 3 · Paused</p><h2>${esc(room.name)}</h2><p class="lede">Draw a new route from here, or keep your plan. The guards are frozen until you move.</p>${lockTip()}`
     controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
-    note = hintOn() ? hintNote : fixNote
+    note = hintOn() ? hintNote : drawn ? fixNote : (coarse ? 'Run a finger' : 'Hover') + ' along the dashed line to see where the guards will be when you get there.'
   } else if (phase === 'run' || phase === 'replay') {
     call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : wingLabel()}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p><ul class="log">${log.slice(-3).join('')}</ul>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
@@ -886,6 +891,7 @@ function refresh() {
   renderPanel()
   updateRibbon()
   canvas.classList.toggle('locked', !editing())
+  $('#side').classList.toggle('over', phase === 'result' || phase === 'end')
   dirty = true
 }
 

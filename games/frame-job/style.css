@@ -109,6 +109,11 @@ h1 span {
 
 /* ---------- a wing's result ---------- */
 
+/* Once a run's over, how it went comes before the list of wings. */
+#side.over #panel {
+  order: -1;
+}
+
 .ledger div {
   align-items: center;
 }
@@ -345,4 +350,16 @@ h1 span {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- the picture and clip sheets ---------- */
+
+/* Room under a tall clip for its buttons. */
+#sheet-body img.card {
+  max-height: max(200px, calc(100dvh - 380px));
+}
+@media (max-width: 480px) {
+  #sheet-body .clip-ask + .row .ico {
+    display: none;
+  }
 }
