@@ -3,7 +3,7 @@ import { makeField, AW, AH, ANTS, FOODS } from './field.js'
 import { newColony, setTrail, step, play, scoreOf, TPS, LIMIT, MAX_POINTS } from './colony.js'
 import { encodeSteps, decodeSteps, simplify } from './codec.js'
 import { paintGround } from './paint.js'
-import { draw, updateEffects, resetEffects, floatText } from './render.js'
+import { draw, updateEffects, resetEffects, floatText, burst, lightning, crumbOf } from './render.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
 import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
@@ -258,18 +258,20 @@ function advance(c, ticks, onPause, loud = true) {
     const why = step(field, c)
     for (const ev of c.events.slice(seen)) {
       if (ev.type === 'drop') {
-        floatText(field.nest.x, field.nest.y - 12, '+1', '#ffe38a')
+        floatText(field.nest.x, field.nest.y - 20, '1', '#ffe38a', 'crumb')
         if (loud && performance.now() - lastCrumbSound > 90) {
           lastCrumbSound = performance.now()
           sound('crumb')
         }
       } else if (ev.type === 'bump') {
-        floatText(ev.x, ev.y - 8, ev.crumb ? 'DROPPED!' : 'BONK', '#8fe0c0')
+        floatText(ev.x, ev.y - 10, ev.crumb ? 'DROPPED' : 'BONK', ev.crumb ? '#ff9c8a' : '#8ff0c4', ev.crumb ? 'dropped' : 'bonk')
+        if (loud) burst(ev.x, ev.y, ev.crumb ? [...crumbOf(field.food.kind), '#c9a77c'] : ['#c9a77c', '#8a6746'], ev.crumb ? 9 : 6, 34, reduced)
         if (loud) sound('bonk')
       } else if (ev.type === 'rain') {
         if (loud) {
           thunder()
           rainSound()
+          if (!reduced) lightning()
         }
       }
     }
@@ -312,9 +314,8 @@ function finish(res, { quiet = false } = {}) {
 
 function skipToPause() {
   if (phase === 'run') advance(colony, LIMIT + 10, onPause, false)
-  else if (phase === 'watch') {
-    while (phase === 'watch') advance(watching.colony, LIMIT + 10, watchPause, false)
-  }
+  else if (phase === 'watch') while (phase === 'watch') advance(watching.colony, LIMIT + 10, watchPause, false)
+  resetEffects()
 }
 
 // ---------- watching an afternoon ----------
@@ -377,6 +378,7 @@ function frame(now) {
     overlays: phase === 'plan' || phase === 'intro',
     reduced,
     label: labelNow(),
+    empty: !steps.length,
   }
   updateEffects(dt, view)
   draw(g, view)
