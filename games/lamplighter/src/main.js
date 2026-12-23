@@ -127,7 +127,8 @@ function load() {
     if (res) {
       night = res.night
       settle()
-      if (counted.done && res.finished) return finish(res, { quiet: true })
+      // Done, or closed while the last step was still playing out.
+      if (res.finished) return finish(res, { quiet: true })
       phase = 'ready'
       render()
       if (night.t > 0) toast('Your night picks up where you left it.')
@@ -345,7 +346,6 @@ function endAnim() {
   settle(false)
   if (watching) return
   if (night.t >= NIGHT) return finish({ ...scoreOf(town, night) })
-  saveRun()
   render()
   if (queued) {
     const m = queued
@@ -370,6 +370,7 @@ function move(m) {
     return
   }
   takeTurn(night, m)
+  saveRun() // at once: a page closed while it plays out mustn't take the step back
   render()
 }
 
