@@ -4,7 +4,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeNight } from '../src/level.js'
 import { dayShift } from '../src/rng.js'
-import { solidAt } from '../src/grid.js'
+import { solidAt, PLINTH, FLOOR } from '../src/grid.js'
+import { simulate } from '../src/sim.js'
+import { buildPath, blockedAt } from '../src/thief.js'
+import { SCENES, film } from '../src/help.js'
 import { patrolAt, sight } from '../src/guards.js'
 import { castBeam, skylights } from '../src/light.js'
 import { paint, niceTitle, ART_W, ART_H } from '../src/art.js'
@@ -54,6 +57,19 @@ test('every painting there is has a picture of its own, inside its frame', () =>
     assert.ok(known, p.title + ' has a picture')
     assert.equal(seen.size, ART_W * ART_H, p.title + ' covers its canvas')
   }
+})
+
+test('the how-to pictures show what the rules really do', () => {
+  const [way, hide, lift, door] = SCENES.map(film)
+  assert.equal(way.run.reason, 'escaped')
+  assert.ok(hide.run.frames.every((f) => f.guards[0].sus === 0), 'the thief behind the plinth is never seen')
+  // And it was the plinth that did it: with nothing in the way, they're seen.
+  const open = { ...hide.wing, grid: hide.wing.grid.map((t) => (t === PLINTH ? FLOOR : t)) }
+  assert.ok(simulate(open, hide.plan).frames.some((f) => f.guards[0].sus > 0))
+  assert.ok(lift.run.taken[0])
+  assert.ok(door.stop > 0 && door.run.frames.length > door.stop)
+  for (const f of [way, hide, lift, door]) assert.ok(blockedAt(f.wing.grid, buildPath(f.wing.start, f.plan)) < 0)
+  assert.ok(paint(way.wing.paintings[0], () => {}))
 })
 
 test('titles read properly', () => {

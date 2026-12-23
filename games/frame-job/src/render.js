@@ -22,19 +22,17 @@ let art = null,
   ag = null,
   chars = null,
   cg = null,
-  lit = null,
-  lg = null,
-  litData = null,
-  litKey = ''
+  litData = null
+// The last few lit museums, oldest first.
+let lits = []
 function surfaces() {
   if (art) return
   art = makeCanvas(AW, AH)
   ag = ctx2d(art)
   chars = makeCanvas(AW, AH)
   cg = ctx2d(chars)
-  lit = makeCanvas(AW, AH)
-  lg = ctx2d(lit)
-  litData = lg.createImageData(AW, AH)
+  lits = Array.from({ length: 5 }, () => ({ key: '', g: ctx2d(makeCanvas(AW, AH)) }))
+  litData = ag.createImageData(AW, AH)
 }
 
 // ---------- per-wing cache ----------
@@ -74,12 +72,15 @@ function sceneOf(wing, w, mask, key) {
 const heat = (g, cam) => (g.mode === 'spot' ? 1 : Math.min(1, (g.sus || 0) / 0.3) * (cam ? 1 : 0.55))
 
 // The lit museum. Working out the light is the dear part of a frame, so while
-// nobody moves the last one is used again.
+// nobody moves an earlier one is used again.
 function museum(wing, w, f, dim) {
   const pose = f.guards.map((g) => [g.x.toFixed(3), g.y.toFixed(3), g.a.toFixed(3), heat(g).toFixed(1)].join()).join(';')
   const key = [w.key, f.mask, !!f.key, dim, pose].join('|')
-  if (key === litKey) return lit
-  litKey = key
+  const had = lits.find((l) => l.key === key)
+  if (had) return had.g.canvas
+  const lit = lits.shift()
+  lits.push(lit)
+  lit.key = key
   relight(
     litData.data,
     sceneOf(wing, w, f.mask, f.key),
@@ -87,9 +88,9 @@ function museum(wing, w, f, dim) {
     f.guards.map((g, i) => ({ g, def: wing.guards[i], heat: heat(g, wing.guards[i].kind === 'camera') })),
     dim,
   )
-  lg.putImageData(litData, 0, 0)
-  lg.drawImage(w.glow, 0, 0)
-  return lit
+  lit.g.putImageData(litData, 0, 0)
+  lit.g.drawImage(w.glow, 0, 0)
+  return lit.g.canvas
 }
 
 // The edge of what a guard sees, for outlines.

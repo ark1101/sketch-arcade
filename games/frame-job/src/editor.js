@@ -16,7 +16,7 @@ const DROP = 0.4 // a knot let go this near the next one is one knot too many
 //   drag anywhere else ........... continue the route from its tip
 //   tap the floor ................ go there, round whatever's in the way
 //   drag a knot .................. move it, or drop it on the next to lose it
-//   drag a line .................. insert a bend
+//   drag a line .................. insert a bend (along it only looks ahead)
 //   tap a knot ................... wait there 1s, 2s, 3s, then no wait
 //   tap the thief ................ wait before setting off
 // Once a route gets out of the building there's nothing to add to its end, so a
@@ -209,7 +209,9 @@ export class RouteEditor {
         this.knots = drop ? before.filter((_, j) => j !== d.i) : before.map((k, j) => (j === d.i ? { ...this.bound(p), wait: k.wait } : k))
       }
     } else if (d.kind === 'segment') {
-      if (d.moved) this.knots = [...before.slice(0, d.i), this.bound(p), ...before.slice(d.i)].slice(0, LIMIT)
+      // Along the line is only looking; it bends once it's pulled away.
+      d.off ||= this.locate(p, [this.origin, ...before]).d > SEGMENT_HIT
+      if (d.off) this.knots = [...before.slice(0, d.i), this.bound(p), ...before.slice(d.i)].slice(0, LIMIT)
     } else if (d.kind === 'origin') {
       // A stroke from the thief replaces the route. Ignore jitter on the body.
       const leave = d.stroke.findIndex((q) => dist(q, this.origin) > ORIGIN_HIT * 0.7)
@@ -252,8 +254,9 @@ export class RouteEditor {
         const wait = (this.hold + 1) % (MAX_WAIT + 1)
         const rest = d.before.filter((k) => !this.isHold(k))
         next = wait ? [{ x: this.origin.x, y: this.origin.y, wait }, ...rest] : rest
-      } else if (d.kind === 'segment') next = d.before
+      }
     }
+    if (d.kind === 'segment' && !d.off) next = d.before
     if (this.wing && next !== d.before) next = mend(this.wing.grid, this.origin, next, LIMIT)
     if (next !== d.before) this.commit(next)
     this.version++

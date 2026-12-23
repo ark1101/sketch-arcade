@@ -173,6 +173,18 @@ test('a stroke across a finished route replaces the stretch it runs along, eithe
   }
 })
 
+test('a finger run along the line changes nothing; pulled away, it bends it', () => {
+  const knots = [
+    { x: 2, y: 14 },
+    { x: 8, y: 14 },
+  ]
+  const e = new RouteEditor({ x: 2, y: 17 }, knots)
+  assert.equal(stroke(e, [{ x: 3.5, y: 14 }, { x: 7, y: 14.2 }]), false)
+  assert.equal(e.knots.length, 2)
+  assert.ok(stroke(e, [{ x: 5, y: 14 }, { x: 5, y: 15 }]))
+  assert.deepEqual(e.knots.map((k) => [k.x, k.y]), [[2, 14], [5, 15], [8, 14]])
+})
+
 test('taps on points and the thief still set waits', () => {
   const e = new RouteEditor({ x: 2, y: 17 }, [{ x: 2, y: 14 }], wings[0])
   tap(e, { x: 2, y: 14 })

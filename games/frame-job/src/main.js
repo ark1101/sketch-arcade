@@ -15,10 +15,11 @@ import { makeClip } from './clip.js'
 import { framedURL, niceTitle, ART_W, ART_H } from './art.js'
 import { sightings, closest, leftBehind, nightSum } from './moments.js'
 import { whatsAt, whatChanged } from './words.js'
+import { STEPS } from './help.js'
 import { hint, solveByRoom } from './solver.js'
 import { sound, unlock } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
-import { nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
+import { nextMachine, listenForNext, howTo, playSteps } from '../../../arcade/lib/parts.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 
 const $ = (s) => document.querySelector(s)
@@ -917,23 +918,28 @@ function open(html, buttons = btn('close', 'Got it', 'primary'), after = '') {
 }
 function help() {
   write('frame-job:seen-help', true)
-  open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
-<p><b>Rob three wings a night.</b> Each wing has three galleries. Get from the entrance at the bottom to the green exit at the top, and lift paintings on the way.</p>
-<p><b>Draw the route.</b> Drag from the thief. Tap anywhere to add a straight line. Drag a white point to move it, or drag the line to add a bend. Red means the route hits a wall.</p>
-<p><b>Wait.</b> Tap a point to wait there 1, 2 or 3 seconds. Tap the thief to wait before setting off. While you're still in the entrance doorway, nobody can see you.</p>
-<p><b>Mind the beams.</b> Guards see only inside their flashlight beam, and walls, plinths and display walls block it. A guard who glimpses you shows <b>?</b>. Stay in the light and they turn to stare (<b>!</b>). Get out of the beam fast or you're caught.</p>
-<p><b>Cameras.</b> From the second wing on, a camera may watch a gallery from the back wall. It sweeps on a timer and its view is dotted in blue. It can't hear you, but it never blinks.</p>
-<p><b>Locked doors.</b> Some walls have a second door, padlocked, nearer the way on. Its gold key lies on the floor of the gallery below: walk over it and the door opens for you. Guards can't see through that door, open or shut.</p>
+  const steps = STEPS(coarse)
+  const Press = coarse ? 'Tap' : 'Click'
+  const rules = `<p><b>Rob three wings a night.</b> Each wing has three galleries. Get from the entrance at the bottom to the green exit at the top, and lift paintings on the way.</p>
+<p><b>Draw the route.</b> Drag from the thief, or ${press} where you want to go and the line finds its way there. ${Press} a painting to go by way of it. Red means the route hits a wall.</p>
+<p><b>Put it right.</b> Drag a white point to move it${coarse ? '' : ' (right-click takes it out)'}, or on to the next one to lose it. Pull the line to bend it. Draw back over the end to rub it out. Once your line reaches the exit, a new stroke replaces the stretch it runs along.</p>
+<p><b>Wait.</b> ${Press} a point to wait there 1, 2 or 3 seconds. ${Press} the thief to wait before setting off. While you’re still in the entrance doorway, nobody can see you.</p>
+<p><b>Mind the beams.</b> Guards see only inside their flashlight beam, and walls, plinths and display walls block it. A guard who glimpses you shows <b>?</b>. Stay in the light and they turn to stare (<b>!</b>). Get out of the beam fast or you’re caught. Moonlight, picture lights and the exit’s glow never give you away.</p>
+<p><b>Cameras.</b> From the second wing on, a camera may watch a gallery from the back wall. It sweeps on a timer and its view is dotted in blue. It can’t hear you, but it never blinks.</p>
+<p><b>Locked doors.</b> Some walls have a second door, padlocked, nearer the way on. Its gold key lies on the floor of the gallery below: walk over it and the door opens for you. Guards can’t see through that door, open or shut.</p>
 <p><b>Stay quiet.</b> Long straight lines build speed, and speed is loud (orange on your route). Nearby guards turn toward footsteps. Bends slow you down.</p>
-<p><b>Read ahead.</b> Hover or drag along your route to see where every guard will be when you get there. <b>Watch</b> plays their rounds.</p>
+<p><b>Read ahead.</b> ${coarse ? 'Run a finger' : 'Hover'} along your route to see where every guard will be when you get there. <b>Watch</b> plays their rounds.</p>
 <p><b>Pauses.</b> The run pauses as you step into each new gallery. Redraw from there or keep going.</p>
-<p><b>Lifting.</b> Walk up to a gold frame to lift it. It takes almost a second, standing still. The pips under a frame show its value.</p>
+<p><b>Lifting.</b> Walk up to a painting to lift it. It takes almost a second, standing still. The dots under a frame show its value.</p>
 <p><b>Scoring.</b> Escape +150, each painting +100 to +300, plus 4 points for every second left of ${ROUND_LIMIT}. Get caught and the wing scores 0. Only your first run of each wing counts.</p>
-<p><b>Stuck?</b> After two failed runs of a wing, its practice tries offer a hint: a safe way through the gallery you're in.</p>
+<p><b>Who saw you.</b> After a run, press a name in the list, or your own footprints, to see where everyone was at that moment.</p>
+<p><b>Stuck?</b> After two failed runs of a wing, its practice tries offer a hint: a safe way through the gallery you’re in.</p>
 <p><b>Daily.</b> Everyone gets the same museum each night. Practice builds a random one.</p>
-<p><b>Endless.</b> Wing after wing, one try each, until you're caught. The guards get a little quicker every wing.</p>
+<p><b>Endless.</b> Wing after wing, one try each, until you’re caught. The guards get a little quicker every wing.</p>
 <p><b>Sharing.</b> Your link carries your routes. A friend who opens it gets your score to beat, checked by replaying your run, and can watch how you did it.</p>
-<p>Keys: Enter go · Space keep going · Z undo · Esc clear · W watch guards.</p>`)
+<p><b>Keys.</b> Arrows point at a spot, Space goes there or waits on a point, Shift with the arrows drags the line, Delete takes a point out. Enter goes, Backspace or Z undoes, Esc clears, W watches the guards. At a doorway, Space keeps going.</p>`
+  open(howTo(steps, rules))
+  playSteps($('#sheet-body'), steps)
 }
 function stats() {
   const past = history()
@@ -1362,6 +1368,10 @@ function loop(now) {
       dirty = false
       lastIdle = now
     }
+  } else if (dirty && !document.hidden) {
+    // Behind a sheet the museum keeps still, but it's there.
+    draw()
+    dirty = false
   }
   requestAnimationFrame(loop)
 }
