@@ -1004,8 +1004,11 @@ document.addEventListener('keydown', (e) => {
     moveSpade(ARROWS[e.key], e.shiftKey)
   } else if (on && (e.key === ' ' || e.key === 'Enter')) return // the button's own
   else if (e.key === ' ') pressSpade()
-  else if (e.key === 'Enter') drawing?.pins ? endStroke() : drawing || go()
-  else if (e.key === 'Backspace') takeBack()
+  else if (e.key === 'Enter') {
+    // The press that dug a trench, held a moment too long, mustn't send the wave in.
+    if (drawing?.pins) endStroke()
+    else if (!drawing && !e.repeat) go()
+  } else if (e.key === 'Backspace') takeBack()
   else if (e.key === 'Escape' && drawing) dropStroke()
   else return
   e.preventDefault()
