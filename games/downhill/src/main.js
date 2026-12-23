@@ -238,6 +238,9 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault()
 })
 canvas.addEventListener('pointermove', (e) => {
+  // A second finger on the snow takes over; once it's gone, the first has the
+  // steering back.
+  if (!pointer && e.pointerType !== 'mouse' && e.buttons && (phase === 'run' || phase === 'count')) pointer = { ...hold(null, artXY(e), run), id: e.pointerId }
   if (!pointer || e.pointerId !== pointer.id) return
   // A second mouse button going down or up arrives as a move.
   pointer = { ...hold(pointer, artXY(e), run), tuck: e.pointerType === 'mouse' && !!(e.buttons & 2) }
