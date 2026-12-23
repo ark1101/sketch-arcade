@@ -16,6 +16,11 @@ const cues = {
     { notes: [784, 1175], wave: 'triangle', len: 0.08, vol: 0.037, hold: 2.5 },
     (at) => noise({ len: 0.16, vol: 0.021, type: 'highpass', freq: 5000, to: 2500, q: 0.5, at }),
   ],
+  // Every lamp at once: a peal of bells.
+  all: [
+    { notes: [1047, 1319, 1568, 2093, 1568, [2093, 1319]], wave: 'sine', len: 0.13, gap: 0.09, vol: 0.031, hold: 6 },
+    { notes: [523, 0, 392, 0, 523], wave: 'triangle', len: 0.2, gap: 0.09, vol: 0.02, hold: 4 },
+  ],
   shield: { notes: [523, 392], wave: 'square', len: 0.07, vol: 0.031 },
   good,
   okay: { notes: [784, 1047, 988], wave: 'sine', len: 0.2, gap: 0.14, vol: 0.032, hold: 2.5 },
