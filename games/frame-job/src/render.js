@@ -635,7 +635,7 @@ export function drawScene(ctx, s) {
     })
     const at = s.ghosts.at
     thickRing(g, P(at.x), P(at.y), 5, 5, C.white)
-    drawText(g, s.ghosts.label, P(at.x), P(at.y) - 14, C.white, { outline: INK, center: true })
+    drawText(g, s.ghosts.label, P(at.x), P(at.y) + (P(at.y) < 20 ? 12 : -14), C.white, { outline: INK, center: true })
   }
 
   for (const e of s.rings || []) {

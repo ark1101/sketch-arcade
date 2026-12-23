@@ -14,6 +14,7 @@ import { drawCard, toBlob } from './card.js'
 import { makeClip } from './clip.js'
 import { framedURL, niceTitle, ART_W, ART_H } from './art.js'
 import { sightings, closest, leftBehind, nightSum } from './moments.js'
+import { whatsAt, whatChanged } from './words.js'
 import { hint, solveByRoom } from './solver.js'
 import { sound, unlock } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
@@ -74,7 +75,10 @@ let watch = false,
   scrub = null,
   pointerId = null,
   fast = false,
-  look = null // a moment of a finished run held up to the light: a frame's number
+  look = null, // a moment of a finished run held up to the light: a frame's number
+  reach = null, // the line a click here would add
+  cursor = null, // where the keyboard is pointing, in tiles
+  holding = false // and whether it has hold of the route there
 let rings = [],
   pops = []
 let scale = 1,
@@ -97,6 +101,7 @@ const fails = new Map()
 let shownHint = null
 
 const coarse = matchMedia('(pointer: coarse)').matches
+const press = coarse ? 'tap' : 'click'
 const wing = () => night[index]
 const editing = () => phase === 'plan' || phase === 'pause'
 const pauseState = () => (phase === 'pause' && run?.state) || null
@@ -199,7 +204,7 @@ function load() {
       run = simulate(wing(), pending.knots, { interactive: true, adjustments: pending.adjustments })
       if (run.reason === 'pause') {
         phase = 'pause'
-        editor = new RouteEditor(run.state.thief)
+        editor = new RouteEditor(run.state.thief, [], wing())
         return refresh()
       }
       record(run)
@@ -243,12 +248,13 @@ function record(r) {
 // ---------- flow ----------
 
 function enterPlan() {
+  dropCursor()
   phase = 'plan'
   look = null
   run = anim = pending = null
   scrub = null
   watchT = 0
-  editor = new RouteEditor(wing().start)
+  editor = new RouteEditor(wing().start, [], wing())
   refresh()
 }
 
@@ -276,6 +282,7 @@ function go(full = false) {
 
 const FAST = 3
 function startAnim(from, as) {
+  dropCursor()
   phase = as
   editor = null
   scrub = null
@@ -337,7 +344,7 @@ function endAnim() {
   canvas.classList.remove('locked')
   if (run.reason === 'pause' && !replaying) {
     phase = 'pause'
-    editor = new RouteEditor(run.state.thief)
+    editor = new RouteEditor(run.state.thief, [], wing())
     sound('pause')
     canvas.focus({ preventScroll: true })
   } else phase = replaying && over() && !retry && index === night.length - 1 ? 'end' : 'result'
@@ -567,6 +574,8 @@ function draw() {
     caught: run?.reason === 'caught' && frame === run.frames.at(-1) && !editing(),
     glare: glare(frame),
     calls: phase === 'result' && !anim ? seenBy().filter((c) => c.frame !== (look ?? run.frames.length - 1)) : null,
+    reach: editing() ? reach : null,
+    cursor: editing() && cursor ? { ...cursor, held: holding } : null,
     ghosts:
       scrub && editing()
         ? { guards: ghosts(w, pauseState(), scrub.t), at: scrub, label: '+' + (scrub.t - t0).toFixed(1) + 's' }
@@ -645,6 +654,10 @@ function renderBoard() {
 const legend =
   '<span class="legend"><span><i style="background:var(--mint)"></i>Quiet</span><span><i style="background:var(--orange)"></i>Loud</span><span><i class="dia"></i>Lift</span></span>'
 
+const fixNote = coarse
+  ? 'Tap a point to wait there. Drag it to move it, or on to the next one to lose it. Draw back over the end to rub it out.'
+  : 'Click a point to wait there, drag it to move it, right-click to lose it. Draw back over the end to rub it out.'
+const keyNote = 'Space goes there, or waits on a point. Hold Shift to drag the line with you. Delete takes a point out, Backspace undoes, Enter goes.'
 const hintNote = 'The gold line is one safe way through this gallery. Trace it, or use it as your route.'
 function hintRow() {
   if (!canHint()) return ''
@@ -764,17 +777,17 @@ function renderPanel() {
             ? 'One try per wing. Escape and the next wing opens with quicker guards. Get caught and the run is over.'
             : 'Wing ' + (index + 1) + '. The guards are a little quicker now.'
           : first
-          ? 'Drag from the thief to draw a route to the green exit. The run pauses at each doorway so you can redraw.'
-          : 'New wing, new guards. Drag from the thief, and hover your route to see where everyone will be.'
+          ? `Drag from the thief to draw a route to the green exit, or ${press} a painting to go by way of it. The run stops at each doorway so you can redraw.`
+          : `New wing, new guards. Draw from the thief, then ${coarse ? 'run a finger' : 'hover'} along your route to see where everyone will be.`
     }</p>${lockTip()}`
     controls = btn('go', 'Go', 'primary', 'play') + btn('full', 'Run without stopping', '', 'ff') + tools() + hintRow()
-    note = hintOn() ? hintNote : legend
+    note = hintOn() ? hintNote : editor.knots.length ? fixNote + legend : legend
   } else if (phase === 'pause') {
     const room = w.rooms[run.room]
     const drawn = editor.knots.length > 0
     call = `<p class="kicker">Gallery ${run.room + 1} of 3 · Paused</p><h2>${esc(room.name)}</h2><p class="lede">Draw a new route from here, or keep your plan. The guards are frozen until you move.</p>${lockTip()}`
     controls = btn('go', drawn ? 'Go' : 'Keep going', 'primary', 'play') + btn('full', 'Finish without stopping', '', 'ff') + tools() + hintRow()
-    note = hintOn() ? hintNote : 'Hover or drag along a route to see where the guards will be when you get there.'
+    note = hintOn() ? hintNote : fixNote
   } else if (phase === 'run' || phase === 'replay') {
     call = `<p class="kicker">${phase === 'replay' ? 'Replay' : retry ? 'Practice try' : wingLabel()}</p><h2>${phase === 'replay' ? 'Watch it back' : 'Sneaking…'}</h2><p class="lede">${phase === 'replay' ? 'Your run, at normal speed.' : 'Nothing to do but hold your breath.'}</p><ul class="log">${log.slice(-3).join('')}</ul>`
     controls = btn('speed', anim?.speed > 1.5 ? 'Normal speed' : 'Speed up', 'primary', 'ff')
@@ -852,7 +865,7 @@ function renderPanel() {
   $('#call').innerHTML = call
   $('#controls').innerHTML = controls
   if (on) ($(`#panel [data-act="${on}"]:not(:disabled)`) || $('#controls .primary'))?.focus({ preventScroll: true })
-  $('#note').innerHTML = note
+  $('#note').innerHTML = editing() && cursor && !hintOn() ? keyNote : note
 }
 
 // A new stage of the game starts from the top of the page: on a phone the last
@@ -1062,10 +1075,18 @@ function handle(act) {
     case 'full':
       return go(true)
     case 'undo':
-      if (editing()) editor.undo()
+      if (editing()) {
+        holding = false
+        editor.undo()
+        reach = null
+      }
       break
     case 'clear':
-      if (editing()) editor.clear()
+      if (editing()) {
+        holding = false
+        editor.clear()
+        reach = null
+      }
       break
     case 'watch':
       watch = !watch
@@ -1151,8 +1172,11 @@ function toTile(e) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
+  if (editing() && pointerId === null && e.button === 2) return rubOut(toTile(e))
   if (!editing() || pointerId !== null || e.button !== 0) return
   e.preventDefault()
+  dropCursor()
+  reach = null
   pointerId = e.pointerId
   canvas.setPointerCapture(pointerId)
   canvas.focus({ preventScroll: true })
@@ -1167,8 +1191,10 @@ canvas.addEventListener('pointermove', (e) => {
   const p = toTile(e)
   if (pointerId === null) {
     if (e.pointerType === 'mouse') {
+      dropCursor()
       updateScrub(p)
       const h = editor.hit(p)
+      reach = editor.reach(p)
       canvas.style.cursor = h.kind === 'knot' || h.kind === 'tip' ? 'grab' : h.kind === 'segment' ? 'copy' : ''
     }
     return
@@ -1195,17 +1221,107 @@ canvas.addEventListener('pointerleave', (e) => {
   if (reviewing() && e.pointerType === 'mouse') review(null)
   if (pointerId === null && e.pointerType === 'mouse') {
     scrub = null
+    reach = null
     dirty = true
   }
 })
 canvas.addEventListener('contextmenu', (e) => editing() && e.preventDefault())
 
+// Take the point at p out of the route.
+function rubOut(p) {
+  const h = editor.hit(p)
+  const i = h.kind === 'knot' || h.kind === 'tip' ? h.i : h.kind === 'origin' && editor.hold ? 0 : -1
+  if (i < 0) return
+  const before = editor.knots
+  editor.remove(i)
+  sound('undo')
+  changed(before)
+}
+function changed(before) {
+  if (cursor) say(whatChanged(before, editor.knots, overlay()))
+  renderPanel()
+  dirty = true
+}
+
+// ---------- drawing with the keyboard ----------
+
+// Arrows point at a spot, half a tile at a time; Space does there what a tap
+// would; Shift with the arrows takes hold of the route there and drags it.
+const ARROWS = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }
+let sayLater = 0
+function say(text) {
+  clearTimeout(sayLater)
+  sayLater = setTimeout(() => ($('#say').textContent = text), 120)
+}
+function dropCursor() {
+  if (!cursor) return
+  if (holding) editor?.cancel()
+  holding = false
+  cursor = scrub = null
+  $('#say').textContent = ''
+  dirty = true
+}
+function steer([dx, dy], drag) {
+  if (pointerId !== null) return
+  const first = !cursor
+  if (first) {
+    const from = editor.knots.at(-1) || editor.origin
+    cursor = { x: Math.round(from.x * 2) / 2, y: Math.round(from.y * 2) / 2 }
+    reach = null
+    canvas.focus({ preventScroll: true })
+  }
+  if (drag && !holding) {
+    editor.down(cursor)
+    holding = true
+  } else if (!drag) letGo()
+  cursor = { x: Math.max(0.5, Math.min(COLS - 0.5, cursor.x + dx / 2)), y: Math.max(0.5, Math.min(ROWS - 0.5, cursor.y + dy / 2)) }
+  if (holding) editor.move(cursor)
+  else reach = editor.reach(cursor)
+  updateScrub(cursor)
+  const f = currentFrame()
+  say(whatsAt(wing(), cursor, { guards: scrub ? ghosts(wing(), pauseState(), scrub.t) : f.guards, mask: f.mask, key: editor.key }) + (scrub ? ', on your route' : ''))
+  if (first) renderPanel()
+  updateRibbon()
+  dirty = true
+}
+function letGo() {
+  if (!holding) return
+  holding = false
+  const before = editor.drag?.before
+  if (editor.up(cursor)) {
+    sound('tick')
+    changed(before)
+  }
+}
+function pressCursor() {
+  letGo()
+  const before = editor.knots
+  editor.down(cursor)
+  editor.move(cursor)
+  if (editor.up(cursor)) {
+    sound('tick')
+    changed(before)
+  } else say('Your route already goes this way. Hold Shift and press an arrow to bend it.')
+  reach = null
+  updateScrub(cursor)
+}
+document.addEventListener('keyup', (e) => {
+  if (e.key === 'Shift' && editing()) letGo()
+})
+window.addEventListener('blur', () => editing() && letGo())
+
 document.addEventListener('keydown', (e) => {
-  if (sheet.open || e.metaKey || e.ctrlKey || e.altKey) return
+  if (sheet.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('dialog')) return
   if (e.target.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return
   const k = e.key.toLowerCase()
   if (editing()) {
-    if (k === 'enter' || (k === ' ' && phase === 'pause')) handle('go')
+    if (ARROWS[k]) steer(ARROWS[k], e.shiftKey)
+    else if (k === ' ' && cursor) pressCursor()
+    else if (k === 'delete' && cursor) rubOut(cursor)
+    else if (k === 'enter' || (k === ' ' && phase === 'pause')) {
+      letGo()
+      handle('go')
+    }
     else if (k === 'z' || k === 'backspace') handle('undo')
     else if (k === 'escape') handle('clear')
     else if (k === 'w') handle('watch')
