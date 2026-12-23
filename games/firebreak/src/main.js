@@ -231,8 +231,8 @@ function begin() {
 
 function pauseRun(on) {
   if (on && phase === 'run') {
+    endStroke() // half a line is still one to undo
     phase = 'paused'
-    drawing = null
     render()
   } else if (!on && phase === 'paused') {
     phase = 'run'
@@ -1318,7 +1318,7 @@ document.addEventListener('keydown', (e) => {
   }
 })
 window.addEventListener('blur', () => {
-  drawing = null
+  endStroke()
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
