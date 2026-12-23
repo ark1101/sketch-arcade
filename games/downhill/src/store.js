@@ -12,6 +12,13 @@ export const keyFor = (day) => PREFIX + day
 // old drawn-line Downhill, which keeps its time but can't be skied again.
 export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
+// The day's finished save, if there is one. Another tab may have finished it
+// since this one loaded, and that's the one that counts.
+export const finishedSave = (day) => {
+  const s = read(keyFor(day))
+  return s?.done && validSave(s) ? s : null
+}
+
 // Finished days, newest first, for the stats sheet.
 export function history() {
   const out = []

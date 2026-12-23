@@ -5,7 +5,7 @@ import { newRun, step, play, hundredths, headingToward, scoreOf, recorder, DOWNH
 import { forerunner, clockDown, gapTo, penalties, whereItWent, gains, ahead, brushed, quicker, advice } from '../src/pace.js'
 import { hold, ask } from '../src/steer.js'
 import { makeBot } from '../src/solver.js'
-import { bestBefore, keyFor } from '../src/store.js'
+import { bestBefore, finishedSave, keyFor } from '../src/store.js'
 
 const DAY = '2026-12-22'
 const course = makeCourse(DAY)
@@ -164,6 +164,21 @@ test('the time to beat is the quickest day before this one, and nothing on the f
     put('2026-12-20', { done: true, score: 1500 })
     put('2026-12-19', { done: true, score: 1300 })
     assert.equal(bestBefore('2026-12-23'), 1300)
+  } finally {
+    globalThis.localStorage = old
+  }
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  const old = globalThis.localStorage
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null }
+  try {
+    assert.equal(finishedSave(DAY), null)
+    kept[keyFor(DAY)] = JSON.stringify({ log: [], tick: 300 })
+    assert.equal(finishedSave(DAY), null)
+    kept[keyFor(DAY)] = JSON.stringify({ log: [], tick: 900, done: true, score: 1400 })
+    assert.equal(finishedSave(DAY).score, 1400)
   } finally {
     globalThis.localStorage = old
   }

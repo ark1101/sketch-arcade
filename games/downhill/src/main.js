@@ -10,7 +10,7 @@ import { hold, ask } from './steer.js'
 import { STEPS } from './steps.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, bestBefore, streak, shareText, share, fmt } from './store.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, bestBefore, streak, shareText, share, fmt } from './store.js'
 import { sound, unlock, whoosh, scrape, thud, cheer, clack } from './audio.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
@@ -412,9 +412,20 @@ function atSplit(r, loud) {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !run.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !run.tick || finishedSave(day)) return
   savedAt = run.tick
   write(keyFor(day), { log: rec.log, tick: run.tick })
+}
+
+// Whether this run is the one that counts. If another tab got there first,
+// that run stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
 }
 
 function finish(res, { quiet = false } = {}) {
@@ -422,7 +433,7 @@ function finish(res, { quiet = false } = {}) {
   run = res.run
   phase = 'done'
   letGo()
-  const counts = mode === 'daily' && !retry && !counted?.done
+  const counts = firstToFinish()
   if (counts) {
     counted = { log: res.log, tick: run.tick, done: true, score: res.score, time: res.time, misses: res.misses, crashes: res.crashes }
     write(keyFor(day), counted)
