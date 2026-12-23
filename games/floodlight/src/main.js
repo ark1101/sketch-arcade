@@ -615,6 +615,10 @@ function handle(events) {
   }
 }
 
+// The last shots of a raid mustn't press the button that comes up under them.
+let deafUntil = 0
+const deafen = () => (deafUntil = performance.now() + 450)
+
 function endArea() {
   const r = raid.result
   // On an arcade run a failed area doesn't count: a continue plays it again.
@@ -632,12 +636,12 @@ function endArea() {
     save(S)
     run.results.push({ area: raid.area, result: r, stats: { ...raid.stats }, pay })
     // Let the last moment of the area play out under the tally.
-    setTimeout(() => tally(), reduced ? 0 : 400)
+    setTimeout(() => (deafen(), tally()), reduced ? 0 : 400)
   } else {
     S.stats.fails++
     save(S)
     sound('fail')
-    setTimeout(() => failed(), reduced ? 0 : 500)
+    setTimeout(() => (deafen(), failed()), reduced ? 0 : 500)
   }
 }
 
@@ -1150,6 +1154,8 @@ window.addEventListener('keydown', (e) => {
     } else if (FIRE_KEYS.has(e.code)) {
       e.preventDefault()
       mouse ||= [AW / 2, AH / 2]
+      // At once, so a quick press between two frames isn't lost.
+      if (!e.repeat) pending = { pt: mouse.map(Math.round), age: 0 }
       fireKey = true
     } else if (e.code === 'KeyF') flashQueued = true
     else if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -1216,7 +1222,7 @@ pauseBtn.addEventListener('click', () => pause(true))
 // Buttons everywhere.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]')
-  if (!b || b.disabled) return
+  if (!b || b.disabled || (overlay.contains(b) && performance.now() < deafUntil)) return
   unlock()
   const act = b.dataset.act
   const i = +b.dataset.i
