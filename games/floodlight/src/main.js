@@ -1,16 +1,23 @@
 // Floodlight: the story, the Lantern, raids, input, menus and saving.
-import { newRaid, step, recorder, TPS, loadout, LOOT_MULT, MODES, threat } from './sim.js'
-import { makeView, takeEvents, draw, backdrop, tick as tickView } from './render.js'
+import { newRaid, step, recorder, TPS, loadout, LOOT_MULT, MODES, threat, hitTest } from './sim.js'
+import { makeView, takeEvents, draw, backdrop, tick as tickView, LATE } from './render.js'
 import { MISSIONS, PROLOGUE, CAST, ENDINGS, SELL_PRICE } from './story.js'
 import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
 import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
 import { sound, unlock, startMusic, stopMusic, setMood } from './audio.js'
+import { medals, starTip, lossTip } from './report.js'
+import { getLevel } from '../../../arcade/lib/mixer.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { ctx2d, clamp, AW, AH } from './pixel.js'
+import { snapTap } from './aim.js'
+import { icon, stars, postcard, paintPostcards } from './pictures.js'
 import { encodeRun } from './code.js'
 import { ARCADE_AREAS } from './arcade.js'
+import { STEPS } from './howto.js'
+import { titleArt, drawTitle, tickTitle } from './title.js'
 import { makeBoard, localDay } from '../../../arcade/board.js'
+import { howTo, playSteps, nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game')
@@ -19,27 +26,14 @@ const stage = $('#stage')
 const overlay = $('#overlay')
 const radioBox = $('#radio')
 const touchBox = $('#touch')
+const gaugeBox = $('#gauges')
+const root = document.documentElement
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const coarse = matchMedia('(pointer: coarse)').matches
 
-// 9 x 9 pixel icons.
-const ICONS = {
-  help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
-  stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  arcade: ['...###...', '...###...', '....#....', '....#....', '....#....', '.#######.', '##.....##', '#########', '.........'],
-  pause: ['.........', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.##..##..', '.........'],
-  play: ['..#......', '..##.....', '..###....', '..####...', '..#####..', '..####...', '..###....', '..##.....', '..#......'],
-  back: ['.........', '...#.....', '..##.....', '.########', '#########', '.########', '..##.....', '...#.....', '.........'],
-}
-const iconPaths = {}
-for (const [name, rows] of Object.entries(ICONS))
-  iconPaths[name] = rows.flatMap((row, y) => [...row].map((c, x) => (c === '#' ? `M${x} ${y}h1v1h-1z` : ''))).join('')
-const icon = (name, size = 18) =>
-  `<svg class="ico" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 9 9" shape-rendering="crispEdges"><path fill="currentColor" d="${iconPaths[name]}"/></svg>`
 const btn = (act, label, cls = '', attrs = '') => `<button type="button" class="btn ${cls}" data-act="${act}" ${attrs}>${label}</button>`
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US')
-const starRow = (n, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n))
 const num = (n) => Math.round(n).toLocaleString('en-US')
 
 // ---------- state ----------
@@ -61,16 +55,29 @@ const views = new Map() // painted scenes for the menus, by area id
 let menuView = null
 const hooks = { driver: null, speed: 1 }
 
-// Input.
+// Input. Several things can hold you down at once: keys, a mouse button, either
+// touch button (each with its own finger), a pad.
 let mouse = null
-let duckKey = false,
-  duckMouse = false,
-  duckTouch = false,
-  duckToggled = false
+let aimedAt = 0 // when a finger last fired, so its mark can fade
+let byTouch = coarse
+let duckMouse = false,
+  duckToggled = false,
+  duckPad = false
+const duckKeys = new Set()
+const duckFingers = new Set()
 let pending = null // a shot waiting for the gun to be ready
 let flashQueued = false
-let duckPad = false
-const ducking = () => duckKey || duckMouse || duckTouch || duckToggled || duckPad
+const ducking = () => duckKeys.size > 0 || duckMouse || duckFingers.size > 0 || duckToggled || duckPad
+const aimKeys = new Set()
+let fireKey = false
+let aimSpeed = 0
+function letGo() {
+  duckKeys.clear()
+  duckFingers.clear()
+  aimKeys.clear()
+  duckMouse = fireKey = false
+  paintPads()
+}
 
 // ---------- helpers ----------
 
@@ -78,9 +85,22 @@ function show(html, { focus = true } = {}) {
   overlay.innerHTML = html
   overlay.hidden = false
   stage.classList.remove('aiming')
-  if (focus) (overlay.querySelector('[data-focus]') || overlay.querySelector('.btn.primary') || overlay.querySelector('.btn'))?.focus({ preventScroll: true })
-  overlay.scrollTop = 0
+  root.classList.toggle('raid', screen === 'raid')
+  // Words that have to scroll can be scrolled from the keyboard too.
+  const body = overlay.querySelector('.body')
+  if (body && body.scrollHeight > body.clientHeight + 2 && !body.querySelector('button:not(:disabled)')) body.tabIndex = 0
+  paintPostcards(overlay, sceneFor)
+  stale = true
+  if (focus) (overlay.querySelector('.btn.primary') || overlay.querySelector('.btn'))?.focus({ preventScroll: true })
 }
+// A panel: a heading, what it has to say, and its buttons, which stay in sight.
+const panel = ({ kicker, tone = '', title, aside = '', body = '', foot, wide = false, many = false }) => `<div class="menu${wide ? ' wide' : ''}">
+    <header><div><div class="kicker ${tone}">${kicker}</div><h2>${title}</h2></div>${aside}</header>
+    <div class="body">${body}</div>
+    <div class="foot${many ? ' many' : ''}">${foot}</div>
+  </div>`
+const purse = () => `<div class="purse">${money(S.credits)}<small>Credits</small></div>`
+const backTo = (label = 'Back') => btn('lantern', icon('back') + label, 'back')
 function hideOverlay() {
   overlay.hidden = true
   overlay.innerHTML = ''
@@ -114,30 +134,36 @@ const lineHTML = ([who, text]) => {
 }
 
 function foot() {
-  $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · ★ ${totalStars(S)} of 45 · Credits ${money(S.credits)}`
+  $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · Stars ${totalStars(S)} of 45 · Credits ${money(S.credits)}`
 }
+// The mission to play next: the first one open and not yet cleared, or -1.
+const nextMission = () => MISSIONS.findIndex((_, i) => unlocked(S, i) && !S.missions[i].cleared)
+const nameOf = (i) => (i < 4 ? 'Mission ' + (i + 1) : 'Finale')
+const canAfford = () => UPGRADES.filter((u) => nextUpgrade(S, u.key)?.cost <= S.credits).length
 
 // ---------- screens ----------
 
 function title() {
   screen = 'title'
-  setBackdrop(MISSIONS[0].areas[0])
-  const started = S.prologue
-  show(`<div class="menu clear">
-    <p class="logo">FLOODLIGHT</p>
-    <p class="logo-sub">A salvage story of Saint Brine</p>
-    <div class="row">${btn('start', icon('play') + (started ? 'Continue' : 'Start'), 'primary')}</div>
-    <div class="row">${btn('help', 'How to play')}</div>
+  menuView = titleArt(reduced)
+  const next = nextMission()
+  const up = S.prologue ? (next < 0 ? 'All five missions cleared' : `Next: ${nameOf(next)} · ${esc(MISSIONS[next].title)}`) : 'Shoot. Duck. Grab the salvage. Get out.'
+  show(`<div class="title">
+    <div><p class="logo">FLOODLIGHT</p><p class="logo-sub">A salvage story of Saint Brine</p></div>
+    <div class="go"><p>${up}</p>${btn('start', icon('play') + (S.prologue ? 'Continue' : 'Start'), 'primary')}${btn('help', 'How to play')}</div>
   </div>`)
 }
 
+// The story so far, a card at a time, each over the place it's about.
+const PROLOGUE_AT = [() => setBackdrop(MISSIONS[0].areas[0]), () => setBackdrop(MISSIONS[4].areas[0]), () => setBackdrop(MISSIONS[4].areas[2]), () => (menuView = titleArt(reduced))]
 function prologue(i = 0) {
   screen = 'prologue'
-  setBackdrop(MISSIONS[0].areas[0])
+  ;(PROLOGUE_AT[i] || PROLOGUE_AT[0])()
   const lastCard = i === PROLOGUE.length - 1
-  show(`<div class="menu clear">
-    <p class="card-text">${esc(PROLOGUE[i])}</p>
-    <div class="row">${btn(lastCard ? 'lantern' : 'prologue', lastCard ? 'To the Lantern' : 'Next', 'primary', `data-i="${i + 1}"`)}${lastCard ? '' : btn('lantern', 'Skip', 'small')}</div>
+  show(`<div class="card">
+    <p class="dots" aria-hidden="true">${PROLOGUE.map((_, k) => (k === i ? '<b>■</b>' : '■')).join('')}</p>
+    <p>${esc(PROLOGUE[i])}</p>
+    <div class="go">${btn(lastCard ? 'lantern' : 'prologue', lastCard ? 'To the Lantern' : 'Next', 'primary', `data-i="${i + 1}"`)}${lastCard ? '' : btn('lantern', 'Skip')}</div>
   </div>`)
 }
 
@@ -148,46 +174,53 @@ function lantern() {
   save(S)
   foot()
   setBackdrop(MISSIONS[0].areas[1])
-  const rows = MISSIONS.map((m, i) => {
+  const next = nextMission()
+  const posters = MISSIONS.map((m, i) => {
     const st = S.missions[i]
     const open = unlocked(S, i)
-    const bits = [m.place]
-    if (st.cleared) bits.push('Cleared')
-    if (st.best) bits.push('Best ' + num(st.best))
-    const stars = st.stars.reduce((a, b) => a + b, 0)
-    if (stars) bits.push(stars + '/9 ★')
-    if (!st.cleared && st.drop) bits.push('Drop point: area ' + (st.drop + 1))
-    return `<li class="${st.cleared ? 'done' : ''} ${open ? '' : 'locked'}">
-      <span class="num">${i < 4 ? i + 1 : 'F'}</span>
-      <div><strong>${esc(m.title)}</strong><small>${open ? esc(bits.join(' · ')) : 'Locked'}</small></div>
-      ${open ? btn('mission', st.cleared ? 'Replay' : 'Deploy', st.cleared ? 'small' : 'small gold', `data-i="${i}"`) : ''}
-    </li>`
+    const tag = !open
+      ? icon('lock', 11, '') + ' Clear ' + esc(MISSIONS[i - 1].title) + ' first'
+      : i === next
+        ? st.drop
+          ? 'Next up · drop in at area ' + (st.drop + 1)
+          : 'Next up'
+        : st.best
+          ? 'Best ' + num(st.best)
+          : 'Cleared'
+    return `<li><button type="button" class="poster ${i === next ? 'now' : ''}" data-act="mission" data-i="${i}" ${open ? '' : 'disabled'}>
+      ${postcard(i, [1, 0, 0, 0, 2][i], 120, 110)}<span class="num">${i < 4 ? i + 1 : 'F'}</span>
+      <span class="words"><strong>${esc(m.title)}</strong><small class="place">${esc(m.place)}</small><small class="tag">${tag}</small>${open ? stars(st.stars, 11) : ''}</span>
+    </button></li>`
   }).join('')
+  const n = canAfford()
   const ending = S.ending ? `<p>${S.ending === 'open' ? 'The drain gates are open. The low city is drying out.' : 'You sold the key. The low city is still under.'}</p>` : ''
-  show(`<div class="menu wide">
-    <span class="credits">${money(S.credits)}</span>
-    <div class="kicker">The Lantern · Mags’s floating market</div>
-    <h2>Where to tonight?</h2>
-    ${ending}
-    <ul class="list">${rows}</ul>
-    <div class="row">${btn('stash', 'Stash · upgrades')}${btn('arcade', hardOpen(S) ? 'Arcade run' : 'Arcade run · after the finale', '', hardOpen(S) ? '' : 'disabled')}${btn('prologue', 'The story so far', '', 'data-i="0"')}</div>
-  </div>`)
+  const arcade = btn('arcade', hardOpen(S) ? 'Arcade run' : icon('lock', 14) + 'Arcade run', next < 0 ? 'primary' : '', hardOpen(S) ? '' : 'disabled title="Opens after the finale"')
+  show(
+    panel({
+      wide: true,
+      many: true,
+      kicker: 'The Lantern · Mags’s floating market',
+      title: 'Where to tonight?',
+      aside: purse(),
+      body: `${ending}<ol class="posters">${posters}</ol>`,
+      foot: `${btn('stash', 'Stash' + (n ? ` <small>· ${n} in reach</small>` : ''))}${btn('prologue', 'The story', '', 'data-i="0"')}${next < 0 ? '' : arcade}${next < 0 ? arcade : btn('mission', icon('play') + esc(MISSIONS[next].title), 'primary', `data-i="${next}"`)}`,
+    }),
+  )
 }
 
 // The difficulty buttons, on the mission and arcade screens.
 function modePicker(act, current, keys) {
-  return `<div class="row modes" role="group" aria-label="Difficulty">${keys
+  return `<div class="modes" role="group" aria-label="Difficulty">${keys
     .map((k) => {
-      const locked = k === 'hard' && !hardOpen(S)
-      const label = MODES[k].name + (locked ? ' · after the finale' : '')
-      return btn(act, label, 'small', `data-mode="${k}" aria-pressed="${k === current}" ${locked ? 'disabled' : ''}`)
+      const shut = k === 'hard' && !hardOpen(S)
+      return btn(act, (shut ? icon('lock', 13) : '') + MODES[k].name, 'small', `data-mode="${k}" aria-pressed="${k === current}" ${shut ? 'disabled title="Opens after the finale"' : ''}`)
     })
-    .join('')}</div>`
+    .join('')}</div><p>${esc(MODE_NOTES[current])}${hardOpen(S) ? '' : ' Hard opens after the finale.'}</p>`
 }
 const MODE_NOTES = {
-  story: 'Story: slower trigger fingers, a longer clock and an extra plate. Scores count half.',
-  normal: 'Normal: the city as it is.',
-  hard: 'Hard: quick on the trigger and short on time. Scores count one and a half times.',
+  story: 'Slower trigger fingers, a longer clock and an extra plate. Scores count half.',
+  normal: 'The city as it is.',
+  hard: 'Quick on the trigger and short on time. Scores count one and a half times.',
 }
 
 let missionShown = 0
@@ -197,24 +230,28 @@ function missionScreen(i) {
   const m = MISSIONS[i]
   const st = S.missions[i]
   setBackdrop(m.areas[0])
-  const deploy = m.areas
-    .map((a, k) =>
-      k <= st.drop ? btn('deploy', `Area ${k + 1} · ${esc(a.name)}${st.stars[k] ? ` <span class="stars">${starRow(st.stars[k])}</span>` : ''}`, k === 0 ? 'primary' : '', `data-i="${i}" data-k="${k}"`) : '',
-    )
+  const route = m.areas
+    .map((a, k) => {
+      const open = k <= st.drop
+      const words = `${postcard(i, k, 112, 50)}<span><strong>${esc(a.name)}</strong><small>Area ${k + 1} · Salvage <b>x${LOOT_MULT[k]}</b>${k === 2 ? ' · <span class="boss">Boss</span>' : ''}</small></span>${st.stars[k] ? stars([st.stars[k]]) : open ? '' : icon('lock', 14, '')}`
+      return `<li>${open ? `<button type="button" class="leg" data-act="deploy" data-i="${i}" data-k="${k}">${words}</button>` : `<div class="leg shut">${words}</div>`}</li>`
+    })
     .join('')
-  show(`<div class="menu wide">
-    <div class="kicker">${i < 4 ? 'Mission ' + (i + 1) : 'Finale'} · ${esc(m.place)}</div>
-    <h2>${esc(m.title)}</h2>
-    ${m.brief.map(lineHTML).join('')}
-    <h3>Difficulty</h3>
-    ${modePicker('mode', S.mode, ['story', 'normal', 'hard'])}
-    <p><small>${esc(MODE_NOTES[S.mode])}</small></p>
-    <h3>Deploy at</h3>
-    <div class="row">${deploy}</div>
-
-    <p style="margin-top:8px"><small>${st.drop ? 'You can start where you last got out, but only a run from area 1 earns the full-run bonus and a best score.' : 'Three areas, one raid. Get out after any area to keep your salvage, or push on for more.'}</small></p>
-    <div class="row">${btn('lantern', icon('back') + 'Back', 'small')}</div>
-  </div>`)
+  // Before the very first raid: what to do with your hands.
+  const quick = S.stats.raids ? '' : `<ol class="quick">${STEPS.slice(0, 3).map((s, k) => `<li><canvas data-step="${k}" width="96" height="60" aria-hidden="true"></canvas><span>${s.short}</span></li>`).join('')}</ol>`
+  show(
+    panel({
+      wide: true,
+      kicker: `${nameOf(i)} · ${esc(m.place)}`,
+      title: esc(m.title),
+      aside: st.best ? `<div class="purse">${num(st.best)}<small>Best full run</small></div>` : '',
+      body: `<div class="brief"><div>${m.brief.map(lineHTML).join('')}${quick}</div>
+        <div><h3>The way through</h3><ol class="route">${route}</ol>
+        <h3>Difficulty</h3>${modePicker('mode', S.mode, ['story', 'normal', 'hard'])}</div></div>`,
+      foot: `${backTo()}${btn('deploy', icon('play') + 'Deploy' + (st.drop ? ' at area 1' : ''), 'primary', `data-i="${i}" data-k="0"`)}`,
+    }),
+  )
+  if (quick) playSteps(overlay, STEPS, reduced)
 }
 
 function stash() {
@@ -223,20 +260,22 @@ function stash() {
   const rows = UPGRADES.map((u) => {
     const lv = nextUpgrade(S, u.key)
     const have = S.up[u.key]
-    const owned = have ? u.levels[have - 1].name : ''
-    if (!lv)
-      return `<li class="done"><span class="num">✔</span><div><strong>${esc(owned)}</strong><small>${esc(u.levels[have - 1].desc)}</small></div><span class="owned">Owned</span></li>`
-    return `<li><span class="num">${have + 1}</span><div><strong>${esc(lv.name)}</strong><small>${esc(lv.desc)}${owned ? ' · You have ' + esc(owned) : ''}</small></div>
-      ${btn('buy', money(lv.cost), S.credits >= lv.cost ? 'small gold' : 'small', `data-key="${u.key}" ${S.credits >= lv.cost ? '' : 'disabled'}`)}</li>`
+    const shown = lv || u.levels[have - 1]
+    const pips = u.levels.map((_, k) => `<i class="${k < have ? 'on' : ''}"></i>`).join('')
+    const short = lv && lv.cost > S.credits ? ` · ${money(lv.cost - S.credits)} short` : ''
+    return `<li class="${lv ? '' : 'done'}"><span class="pic">${icon(u.key, 36)}</span><div><strong>${esc(shown.name)}</strong><small>${esc(shown.desc)}${short}</small><span class="pips" role="img" aria-label="Level ${have} of ${u.levels.length}">${pips}</span></div>
+      ${lv ? btn('buy', money(lv.cost), S.credits >= lv.cost ? 'small gold' : 'small', `data-key="${u.key}" aria-label="Buy ${esc(lv.name.toLowerCase())} for ${money(lv.cost)}" ${S.credits >= lv.cost ? '' : 'disabled'}`) : '<span class="owned">Owned</span>'}</li>`
   }).join('')
-  show(`<div class="menu wide">
-    <span class="credits">${money(S.credits)}</span>
-    <div class="kicker">Mags’s stash</div>
-    <h2>Gear up</h2>
-    <p>Salvage you get out with turns into credits here.</p>
-    <ul class="list">${rows}</ul>
-    <div class="row">${btn('lantern', icon('back') + 'Back to the Lantern', 'small')}</div>
-  </div>`)
+  show(
+    panel({
+      wide: true,
+      kicker: 'Mags’s stash',
+      title: 'Gear up',
+      aside: purse(),
+      body: `<p>Salvage you get out with turns into credits here. What you buy, you keep.</p><ul class="list">${rows}</ul>`,
+      foot: btn('lantern', icon('back') + 'Back to the Lantern', ''),
+    }),
+  )
 }
 
 // ---------- raids ----------
@@ -255,15 +294,16 @@ function arcadeScreen() {
   screen = 'arcade'
   setBackdrop(MISSIONS[4].areas[2])
   const a = S.arcade
-  show(`<div class="menu wide">
-    <div class="kicker">Arcade run</div>
-    <h2>All fifteen areas, back to back</h2>
-    <p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, and each one costs ${num(CONTINUE_COST)} points. Salvage isn't banked on an arcade run, but stars are. Every run goes on the arcade's shared hi-score board, and the fights shift a little each day.</p>
-    <div class="ledger"><div><span>Best arcade run</span><span>${a.best ? num(a.best) : '·'}</span></div><div><span>Runs</span><span>${a.runs}</span></div></div>
-    <h3>Difficulty</h3>
-    ${modePicker('arcade-mode', a.mode, ['normal', 'hard'])}
-    <div class="row">${btn('arcade-start', icon('play') + 'Start the run', 'primary')}<button type="button" class="btn" data-board="open">Hi-scores</button>${btn('lantern', icon('back') + 'Back', 'small')}</div>
-  </div>`)
+  show(
+    panel({
+      kicker: 'Arcade run',
+      title: 'All fifteen areas, back to back',
+      body: `<p>From the canal to the gate crown in one go, for score. You get ${ARCADE_CONTINUES} continues, at ${num(CONTINUE_COST)} points each. Salvage isn’t banked, but stars are. Every run goes on the arcade’s hi-score board, and the fights shift a little each day.</p>
+      <div class="ledger"><div><span>Best arcade run</span><span>${a.best ? num(a.best) : 'None yet'}</span></div><div><span>Runs</span><span>${a.runs}</span></div></div>
+      <h3>Difficulty</h3>${modePicker('arcade-mode', a.mode, ['normal', 'hard'])}`,
+      foot: `${backTo()}<button type="button" class="btn" data-board="open">Hi-scores</button>${btn('arcade-start', icon('play') + 'Start', 'primary')}`,
+    }),
+  )
 }
 
 function arcadeStart() {
@@ -287,10 +327,11 @@ function arcadeNext() {
 let ended = null // the arcade run that just ended, for its screen
 function arcadeEnd(finished) {
   const score = run.score
-  const best = score > S.arcade.best
+  const before = S.arcade.best
+  const best = score > before
   if (best) S.arcade.best = score
   save(S)
-  sound(finished ? 'win' : 'fail')
+  sound(best && before ? 'best' : finished ? 'win' : 'fail')
   const reached = ARCADE_AREAS[run.index] || ARCADE_AREAS.at(-1)
   ended = { finished, score, best, where: MISSIONS[reached.mission].areas[reached.area].name, day: run.day }
   const code = encodeRun({ mode: run.mode, up: run.up, attempts: run.logs })
@@ -305,18 +346,20 @@ function arcadeEnd(finished) {
 function arcadeEndScreen() {
   const { finished, score, best, where, day } = ended
   screen = 'arcade-end'
-  show(`<div class="menu">
-    <div class="kicker ${finished ? 'good' : 'bad'}">${finished ? 'Arcade run complete' : 'Game over'}</div>
-    <h2>${finished ? 'The wall, end to end' : 'Down at ' + esc(where)}</h2>
-    <div class="ledger">
-      <div class="sum"><span>Run score${best ? ' · new best!' : ''}</span><span>${num(score)}</span></div>
-      <div><span>Best arcade run</span><span>${num(S.arcade.best)}</span></div>
-    </div>
-    ${board.line(day)}
-    <div class="row">${btn('arcade-start', 'Run it again', 'primary')}${btn('lantern', 'To the Lantern')}</div>
-  </div>`)
+  show(
+    panel({
+      kicker: finished ? 'Arcade run complete' : 'Game over',
+      tone: finished ? 'good' : 'bad',
+      title: finished ? 'The wall, end to end' : 'Down at ' + esc(where),
+      body: `<p class="big">${num(score)}<small class="${best ? 'best' : ''}">${best ? 'Your best arcade run yet' : 'Your best is ' + num(S.arcade.best)}</small></p>
+      ${board.line(day)}${nextMachine('floodlight', day, { today: localDay() })}`,
+      foot: `${btn('lantern', 'To the Lantern')}${btn('arcade-start', 'Run it again', 'primary')}`,
+    }),
+  )
   foot()
 }
+
+const ARCADE_LAST = MISSIONS[4].areas[2]
 
 // The shared hi-score board: arcade runs only. Each player's best run of the
 // day stands; the server replays every attempt before it believes a score.
@@ -327,23 +370,26 @@ const board = makeBoard({
   join: 'Finish an arcade run to get on the board: your best of the day stands.',
 })
 
+let lastHurt = null // who landed the last hit: { kind, name }
 function startArea() {
   const area = MISSIONS[run.mission].areas[run.area]
   raid = newRaid(area, { areaIndex: run.area, gear: loadout(run.arcade ? run.up : S.up), mode: run.mode, seed: run.arcade ? run.day : null })
-  view = makeView(area, { mission: run.mission, areaIndex: run.area, reduced })
+  view = makeView(area, { mission: run.mission, areaIndex: run.area, reduced, last: area === ARCADE_LAST })
   hintsSeen = new Set()
   rec = recorder()
   pending = null
   flashQueued = false
   duckToggled = false
+  lastHurt = null
+  hitStop = 0
   paused = false
   acc = 0
   screen = 'raid'
   hideOverlay()
+  root.classList.add('raid')
   stage.classList.add('aiming')
-  touchBox.hidden = !coarse
-  $('#flash-btn').hidden = !raid.gear.flash
-  $('#pause-btn').hidden = !coarse
+  stage.style.setProperty('--cover', `url(${view.cover.toDataURL()})`)
+  showPads(byTouch)
   radioQueue.length = 0
   radioNow = null
   handle(raid.events)
@@ -351,6 +397,63 @@ function startArea() {
   startMusic('raid')
   canvas.focus({ preventScroll: true })
   wantLock()
+}
+
+// ---------- the thumbs' side of the screen ----------
+
+const duckBtns = [...document.querySelectorAll('[data-duck]')]
+const flashBtn = $('#flash-btn')
+const pauseBtn = $('#pause-btn')
+function showPads(on) {
+  touchBox.hidden = pauseBtn.hidden = !on
+  gaugeBox.hidden = !on
+  flashBtn.hidden = !raid?.gear.flash
+  padsWere = gaugesWere = ''
+  paintPads()
+  paintGauges()
+}
+// The duck buttons say what ducking would do for you right now. They and the
+// gauges are only written to when something on them has changed.
+let padsWere = '',
+  gaugesWere = ''
+function paintPads() {
+  if (touchBox.hidden || !raid) return
+  const p = raid.player
+  const down = ducking()
+  const fighting = raid.phase === 'fight'
+  const now = fighting && !down && threat(raid) < LATE
+  const words = down
+    ? p.ammo < raid.gear.mag
+      ? 'Reloading'
+      : toggleDuck
+        ? 'Tap to stand'
+        : 'Let go to shoot'
+    : p.ammo === 0
+      ? 'Reload!'
+      : toggleDuck
+        ? 'Tap to hide'
+        : 'Hold to hide'
+  const is = [down && 'held', now && 'now', p.ammo === 0 && !down && 'empty'].filter(Boolean).join(' ')
+  const all = is + '|' + words + '|' + p.flashes
+  if (all === padsWere) return
+  padsWere = all
+  for (const b of duckBtns) {
+    b.className = 'duck ' + is
+    b.lastElementChild.textContent = words
+  }
+  flashBtn.disabled = !p.flashes
+}
+function paintGauges() {
+  if (gaugeBox.hidden || !raid) return
+  const st = raid.stats
+  const beats = raid.area.beats
+  const mult = LOOT_MULT[run.area]
+  const key = [raid.beat, raid.phase === 'cleared', st.score, st.loot, st.combo].join()
+  if (key === gaugesWere) return
+  gaugesWere = key
+  const track = beats.map((b, k) => `<i class="${raid.phase === 'cleared' || k < raid.beat ? 'done' : k === raid.beat ? 'here' : ''} ${k === beats.length - 1 && run.area === 2 ? 'boss' : ''}"></i>`).join('')
+  gaugeBox.innerHTML = `<div><span>${run.mission + 1}-${run.area + 1} ${esc(raid.area.name)}</span><span class="track">${track}</span></div>
+    <div><span>Score <b>${num(st.score)}</b></span><span class="cash">Bag <b>${money(run.bag + st.loot)}</b>${mult > 1 ? ' x' + mult : ''}</span>${st.combo > 1 ? `<span class="${st.combo >= 5 ? 'hot' : ''}">Combo <b>${st.combo}</b></span>` : ''}</div>`
 }
 
 function tickRaid() {
@@ -384,6 +487,9 @@ function tickRaid() {
   raid.events.length = 0
   tickView(view)
   tickRadio()
+  paintPads()
+  paintGauges()
+  stale = true
   if (raid.result) endArea()
 }
 
@@ -396,7 +502,7 @@ function hintsFor() {
     duck: L.duck < 3 && raid.phase === 'fight' && raid.player.cover < 0.5 && threat(raid) < 36,
     crates: L.crate < 2,
     scavs: L.scav < 4,
-    key: coarse ? 'HOLD DUCK' : padIndex != null ? 'HOLD B' : 'HOLD SPACE OR RIGHT CLICK',
+    key: byTouch ? 'HOLD THE DUCK BUTTON' : padIndex != null ? 'HOLD B' : 'HOLD SPACE OR RIGHT CLICK',
   }
   return h.duck || h.crates || h.scavs ? h : null
 }
@@ -445,7 +551,9 @@ function handle(events) {
         break
       case 'hurt':
         sound('hurt')
+        lastHurt = raid.enemies.find((e) => e.id === ev.id) || lastHurt
         kick(7)
+        rumble(0.9, 220)
         if (navigator.vibrate && coarse) navigator.vibrate(60)
         break
       case 'contact':
@@ -496,8 +604,7 @@ function endArea() {
   S.stats.kills += raid.stats.kills
   stopMusic()
   stage.classList.remove('aiming')
-  touchBox.hidden = true
-  $('#pause-btn').hidden = true
+  touchBox.hidden = pauseBtn.hidden = gaugeBox.hidden = true
   hideRadio()
   if (r.how === 'clear') {
     if (!run.arcade) run.bag += r.loot
@@ -514,64 +621,66 @@ function endArea() {
   }
 }
 
+// Three stars, each over what it's for.
+const medalsHTML = (r) => `<ol class="medals">${medals(r).map((m) => `<li class="${m.won ? 'won' : ''}">${icon('star', 48, '')}<span>${m.text}</span></li>`).join('')}</ol>`
+const row = (label, value, cls = '') => `<div class="${cls === 'sum' ? cls : ''}"><span>${label}</span><span class="${cls === 'sum' ? '' : cls}">${value}</span></div>`
+
 function tally() {
   screen = 'tally'
   const { area, result: r, stats, pay } = run.results[run.results.length - 1]
-  if (r.stars) sound('star')
+  for (let i = 0; i < r.stars; i++) setTimeout(() => screen === 'tally' && sound('star'), reduced ? 0 : 160 + i * 220)
   if (run.arcade) return arcadeTally(area, r, stats, pay)
   const last = run.area === 2
-  const pct = Math.round(r.accuracy * 100)
-  const ledger = `<div class="ledger">
-    <div><span>Takedowns</span><span>${stats.kills}</span></div>
-    <div><span>Accuracy</span><span>${pct}%</span></div>
-    <div><span>Time left · ${r.secs}s</span><span>+${num(r.bonus.time)}</span></div>
-    <div><span>Aim bonus</span><span>+${num(r.bonus.aim)}</span></div>
-    <div><span>No damage</span><span>${r.bonus.clean ? '+' + num(r.bonus.clean) : '·'}</span></div>
-    ${r.mode !== 'normal' ? `<div><span>${MODES[r.mode].name} · x${MODES[r.mode].score}</span><span>${num(r.raw)} → ${num(r.score)}</span></div>` : ''}
-    <div class="sum"><span>Area score</span><span>${num(r.score)}</span></div>
-    <div><span>Stars <span class="stars">${starRow(r.stars)}</span>${pay ? ' · new' : ''}</span><span class="gold">${pay ? '+' + money(pay) : r.maxCombo >= 5 ? 'Best combo ' + r.maxCombo : ''}</span></div>
-    <div><span>Salvage here${LOOT_MULT[run.area] > 1 ? ' · x' + LOOT_MULT[run.area] : ''}</span><span class="gold">${money(r.loot)}</span></div>
-    <div class="sum"><span>In your bag</span><span class="gold">${money(run.bag)}</span></div>
-  </div>`
-  if (last) {
-    show(`<div class="menu">
-      <div class="kicker good">Area clear</div>
-      <h2>${esc(area.name)}</h2>
-      ${ledger}
-      <div class="row">${btn('complete', 'Get out under the floodlight', 'primary')}</div>
-    </div>`)
-    return
-  }
   const next = MISSIONS[run.mission].areas[run.area + 1]
-  show(`<div class="menu">
-    <div class="kicker good">Area clear</div>
-    <h2>${esc(area.name)}</h2>
-    ${ledger}
-    <p>Next: <b>${esc(next.name)}</b>, where salvage pays <b>x${LOOT_MULT[run.area + 1]}</b>. Go down there and the whole bag is lost.</p>
-    <div class="row">${btn('extract', 'Extract · bank ' + money(run.bag), 'gold')}${btn('push', 'Push on', 'primary')}</div>
-  </div>`)
+  const ledgers = `<div class="halves"><div class="ledger">
+      ${row(`Takedowns · ${stats.kills}`, num(stats.score))}
+      ${row(`Time left · ${r.secs}s`, '+' + num(r.bonus.time))}
+      ${row(`Aim · ${Math.round(r.accuracy * 100)}%`, '+' + num(r.bonus.aim))}
+      ${row('No damage', r.bonus.clean ? '+' + num(r.bonus.clean) : '·')}
+      ${r.mode !== 'normal' ? row(MODES[r.mode].name, 'x' + MODES[r.mode].score) : ''}
+      ${row('Area score', num(r.score), 'sum')}
+    </div><div class="ledger">
+      ${row('Best combo', r.maxCombo)}
+      ${row(`Salvage${LOOT_MULT[run.area] > 1 ? ' · x' + LOOT_MULT[run.area] : ''}`, money(r.loot), 'gold')}
+      ${pay ? row('New stars, paid at once', '+' + money(pay), 'gold') : ''}
+      ${row('In your bag', money(run.bag), 'sum')}
+    </div></div>`
+  show(
+    panel({
+      kicker: `Area ${run.area + 1} of 3 clear`,
+      tone: 'good',
+      title: esc(area.name),
+      body: `${medalsHTML(r)}${ledgers}<p class="tip">${starTip(r, stats.hurt)}</p>
+      ${last ? '' : `<p>Next: <b>${esc(next.name)}</b>, where salvage pays <b>x${LOOT_MULT[run.area + 1]}</b>${run.area === 1 ? ' and the boss is waiting' : ''}. Go down there and you lose the whole bag.</p>`}`,
+      foot: last ? btn('complete', 'Get out under the floodlight', 'primary') : `${btn('extract', 'Get out · bank ' + money(run.bag), 'gold')}${btn('push', 'Push on' + icon('play'), 'primary')}`,
+    }),
+  )
 }
 
 // The arcade tally: no extracting, just the next area.
 function arcadeTally(area, r, stats, pay) {
   const next = ARCADE_AREAS[run.index + 1]
   const nextArea = next && MISSIONS[next.mission].areas[next.area]
-  show(`<div class="menu">
-    <div class="kicker good">Area clear · ${run.index + 1} of ${ARCADE_AREAS.length}</div>
-    <h2>${esc(area.name)}</h2>
-    <div class="ledger">
-      <div><span>Takedowns · best combo ${r.maxCombo}</span><span>${stats.kills}</span></div>
-      <div><span>Area score</span><span>${num(r.score)}</span></div>
-      <div><span>Stars <span class="stars">${starRow(r.stars)}</span></span><span class="gold">${pay ? '+' + money(pay) : ''}</span></div>
-      <div class="sum"><span>Run score</span><span>${num(run.score)}</span></div>
-      <div><span>Continues left</span><span>${run.continues}</span></div>
-    </div>
-    <div class="row">${nextArea ? btn('arcade-next', 'Next: ' + esc(nextArea.name), 'primary') : btn('arcade-done', 'Finish the run', 'primary')}</div>
-  </div>`)
+  show(
+    panel({
+      kicker: `Area ${run.index + 1} of ${ARCADE_AREAS.length} clear`,
+      tone: 'good',
+      title: esc(area.name),
+      body: `${medalsHTML(r)}<div class="ledger">
+      ${row('Takedowns · best combo ' + r.maxCombo, stats.kills)}
+      ${row('Area score', num(r.score))}
+      ${pay ? row('New stars, paid at once', '+' + money(pay), 'gold') : ''}
+      ${row('Continues left', run.continues)}
+      ${row('Run score', num(run.score), 'sum')}
+    </div>`,
+      foot: nextArea ? btn('arcade-next', 'Next: ' + esc(nextArea.name), 'primary') : btn('arcade-done', 'Finish the run', 'primary'),
+    }),
+  )
 }
 
 function extract() {
   const m = S.missions[run.mission]
+  const mission = run.mission
   m.drop = Math.max(m.drop, run.area + 1)
   S.credits += run.bag
   S.stats.extracts++
@@ -582,39 +691,52 @@ function extract() {
   run = null
   raid = null
   screen = 'extracted'
-  setBackdrop(MISSIONS[0].areas[1])
-  show(`<div class="menu">
-    <div class="kicker good">Extracted</div>
-    <h2>Back at the Lantern</h2>
-    <p>Juno picks you up under the floodlight. Mags counts the haul.</p>
-    <div class="ledger"><div class="sum"><span>Banked</span><span class="gold">${money(bag)}</span></div><div><span>Credits</span><span class="gold">${money(S.credits)}</span></div></div>
-    <p>Next time you can deploy straight to area ${m.drop + 1}.</p>
-    <div class="row">${btn('lantern', 'To the Lantern', 'primary')}${btn('stash', 'Stash')}</div>
-  </div>`)
+  menuView = titleArt(reduced)
+  const n = canAfford()
+  show(
+    panel({
+      kicker: 'Extracted',
+      tone: 'good',
+      title: 'Up into the light',
+      body: `<p>Juno picks you up under the floodlight. Mags counts the haul.</p>
+      <p class="big gold">+${money(bag)}<small>${money(S.credits)} in credits</small></p>
+      <p class="tip">Next time you can drop straight in at area ${m.drop + 1}, <b>${esc(MISSIONS[mission].areas[m.drop].name)}</b>. A full run from area 1 pays half as much again.</p>`,
+      foot: `${btn('stash', 'Stash' + (n ? ` <small>· ${n} in reach</small>` : ''))}${btn('lantern', 'To the Lantern', 'primary')}`,
+    }),
+  )
   foot()
 }
 
 function failed() {
   screen = 'failed'
   const r = raid.result
+  const tip = `<p class="tip">${esc(lossTip(r.how, lastHurt))}</p>`
+  const kicker = r.how === 'down' ? 'Down' : 'Out of time'
   if (run.arcade) {
     const can = run.continues > 0
-    show(`<div class="menu">
-      <div class="kicker bad">${r.how === 'down' ? 'Down' : 'Out of time'}</div>
-      <h2>${can ? 'Continue?' : 'No continues left'}</h2>
-      <div class="ledger"><div class="sum"><span>Run score</span><span>${num(run.score)}</span></div><div><span>Continues left</span><span>${run.continues}</span></div></div>
-      <div class="row">${can ? btn('arcade-continue', 'Continue · −' + num(CONTINUE_COST), 'primary') : ''}${btn('arcade-done', can ? 'End the run' : 'See the score', can ? '' : 'primary')}</div>
-    </div>`)
+    show(
+      panel({
+        kicker,
+        tone: 'bad',
+        title: can ? 'Continue?' : 'No continues left',
+        body: `${tip}<div class="ledger">${row('Continues left', run.continues)}${row('Run score', num(run.score), 'sum')}</div>`,
+        foot: `${btn('arcade-done', can ? 'End the run' : 'See the score', can ? '' : 'primary')}${can ? btn('arcade-continue', 'Continue · −' + num(CONTINUE_COST), 'primary') : ''}`,
+      }),
+    )
     return
   }
   const lost = run.bag + r.lost
-  show(`<div class="menu">
-    <div class="kicker bad">${r.how === 'down' ? 'Down' : 'Out of time'}</div>
-    <h2>${r.how === 'down' ? 'You went down' : 'Juno had to leave'}</h2>
-    <p>${r.how === 'down' ? 'Juno hauls you out of the water. The bag stays behind.' : 'The Moth can’t hold over a hot zone for ever. You swim for it. The bag stays behind.'}</p>
-    <div class="ledger"><div><span>Raid score</span><span>${num(run.score)}</span></div><div class="sum"><span>Salvage lost</span><span class="bad">${money(lost)}</span></div></div>
-    <div class="row">${btn('redeploy', 'Redeploy', 'primary')}${btn('lantern', 'Back to the Lantern')}</div>
-  </div>`)
+  show(
+    panel({
+      kicker,
+      tone: 'bad',
+      title: r.how === 'down' ? 'You went down' : 'Juno had to leave',
+      body: `<p>${r.how === 'down' ? 'Juno hauls you out of the water. The bag stays behind.' : 'The Moth can’t hold over a hot zone for ever. You swim for it. The bag stays behind.'}</p>
+      ${tip}
+      <div class="ledger">${row('Got as far as', `Area ${run.area + 1} · fight ${Math.min(raid.beat + 1, raid.area.beats.length)} of ${raid.area.beats.length}`)}${row('Raid score', num(run.score))}${row('Salvage lost', money(lost), lost ? 'bad' : '')}</div>`,
+      foot: `${btn('lantern', 'To the Lantern')}${btn('redeploy', 'Try again', 'primary')}`,
+    }),
+  )
 }
 
 function complete() {
@@ -625,44 +747,50 @@ function complete() {
   const fullBonus = full ? Math.round(run.bag * FULL_RUN) : 0
   const clearBonus = first ? CLEAR_BONUS(i) : 0
   const total = run.bag + fullBonus + clearBonus
-  const best = full && run.score > m.best
+  const before = m.best
+  const best = full && run.score > before
   S.credits += total
   S.stats.banked += total
   m.cleared = true
   m.clears++
   if (best) m.best = run.score
   save(S)
-  sound('win')
+  sound(best && before ? 'best' : 'win')
   screen = 'complete'
-  const lines = MISSIONS[i].debrief
-  show(`<div class="menu wide">
-    <div class="kicker good">${i < 4 ? 'Mission complete' : 'The wall is yours'}</div>
-    <h2>${esc(MISSIONS[i].title)}</h2>
-    <div class="ledger">
-      <div><span>Raid score${best ? ' · new best!' : ''}</span><span>${num(run.score)}</span></div>
-      <div><span>Salvage</span><span class="gold">${money(run.bag)}</span></div>
-      ${full ? `<div><span>Full run · +${Math.round(FULL_RUN * 100)}%</span><span class="gold">+${money(fullBonus)}</span></div>` : ''}
-      ${first ? `<div><span>First clear</span><span class="gold">+${money(clearBonus)}</span></div>` : ''}
-      <div class="sum"><span>Banked</span><span class="gold">${money(total)}</span></div>
-    </div>
-    ${lines.map(lineHTML).join('')}
-    <div class="row">${btn(i === 4 ? 'choice' : 'lantern', i === 4 ? 'Turn to the console' : 'To the Lantern', 'primary')}</div>
-  </div>`)
+  menuView = titleArt(reduced)
+  raid = null
+  const note = best ? (before ? `Your best full run, by ${num(run.score - before)}` : 'Your first full run') : full ? 'Your best is ' + num(before) : 'Only a run from area 1 sets a best score'
+  show(
+    panel({
+      wide: true,
+      kicker: i < 4 ? nameOf(i) + ' complete' : 'The wall is yours',
+      tone: 'good',
+      title: esc(MISSIONS[i].title),
+      body: `<div class="brief"><div><p class="big">${num(run.score)}<small class="${best ? 'best' : ''}">${note}</small></p>
+      <div class="ledger">
+        ${row('Salvage', money(run.bag), 'gold')}
+        ${full ? row(`Full run · +${Math.round(FULL_RUN * 100)}%`, '+' + money(fullBonus), 'gold') : ''}
+        ${first ? row('First clear', '+' + money(clearBonus), 'gold') : ''}
+        ${row('Banked', money(total), 'sum')}
+      </div></div><div>${MISSIONS[i].debrief.map(lineHTML).join('')}</div></div>`,
+      foot: btn(i === 4 ? 'choice' : 'lantern', i === 4 ? 'Turn to the console' : 'To the Lantern', 'primary'),
+    }),
+  )
   run = null
   foot()
 }
 
 function choice() {
   screen = 'choice'
-  show(`<div class="menu wide">
-    <div class="kicker">The gate crown</div>
-    <h2>The Keel key is in the console</h2>
-    <p>TIDEWATCH waits for an order. On the radio, Meridian makes an offer.</p>
-    <div class="choice">
-      ${btn('ending', 'Open the drain gates<small>Let the low city drain</small>', 'primary', 'data-end="open"')}
-      ${btn('ending', 'Sell the key<small>' + (S.sold ? 'Meridian already paid' : 'Meridian pays ' + money(SELL_PRICE)) + '</small>', 'gold', 'data-end="sell"')}
-    </div>
-  </div>`)
+  setBackdrop(MISSIONS[4].areas[2])
+  show(
+    panel({
+      kicker: 'The gate crown',
+      title: 'The Keel key is in the console',
+      body: '<p>TIDEWATCH waits for an order. On the radio, Meridian makes an offer.</p>',
+      foot: `${btn('ending', '<span>Open the drain gates<br><small>Let the low city drain</small></span>', 'primary', 'data-end="open"')}${btn('ending', `<span>Sell the key<br><small>${S.sold ? 'Meridian already paid' : 'Meridian pays ' + money(SELL_PRICE)}</small></span>`, 'gold', 'data-end="sell"')}`,
+    }),
+  )
 }
 
 function ending(which) {
@@ -677,29 +805,34 @@ function ending(which) {
   save(S)
   screen = 'ending'
   setBackdrop(which === 'open' ? MISSIONS[0].areas[1] : MISSIONS[4].areas[2])
-  show(`<div class="menu clear">
-    <div class="kicker">${which === 'open' ? 'The end' : 'An end'}</div>
-    <p class="logo" style="font-size:clamp(28px,6vw,54px)">${esc(e.title)}</p>
-    ${e.lines.map((l) => `<p class="card-text">${esc(l)}</p>`).join('')}
-    <div style="max-width:460px;margin:10px auto;text-align:left">${e.radio.map(lineHTML).join('')}</div>
-    <p>Thanks for playing. You can replay any mission from the Lantern, and choose again at the wall.</p>
-    <div class="row">${btn('lantern', 'To the Lantern', 'primary')}</div>
-  </div>`)
+  show(
+    panel({
+      kicker: which === 'open' ? 'The end' : 'An end',
+      title: esc(e.title),
+      body: `${e.lines.map((l) => `<p>${esc(l)}</p>`).join('')}${e.radio.map(lineHTML).join('')}
+      <p>Thanks for playing. Hard mode and the arcade run are open now. You can replay any mission from the Lantern, and choose again at the wall.</p>`,
+      foot: btn('lantern', 'To the Lantern', 'primary'),
+    }),
+  )
   foot()
 }
 
 function pause(on) {
   if (screen !== 'raid' || raid?.result) return
   paused = on
+  stale = true
   if (on) {
     stopMusic()
-    duckKey = duckMouse = duckTouch = false
-    show(`<div class="menu">
-      <div class="kicker">Paused</div>
-      <h2>${esc(raid.area.name)}</h2>
-      <p>In your bag: <b>${money(run.bag + raid.stats.loot)}</b>. Quitting loses it.</p>
-      <div class="row">${btn('resume', icon('play') + 'Resume', 'primary')}${btn('quit', 'Quit the raid')}</div>
-    </div>`)
+    letGo()
+    show(
+      panel({
+        kicker: 'Paused',
+        title: esc(raid.area.name),
+        body: `<p>${run.arcade ? 'Quitting ends the run without a score.' : `In your bag: <b>${money(run.bag + raid.stats.loot)}</b>. Quitting loses it.`}</p>
+        <div class="setting">${btn('help', 'How to play', 'small')}${btn('sound', 'Sound: ' + getLevel(), 'small')}</div>`,
+        foot: `${btn('quit', 'Quit')}${btn('resume', icon('play') + 'Resume', 'primary')}`,
+      }),
+    )
   } else {
     hideOverlay()
     stage.classList.add('aiming')
@@ -716,8 +849,7 @@ function quitRaid() {
   save(S)
   run = null
   raid = null
-  touchBox.hidden = true
-  $('#pause-btn').hidden = true
+  touchBox.hidden = pauseBtn.hidden = gaugeBox.hidden = true
   hideRadio()
   lantern()
 }
@@ -760,8 +892,34 @@ window.addEventListener('gamepaddisconnected', (e) => {
   if (padIndex === e.gamepad.index) {
     padIndex = null
     duckPad = false
+    padPrev = []
   }
 })
+// The buttons a pad or the arrow keys can move between, and what backs out.
+const choices = () => [...document.querySelectorAll($('#sheet').open ? '#sheet button, #sheet summary' : '#overlay button')].filter((b) => !b.disabled && b.offsetParent)
+function moveFocus(dir) {
+  const all = choices()
+  if (!all.length) return
+  const i = all.indexOf(document.activeElement)
+  const to = all[i < 0 ? (dir > 0 ? 0 : all.length - 1) : (i + dir + all.length) % all.length]
+  to.focus()
+  to.scrollIntoView({ block: 'nearest' })
+}
+function goBack() {
+  if ($('#sheet').open) return $('#sheet').close()
+  if (screen === 'raid' && paused) return pause(false)
+  if (['mission', 'stash', 'arcade', 'arcade-end', 'extracted', 'prologue'].includes(screen)) overlay.querySelector('[data-act="lantern"]')?.click()
+}
+function rumble(strength, ms) {
+  const pad = padIndex != null && navigator.getGamepads?.()[padIndex]
+  if (!reduced) pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength })?.catch?.(() => {})
+}
+// A stick or the arrow keys slow down over a target, so it's easier to stay on it.
+const drag = () => {
+  if (!raid || !mouse) return 1
+  const [x, y] = mouse.map(Math.round)
+  return hitTest(raid, x, y) || snapTap(raid, x, y, 5).some((v, i) => v !== [x, y][i]) ? 0.55 : 1
+}
 const deadzone = (v) => (Math.abs(v || 0) < 0.18 ? 0 : v)
 function pollPad(dt, now) {
   if (padIndex == null) return
@@ -776,8 +934,9 @@ function pollPad(dt, now) {
     unlock()
     if (!mouse) mouse = [AW / 2, AH / 2]
     // Squared for fine aim near the centre of the stick.
-    const sp = 300 * dt
+    const sp = 300 * dt * drag()
     mouse = [clamp(mouse[0] + Math.sign(ax) * ax * ax * sp, 0, AW - 1), clamp(mouse[1] + Math.sign(ay) * ay * ay * sp, 0, AH - 1)]
+    if (ax || ay) stale = true
     if (down(0) || down(7) || down(5)) pending ||= { pt: [Math.round(mouse[0]), Math.round(mouse[1])], age: 0 }
     const duckNow = down(1) || down(6) || down(4)
     if (toggleDuck) {
@@ -787,63 +946,95 @@ function pollPad(dt, now) {
     if (pressed(9)) pause(true)
   } else {
     duckPad = false
-    const buttons = [...document.querySelectorAll(sheetOpen ? '#sheet .btn' : '#overlay .btn')].filter((b) => !b.disabled && b.offsetParent)
     const dir = down(12) || ay < -0.6 ? -1 : down(13) || ay > 0.6 ? 1 : down(14) || ax < -0.6 ? -1 : down(15) || ax > 0.6 ? 1 : 0
-    if (dir && buttons.length && now >= padNavAt) {
-      const i = buttons.indexOf(document.activeElement)
-      buttons[(i + dir + buttons.length) % buttons.length].focus()
+    if (dir && now >= padNavAt) {
+      moveFocus(dir)
       padNavAt = now + 180
     } else if (!dir) padNavAt = 0
-    if (pressed(0) && buttons.includes(document.activeElement)) document.activeElement.click()
-    else if (pressed(0) && buttons.length) buttons[0].focus()
-    if (pressed(1)) {
-      if (sheetOpen) $('#sheet').close()
-      else document.querySelector('#overlay [data-act="lantern"]')?.click()
-    }
+    const at = document.activeElement
+    if (pressed(0)) choices().includes(at) ? at.click() : moveFocus(1)
+    if (pressed(1)) goBack()
     if (pressed(9) && screen === 'raid' && paused) pause(false)
   }
   padPrev = gp.buttons.map((b) => b.pressed || b.value > 0.5)
 }
 
+// The arrow keys aim, picking up speed as they're held; Enter fires, and keeps firing.
+const AIM_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+const FIRE_KEYS = new Set(['Enter', 'NumpadEnter', 'KeyZ'])
+function pollKeys(dt) {
+  if (screen !== 'raid' || paused) return
+  if (aimKeys.size) {
+    mouse ||= [AW / 2, AH / 2]
+    aimSpeed = Math.min(330, Math.max(90, aimSpeed + 560 * dt))
+    const by = aimSpeed * dt * drag()
+    for (const k of aimKeys) mouse = [clamp(mouse[0] + AIM_KEYS[k][0] * by, 0, AW - 1), clamp(mouse[1] + AIM_KEYS[k][1] * by, 0, AH - 1)]
+    stale = true
+  } else aimSpeed = 0
+  if (fireKey && mouse) pending ||= { pt: mouse.map(Math.round), age: 0 }
+}
+
+// The picture is only drawn again when something in it has changed. A raid runs
+// at 60 ticks a second; the scenes behind the menus at half that, and not at all
+// behind a sheet, in a hidden tab, or for someone who'd rather nothing moved.
+let stale = true
+let hitStop = 0 // ticks the action holds still for, so a hit lands
+let slowFor = 0 // ticks of slow motion
+function hold(ticks) {
+  if (!reduced && !hooks.driver && hooks.speed === 1) hitStop = Math.max(hitStop, ticks)
+}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
   pollPad(dt, now)
+  pollKeys(dt)
   if (screen === 'raid' && raid && !paused && !raid.result) {
-    acc += dt * hooks.speed
-    let n = 0
-    while (acc >= 1 / TPS && n++ < 8 * hooks.speed) {
-      acc -= 1 / TPS
-      tickRaid()
-      if (!raid || raid.result) break
+    if (hitStop > 0) {
+      hitStop -= dt * TPS
+      stale = true
+    } else {
+      acc += dt * hooks.speed * (slowFor > 0 ? 0.35 : 1)
+      let n = 0
+      while (acc >= 1 / TPS && n++ < 8 * hooks.speed) {
+        acc -= 1 / TPS
+        slowFor--
+        tickRaid()
+        if (!raid || raid.result || hitStop > 0) break
+      }
     }
-  } else if (view && raid && (screen === 'tally' || screen === 'failed' || screen === 'raid')) {
+  } else if (!paused && !reduced && !document.hidden && !$('#sheet').open) {
     // The finished area keeps smouldering behind the tally.
     acc += dt
-    while (acc >= 1 / TPS) {
-      acc -= 1 / TPS
-      tickView(view)
-    }
-  } else if (menuView) {
-    acc += dt
-    while (acc >= 1 / TPS) {
-      acc -= 1 / TPS
-      tickView(menuView)
+    if (acc >= 2 / TPS) {
+      const v = raid && view ? view : menuView
+      while (acc >= 1 / TPS) {
+        acc -= 1 / TPS
+        if (v?.title) tickTitle(v)
+        else if (v) tickView(v)
+      }
+      stale = true
     }
   }
-  render()
+  if (stale) {
+    stale = false
+    render()
+  }
   requestAnimationFrame(frame)
 }
 
 function render() {
   if (locked() && (screen !== 'raid' || paused || raid?.result)) document.exitPointerLock?.()
   if (raid && view && (screen === 'raid' || screen === 'tally' || screen === 'failed')) {
-    draw(g, view, raid, { mouse: screen === 'raid' && !paused ? mouse : null, ducking: ducking(), paused })
+    const live = screen === 'raid' && !paused
+    // A finger's mark fades: the sight is only where it last tapped.
+    const since = byTouch && aimedAt ? performance.now() - aimedAt : 0
+    draw(g, view, raid, { mouse: live && since < 500 ? mouse : null, ducking: ducking(), paused, touch: byTouch, small: !gaugeBox.hidden && upright.matches })
     if (paused) {
       g.fillStyle = 'rgba(7,6,13,0.5)'
       g.fillRect(0, 0, AW, AH)
     }
-  } else if (menuView) backdrop(g, menuView)
+  } else if (menuView?.title) drawTitle(g, menuView)
+  else if (menuView) backdrop(g, menuView)
 }
 
 // ---------- input ----------
@@ -871,11 +1062,13 @@ function kick(px) {
 }
 
 canvas.addEventListener('pointermove', (e) => {
+  if (screen !== 'raid' || paused) return
+  stale = true
   if (locked()) {
     const r = canvas.getBoundingClientRect()
     const m = mouse || [AW / 2, AH / 2]
     mouse = [clamp(m[0] + (e.movementX * AW) / r.width, 0, AW - 1), clamp(m[1] + (e.movementY * AH) / r.height, 0, AH - 1)]
-  } else mouse = toArt(e)
+  } else if (e.pointerType === 'mouse') mouse = toArt(e)
 })
 // Leaving light-gun mode (Esc, or switching tabs) pauses the raid.
 document.addEventListener('pointerlockchange', () => {
@@ -883,11 +1076,18 @@ document.addEventListener('pointerlockchange', () => {
 })
 canvas.addEventListener('pointerleave', (e) => {
   if (e.pointerType === 'mouse') mouse = null
+  stale = true
 })
+const FINGER = 13 // how far off a tap can be, in screen pixels
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
   if (screen !== 'raid' || paused) return
   e.preventDefault()
+  const touch = e.pointerType === 'touch'
+  if (touch !== byTouch && (touch || !coarse)) {
+    byTouch = touch
+    showPads(touch)
+  }
   if (!locked()) {
     mouse = toArt(e)
     if (e.pointerType === 'mouse') wantLock()
@@ -898,15 +1098,21 @@ canvas.addEventListener('pointerdown', (e) => {
     return
   }
   if (e.button !== 0) return
-  const [x, y] = mouse
-  pending = { pt: [Math.round(x), Math.round(y)], age: 0 }
+  let pt = mouse.map((v, i) => clamp(Math.round(v), 0, (i ? AH : AW) - 1))
+  if (touch) {
+    pt = snapTap(raid, ...pt, Math.min(10, (FINGER * AW) / canvas.getBoundingClientRect().width))
+    mouse = pt
+    aimedAt = performance.now()
+    setTimeout(() => (stale = true), 520)
+  }
+  pending = { pt, age: 0 }
 })
 window.addEventListener('pointerup', (e) => {
   if (e.button === 2) duckMouse = false
 })
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 
-const DUCK_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight', 'KeyS', 'ArrowDown', 'ControlLeft'])
+const DUCK_KEYS = new Set(['Space', 'ShiftLeft', 'ShiftRight', 'KeyS', 'ControlLeft'])
 window.addEventListener('keydown', (e) => {
   if ($('#sheet').open) return
   if (screen === 'raid' && !paused) {
@@ -914,57 +1120,75 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault()
       if (e.repeat) return
       if (toggleDuck) duckToggled = !duckToggled
-      else duckKey = true
-      return
-    }
-    if (e.code === 'KeyF') {
-      flashQueued = true
-      return
-    }
-    if (e.code === 'Escape' || e.code === 'KeyP') {
+      else duckKeys.add(e.code)
+    } else if (AIM_KEYS[e.code]) {
       e.preventDefault()
-      return pause(true)
+      aimKeys.add(e.code)
+    } else if (FIRE_KEYS.has(e.code)) {
+      e.preventDefault()
+      mouse ||= [AW / 2, AH / 2]
+      fireKey = true
+    } else if (e.code === 'KeyF') flashQueued = true
+    else if (e.code === 'Escape' || e.code === 'KeyP') {
+      e.preventDefault()
+      pause(true)
     }
-  } else if (screen === 'raid' && paused && (e.code === 'Escape' || e.code === 'KeyP')) {
+    return
+  }
+  // In the menus the arrows move between the buttons, and Esc goes back.
+  if (AIM_KEYS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault()
-    return pause(false)
+    moveFocus(AIM_KEYS[e.code][0] + AIM_KEYS[e.code][1])
+  } else if (e.code === 'Escape' || (e.code === 'KeyP' && screen === 'raid')) {
+    e.preventDefault()
+    goBack()
   }
 })
 window.addEventListener('keyup', (e) => {
-  if (DUCK_KEYS.has(e.code)) duckKey = false
+  duckKeys.delete(e.code)
+  aimKeys.delete(e.code)
+  if (FIRE_KEYS.has(e.code)) fireKey = false
 })
 window.addEventListener('blur', () => {
-  duckKey = duckMouse = duckTouch = false
+  letGo()
   if (screen === 'raid' && !raid?.result) pause(true)
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && screen === 'raid' && !raid?.result) pause(true)
 })
-
-// The touch duck button: hold (or tap, in toggle mode).
-const duckBtn = $('#duck-btn')
-duckBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault()
-  unlock()
-  try {
-    duckBtn.setPointerCapture?.(e.pointerId)
-  } catch {}
-  if (toggleDuck) duckToggled = !duckToggled
-  else duckTouch = true
-  duckBtn.classList.toggle('held', toggleDuck ? duckToggled : true)
+// Turning the phone moves everything: hold the fight until it's settled.
+const upright = matchMedia('(orientation: portrait)')
+upright.addEventListener('change', () => {
+  if (coarse && screen === 'raid' && !paused) pause(true)
+  stale = true
 })
-for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-  duckBtn.addEventListener(ev, () => {
-    duckTouch = false
-    if (!toggleDuck) duckBtn.classList.remove('held')
+
+// The touch duck buttons: hold (or tap, in toggle mode), with either thumb.
+for (const b of duckBtns) {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    unlock()
+    if (screen !== 'raid' || paused) return
+    try {
+      b.setPointerCapture?.(e.pointerId)
+    } catch {}
+    if (toggleDuck) duckToggled = !duckToggled
+    else duckFingers.add(e.pointerId)
+    paintPads()
   })
-duckBtn.addEventListener('contextmenu', (e) => e.preventDefault())
-$('#flash-btn').addEventListener('pointerdown', (e) => {
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    b.addEventListener(ev, (e) => {
+      duckFingers.delete(e.pointerId)
+      paintPads()
+    })
+  b.addEventListener('contextmenu', (e) => e.preventDefault())
+}
+flashBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault()
   flashQueued = true
 })
-$('#pause-btn').innerHTML = icon('pause')
-$('#pause-btn').addEventListener('click', () => pause(true))
+pauseBtn.innerHTML = icon('pause', 22)
+pauseBtn.addEventListener('click', () => pause(true))
 
 // Buttons everywhere.
 document.addEventListener('click', (e) => {
@@ -1040,7 +1264,9 @@ document.addEventListener('click', (e) => {
     case 'stats':
       return openSheet(statsHTML())
     case 'sound':
-      return pressSound()
+      pressSound()
+      if (b.closest('#overlay')) b.textContent = 'Sound: ' + getLevel()
+      return
     case 'toggle-duck':
       toggleDuck = !toggleDuck
       duckToggled = false
@@ -1063,33 +1289,43 @@ function openSheet(html) {
   const d = $('#sheet')
   if (!d.open) d.showModal()
   d.querySelector('h2')?.focus()
+  playSteps($('#sheet-body'), STEPS, reduced)
 }
+$('#sheet').addEventListener('close', () => {
+  last = performance.now()
+  stale = true
+})
 $('#sheet').addEventListener('click', (e) => {
   if (e.target === $('#sheet')) $('#sheet').close()
 })
 
+// The steps, then how to do each of them with whatever's in your hands, then the rest.
 function helpHTML() {
-  return `<h2 id="sheet-title" tabindex="-1">How to play</h2>
-    <p>You are Wick, a salvage runner in the drowned city of Saint Brine. Each mission is three areas in a row. The camera moves you from fight to fight; you do the shooting.</p>
-    <div class="keys">
-      <kbd>Aim + click</kbd><span>Shoot. On a phone, tap where you want to shoot.</span>
-      <kbd>Space · right click</kbd><span>Duck behind cover. Ducking ${toggleDuck ? 'toggles on and off' : 'lasts while you hold'}. ${coarse ? 'On a phone, use the DUCK button.' : ''}</span>
-      <kbd>Duck to reload</kbd><span>Stay down for a moment and your magazine fills up.</span>
-      <kbd>F</kbd><span>Flashbang, once you've bought one at the stash.</span>
-      <kbd>Esc · P</kbd><span>Pause.</span>
-      <kbd>Controller</kbd><span>Left stick aims, A or the right trigger fires, B or the left trigger ducks, X throws a flashbang, Start pauses.</span>
-    </div>
-    <p>A bracket closes on anyone about to fire. When it turns <b>red</b>, get down, or take them out first. Rockets, and anything lobbed at you, can be shot out of the air. You can only be hit while you're standing.</p>
-    <p>The <b>clock</b> only runs while there's shooting. Clearing each fight adds time. If it runs out, Juno has to leave without you.</p>
-    <p>Shoot <b>salvage crates</b> open before the fight ends, or they're left behind. Don't shoot the <b>pickers</b> in green: they're just scavenging, and it costs you.</p>
-    <p>After each area you choose: <b>extract</b> and bank your salvage, or <b>push on</b> where salvage pays more. Go down and you lose everything in the bag. Spend credits on upgrades at the Lantern's stash.</p>
-    <p>Takedowns in a row without a miss build a <b>combo</b>: every ${5} raise the points they're worth, up to three times. A miss or a hit on you ends it.</p>
+  const keys = coarse
+    ? `<kbd>Tap</kbd><span>Shoot there. A tap just beside a target counts.</span>
+      <kbd>Duck</kbd><span>The big button${toggleDuck ? ': tap to hide, tap to stand' : ': hold it to hide, let go to stand'}.</span>
+      <kbd>Flash</kbd><span>Throws a flashbang, once you’ve bought one at the stash.</span>`
+    : `<kbd>Mouse</kbd><span>Aim, and click to shoot. The right button ducks.</span>
+      <kbd>Arrows · Enter</kbd><span>Aim and shoot from the keyboard.</span>
+      <kbd>Space · Shift</kbd><span>Duck${toggleDuck ? ', and again to stand' : ' for as long as you hold it'}.</span>
+      <kbd>F</kbd><span>Flashbang, once you’ve bought one at the stash.</span>
+      <kbd>Esc · P</kbd><span>Pause.</span>`
+  const rules = `<p>You are Wick, a salvage runner in the drowned city of Saint Brine. Each mission is three areas in a row. The camera moves you from fight to fight; you do the shooting.</p>
+    <p>A bracket closes on anyone about to fire. You can only be hit while you’re standing. Rockets, and anything lobbed at you, can be shot out of the air.</p>
+    <p>Some take more than one hit: the pips over them show how many are left. A boss’s weak spots are marked. Armour anywhere else just pings.</p>
+    <p>The <b>clock</b> only runs while there’s shooting. Clearing each fight adds time. If it runs out, Juno has to leave without you.</p>
+    <p>Shoot <b>salvage crates</b> open before the fight ends, or they’re left behind. Don’t shoot the <b>pickers</b> in green: they’re just scavenging, and it costs you.</p>
+    <p>After each area you choose: <b>get out</b> and bank your salvage, or <b>push on</b> where salvage pays more. Go down and you lose everything in the bag. Spend credits on upgrades at the Lantern’s stash.</p>
+    <p>Takedowns in a row without a miss build a <b>combo</b>: every five raise the points they’re worth, up to three times. A miss or a hit on you ends it.</p>
     <p>Each area gives up to three <b>stars</b>: one for getting out, two for 60% accuracy with no more than one hit, three for 75% with none. Every new star pays credits.</p>
-    <p>Pick <b>Story</b>, <b>Normal</b> or <b>Hard</b> on the briefing screen. Hard, and the <b>arcade run</b> through all fifteen areas, open up once you've finished the story.</p>
-    ${coarse ? '' : `<p><b>Light-gun mode</b> locks the mouse to the screen while you fight, so the sight can't slip off the edge. Getting hit knocks your aim off line. Press Esc to let go of the mouse (it pauses).</p>`}
-    <div class="row">${btn('toggle-duck', toggleDuck ? 'Duck: tap to toggle' : 'Duck: hold', 'small', 'aria-pressed="' + toggleDuck + '"')}${coarse ? '' : btn('toggle-lock', lockAim ? 'Light gun: on' : 'Light gun: off', 'small', 'aria-pressed="' + lockAim + '"')}${btn('close', 'Got it', 'primary')}</div>`
+    <p>Pick <b>Story</b>, <b>Normal</b> or <b>Hard</b> on the briefing screen. Hard, and the <b>arcade run</b> through all fifteen areas, open up once you’ve finished the story.</p>
+    <p><b>Controller</b>: the left stick aims, A or the right trigger fires, B or the left trigger ducks, X throws a flashbang, Start pauses.</p>
+    ${coarse ? '' : '<p><b>Light-gun mode</b> locks the mouse to the screen while you fight, so the sight can’t slip off the edge. Getting hit knocks your aim off line. Press Esc to let go of the mouse (it pauses).</p>'}`
+  return `${howTo(STEPS, rules)}
+    <div class="keys">${keys}</div>
+    <div class="setting">${btn('toggle-duck', toggleDuck ? 'Duck: tap to toggle' : 'Duck: hold', 'small', 'aria-pressed="' + toggleDuck + '"')}${coarse ? '' : btn('toggle-lock', lockAim ? 'Light gun: on' : 'Light gun: off', 'small', 'aria-pressed="' + lockAim + '"')}</div>
+    <div class="row">${btn('close', 'Got it', 'primary')}</div>`
 }
-
 function statsHTML() {
   const rows = MISSIONS.map((m, i) => {
     const st = S.missions[i]
@@ -1124,6 +1360,7 @@ function paintNav() {
 // ---------- go ----------
 
 paintNav()
+listenForNext()
 foot()
 title()
 requestAnimationFrame(frame)

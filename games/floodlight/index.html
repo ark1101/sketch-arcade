@@ -114,18 +114,20 @@
     </header>
     <main class="wrap">
       <div id="stage">
-        <canvas id="game" width="320" height="180" tabindex="0" aria-label="Floodlight. Aim with the mouse or your finger and click or tap to shoot. Hold Space or the right mouse button to duck and reload."
+        <canvas id="game" width="320" height="180" tabindex="0" aria-label="Floodlight. Aim with the mouse, your finger or the arrow keys, and click, tap or press Enter to shoot. Hold Space or the right mouse button to duck and reload."
           >Your browser needs canvas support to play.</canvas
         >
+        <!-- Shown beside the picture on a phone held upright, where its small print can't be read. -->
+        <div id="gauges" aria-hidden="true" hidden></div>
         <div id="radio" aria-live="polite" hidden></div>
         <div id="touch" hidden>
-          <button type="button" class="btn" id="duck-btn">DUCK</button>
+          <button type="button" class="duck" data-duck><b>DUCK</b><small></small></button>
+          <button type="button" class="duck" data-duck aria-hidden="true" tabindex="-1"><b>DUCK</b><small></small></button>
           <button type="button" class="btn" id="flash-btn" hidden>FLASH</button>
         </div>
         <button type="button" class="icon-btn" id="pause-btn" aria-label="Pause" title="Pause" hidden></button>
         <div id="overlay"></div>
       </div>
-      <p class="turn">Turn your phone sideways for a bigger view.</p>
       <footer><span id="foot"></span><button class="link" data-act="help">How to play</button></footer>
       <noscript>Floodlight needs JavaScript to run.</noscript>
     </main>

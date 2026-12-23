@@ -10,7 +10,7 @@ import { rng } from './rng.js'
 // ---------- painting helpers ----------
 
 // A dithered vertical blend through a list of colours.
-function blend(g, x, y, w, h, stops) {
+export function blend(g, x, y, w, h, stops) {
   x = Math.round(x)
   y = Math.round(y)
   const img = g.getImageData(x, y, w, h)
@@ -33,7 +33,7 @@ function blend(g, x, y, w, h, stops) {
 }
 
 // A soft rectangle of light, faded with dither.
-function glow(g, x, y, w, h, color, strength = 0.5) {
+export function glow(g, x, y, w, h, color, strength = 0.5) {
   const cx = x + w / 2,
     cy = y + h / 2
   g.fillStyle = color
@@ -47,7 +47,7 @@ function glow(g, x, y, w, h, color, strength = 0.5) {
 }
 
 // Towers on the horizon, windows lit at random, blinking lights on the masts.
-function skyline(g, s, x0, x1, base, r, { body = '#120e26', edge = '#1c1638', win = ['#ffcf6a', '#7fe8ff', '#ff7fd0'], tall = 70, low = 20, lit = 0.25, neon = 0.15 } = {}) {
+export function skyline(g, s, x0, x1, base, r, { body = '#120e26', edge = '#1c1638', win = ['#ffcf6a', '#7fe8ff', '#ff7fd0'], tall = 70, low = 20, lit = 0.25, neon = 0.15 } = {}) {
   let x = x0
   while (x < x1) {
     const w = 12 + Math.floor(r() * 26)
@@ -78,7 +78,7 @@ function skyline(g, s, x0, x1, base, r, { body = '#120e26', edge = '#1c1638', wi
 }
 
 // A neon sign: a dark box, a coloured border and glowing letters.
-function sign(g, s, x, y, text, color, { box = true, pad = 3 } = {}) {
+export function sign(g, s, x, y, text, color, { box = true, pad = 3 } = {}) {
   const w = textWidth(text) + pad * 2,
     h = 5 + pad * 2
   glow(g, x - 6, y - 6, w + 12, h + 12, alpha(color, 1), 0.28)
@@ -95,7 +95,7 @@ function sign(g, s, x, y, text, color, { box = true, pad = 3 } = {}) {
 }
 
 // Water: dark, with ripple lines and the colours of whatever is lit above it.
-function water(g, s, x, y, w, h, { deep = '#06101c', mid = '#0c2236', hi = '#2d5f7a', streaks = [] } = {}) {
+export function water(g, s, x, y, w, h, { deep = '#06101c', mid = '#0c2236', hi = '#2d5f7a', streaks = [] } = {}) {
   blend(g, x, y, w, h, [mid, deep])
   const r = rng('water' + x + y + w)
   for (let i = 0; i < w * h * 0.02; i++) {
@@ -691,3 +691,49 @@ export function paintScene(area) {
   return s
 }
 export const SCENE_KEYS = Object.keys(SCENES)
+
+// Overlays a layer's lights and water.
+export function animateLayer(g, sc, i, off, L, t) {
+  const wrap = (x) => {
+    if (!L.loop) return [x - off]
+    const base = x - (((off % L.w) + L.w) % L.w)
+    return [base, base + L.w]
+  }
+  for (const l of sc.lights) {
+    if (l.layer !== i) continue
+    for (const x of wrap(l.x)) {
+      if (x + l.w < -4 || x > AW + 4) continue
+      if (l.kind === 'blink') {
+        if ((t + l.seed * 7) % 80 < 40) {
+          R(g, x, l.y, l.w, l.h, l.color)
+          g.fillStyle = alpha(l.color, 0.25)
+          g.fillRect(Math.round(x) - 1, l.y - 1, l.w + 2, l.h + 2)
+        }
+      } else if (l.kind === 'flicker') {
+        const off2 = h3(l.seed, t >> 2) < (l.rare ? 0.01 : 0.025) || (h3(l.seed, t >> 5) < 0.04 && (t >> 1) % 2)
+        if (off2) {
+          g.fillStyle = 'rgba(5,4,12,0.75)'
+          g.fillRect(Math.round(x), l.y, l.w, l.h)
+        }
+      } else if (l.kind === 'glow') {
+        const a = 0.15 + 0.15 * Math.sin(t / 20 + l.seed)
+        g.fillStyle = alpha(l.color, a)
+        g.fillRect(Math.round(x), l.y, l.w, l.h)
+      }
+    }
+  }
+  for (const w of sc.water) {
+    if (w.layer !== i) continue
+    for (const x0 of wrap(w.x)) {
+      if (x0 + w.w < 0 || x0 > AW) continue
+      const n = Math.max(1, Math.floor((w.w * w.h) / 500))
+      for (let k = 0; k < n; k++) {
+        const lx = x0 + ((h3(k, w.y) * w.w + t * (0.2 + h3(k, 3) * 0.3)) % w.w)
+        const ly = w.y + Math.floor(h3(k, w.x) * w.h)
+        if (lx < x0 || lx > x0 + w.w - 3 || lx < -4 || lx > AW) continue
+        g.fillStyle = alpha(w.hi, 0.5 + 0.4 * Math.sin(t / 9 + k))
+        g.fillRect(Math.round(lx), ly, 2 + (k % 3), 1)
+      }
+    }
+  }
+}

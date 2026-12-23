@@ -4,7 +4,7 @@
 import { R, P, h3, alpha, shade, drawText, textImage, textWidth, clamp, easeOut, AW, AH } from './pixel.js'
 import { KIND, screenPos, hitBox, hitTest, hostile, LOOT_MULT, TPS, SHOT_GAP, COMBO_STEP, comboMult } from './sim.js'
 import { bossHp, bossMax, threatPoint } from './bosses.js'
-import { paintScene } from './scenes.js'
+import { paintScene, animateLayer } from './scenes.js'
 import { spriteFor, SPRITE, drawProp, drawRide, paintCover, drawBoss } from './sprites.js'
 import { BOSS_TITLES } from './story.js'
 
@@ -36,6 +36,9 @@ function makeRain(n) {
   for (let i = 0; i < n; i++) drops.push({ x: h3(i, 1) * AW, y: h3(i, 2) * AH, v: 3 + h3(i, 3) * 2, len: 4 + Math.floor(h3(i, 4) * 5) })
   return drops
 }
+
+// With this many ticks to go, a shot's too close to do anything but duck.
+export const LATE = 21
 
 // ---------- events into effects ----------
 
@@ -251,6 +254,14 @@ function sceneLayers(g, view, camX) {
   if (sc.waves) waves(g, t)
 }
 
+// A corner of a scene, for a postcard.
+export function snapshot(g, view, cam, x, y) {
+  g.save()
+  g.translate(-Math.round(x), -Math.round(y))
+  sceneLayers(g, { ...view, t: 90 }, cam)
+  g.restore()
+}
+
 // A scene with nobody in it, drifting slowly, behind the menus.
 export function backdrop(g, view, shade = 0.45) {
   const sc = view.scene
@@ -264,52 +275,6 @@ export function backdrop(g, view, shade = 0.45) {
   }
   g.fillStyle = `rgba(7,6,13,${shade})`
   g.fillRect(0, 0, AW, AH)
-}
-
-// Overlays a layer's lights and water.
-function animateLayer(g, sc, i, off, L, t) {
-  const wrap = (x) => {
-    if (!L.loop) return [x - off]
-    const base = x - (((off % L.w) + L.w) % L.w)
-    return [base, base + L.w]
-  }
-  for (const l of sc.lights) {
-    if (l.layer !== i) continue
-    for (const x of wrap(l.x)) {
-      if (x + l.w < -4 || x > AW + 4) continue
-      if (l.kind === 'blink') {
-        if ((t + l.seed * 7) % 80 < 40) {
-          R(g, x, l.y, l.w, l.h, l.color)
-          g.fillStyle = alpha(l.color, 0.25)
-          g.fillRect(Math.round(x) - 1, l.y - 1, l.w + 2, l.h + 2)
-        }
-      } else if (l.kind === 'flicker') {
-        const off2 = h3(l.seed, t >> 2) < (l.rare ? 0.01 : 0.025) || (h3(l.seed, t >> 5) < 0.04 && (t >> 1) % 2)
-        if (off2) {
-          g.fillStyle = 'rgba(5,4,12,0.75)'
-          g.fillRect(Math.round(x), l.y, l.w, l.h)
-        }
-      } else if (l.kind === 'glow') {
-        const a = 0.15 + 0.15 * Math.sin(t / 20 + l.seed)
-        g.fillStyle = alpha(l.color, a)
-        g.fillRect(Math.round(x), l.y, l.w, l.h)
-      }
-    }
-  }
-  for (const w of sc.water) {
-    if (w.layer !== i) continue
-    for (const x0 of wrap(w.x)) {
-      if (x0 + w.w < 0 || x0 > AW) continue
-      const n = Math.max(1, Math.floor((w.w * w.h) / 500))
-      for (let k = 0; k < n; k++) {
-        const lx = x0 + ((h3(k, w.y) * w.w + t * (0.2 + h3(k, 3) * 0.3)) % w.w)
-        const ly = w.y + Math.floor(h3(k, w.x) * w.h)
-        if (lx < x0 || lx > x0 + w.w - 3 || lx < -4 || lx > AW) continue
-        g.fillStyle = alpha(w.hi, 0.5 + 0.4 * Math.sin(t / 9 + k))
-        g.fillRect(Math.round(lx), ly, 2 + (k % 3), 1)
-      }
-    }
-  }
 }
 
 function waves(g, t) {
@@ -422,6 +387,11 @@ function bracket(g, raid, e, t) {
   const late = u > 0.72
   if (late && (t >> 2) % 2) return
   const c = late ? '#ff3b3b' : u > 0.4 ? '#ffb347' : '#ffe86a'
+  corners(g, cx, cy, half, c)
+}
+
+// Four corners round a point.
+export function corners(g, cx, cy, half, c) {
   const L = Math.max(3, Math.round(half / 2.5))
   const x0 = Math.round(cx - half),
     y0 = Math.round(cy - half),
@@ -627,8 +597,12 @@ function crosshair(g, raid, [mx, my], ducking, t) {
   const hot = over && (KIND[over.e.kind].how === 'boss' || hostile(over.e) || over.e.kind === 'rocket')
   const c = ducking ? 'rgba(200,200,220,0.4)' : over?.e.kind === 'scav' ? '#7ff0c4' : over?.e.kind === 'crate' ? '#ffd86a' : hot ? '#ff4a4a' : '#ffffff'
   // The sight kicks open for a moment after each shot.
-  const kick = Math.max(0, raid.player.gap - (SHOT_GAP - 4))
-  const gap = (hot ? 2 : 3) + kick
+  sight(g, x, y, c, (hot ? -1 : 0) + Math.max(0, raid.player.gap - (SHOT_GAP - 4)))
+}
+export function sight(g, x, y, c, kick = 0) {
+  x = Math.round(x)
+  y = Math.round(y)
+  const gap = 3 + kick
   for (const [dx, dy, w, h] of [
     [-gap - 4, 0, 4, 1],
     [gap + 1, 0, 4, 1],
