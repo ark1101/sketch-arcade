@@ -52,10 +52,12 @@ test('ants that would get stuck are found out before they’re sent', () => {
   const home = thru(top[1], bottom[1]).reverse()
   const { result } = finish(forecast(g, c, [[1, home]]))
   assert.equal(result.arrive, null)
-  assert.ok(result.stuck)
+  assert.equal(result.stuck.on, 1)
   const says = inWords(g, 1, result, troubles(g, home, false), false)
   assert.equal(says[0].kind, 'bad')
   assert.match(says[0].text, /stuck/)
+  // Stuck on the other trail, it says so instead, and when that can be mended.
+  assert.match(inWords(g, 1, { arrive: null, queues: [], stuck: { ...result.stuck, on: 0 } }, null, false)[0].text, /trail out .* rain/)
 })
 
 test('what a trail runs into', () => {
@@ -75,7 +77,8 @@ test('looking back: what held them up, and a better way that’s true', () => {
   const { score } = play(f, steps)
   const job = finish(review(f, steps, score))
   assert.ok(job.held.queue > 0.1)
-  assert.match(heldUp(f, job.held), /\d+% of the time queueing/)
+  assert.match(heldUp(f, job.held), /^Queues held them up most/)
+  assert.match(heldUp(f, job.held, { crumbs: 100, lost: 20 }), /beetle cost them 20/)
   assert.ok(job.better.score > score)
   assert.equal(play(f, job.better.steps).score, job.better.score)
   assert.match(wayRound(f, job.better), /^Out by the .*, and home by the /)

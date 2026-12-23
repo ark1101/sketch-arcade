@@ -31,7 +31,8 @@ let floats = [],
   splashes = [],
   spots = [], // the first few drops, dark on dry soil
   drops = null,
-  flash = 0
+  flash = 0,
+  pool = 0 // how far the rain's puddles have spread
 
 export function resetEffects() {
   floats = []
@@ -41,7 +42,7 @@ export function resetEffects() {
   flash = 0
 }
 // Is anything still moving that isn't the ants? (If not, a still garden needn't be drawn again.)
-export const settled = () => !floats.length && !bits.length && !splashes.length && flash <= 0
+export const settled = (view) => !floats.length && !bits.length && !splashes.length && flash <= 0 && (!view.colony.rained || pool >= 1)
 
 // Text that floats up. Several of the same kind close together add up into one,
 // so a stream of ants doesn't write a heap of +1s over itself.
@@ -104,6 +105,8 @@ export function updateEffects(dt, view) {
   }
   bits = bits.filter((b) => b.life > 0)
   flash = Math.max(0, flash - dt)
+  // Puddles fill as you watch, pause or no pause, so you plan round their full size.
+  pool = !view.colony.rained ? 0 : view.reduced ? 1 : Math.min(1, pool + dt / 1.4)
 }
 function splash() {
   const s = { x: Math.floor(Math.random() * AW), y: Math.floor(Math.random() * AH), age: 0 }
@@ -354,10 +357,8 @@ export function draw(g, view) {
   if (c.trails[0]) scent(g, c.trails[0], 0, now, view.drafts?.[0].length ? 0.3 : 1)
   if (c.trails[1]) scent(g, c.trails[1], 1, now, view.drafts?.[1].length ? 0.3 : 1)
   if (c.rained) {
-    const grow = view.reduced ? 1 : Math.min(1, (c.tick - f.rain + 12) / 45)
-    for (const o of f.rainPuddles) puddle(g, o, grow)
+    for (const o of f.rainPuddles) puddle(g, o, Math.sqrt(pool))
   }
-  if (view.ghost) for (const [w, p] of view.ghost) draft(g, p, w, now)
   view.drafts?.forEach((d, w) => {
     const bad = view.marks?.[w]?.blocked
     if (d.length) draft(g, d, w, now, bad)
@@ -381,6 +382,8 @@ export function draw(g, view) {
 
   tags.length = 0
   if (view.planning) notes(g, view)
+  if (view.ghost) for (const [[w, p]] of view.ghost) draft(g, p, w, now)
+  else if (view.held?.spot) spot(g, view.held.spot, view.held.stuck ? 'STUCK HERE' : 'WORST QUEUE', view.held.stuck ? '#ff6b5e' : '#ffc04a', now, true)
   if (view.pen) penAt(g, view)
   for (const fl of floats) {
     g.globalAlpha = Math.min(1, fl.life * 2.5)

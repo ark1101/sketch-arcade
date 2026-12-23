@@ -111,7 +111,7 @@ function runner(f, c, steps, each) {
 //   { arrive, stuck, queues, stop, tick }
 // `arrive` is the tick the first ant reaches the food or, once there's a way
 // home, the next one gets a crumb back: null if none does. `stuck` is the spot
-// most of them can't get past, if there is one.
+// most of them can't get past, if there is one, and which trail it's `on`.
 const STUCK = 0.25 // of all the ants' time, spent in one place
 export function forecast(f, colony, trails) {
   const c = copyColony(colony)
@@ -124,11 +124,22 @@ export function forecast(f, colony, trails) {
     if (!why) return false
     const spots = queues(t, 3, Math.max(50, t.ticks * 0.012))
     const stuck = spots[0]?.n > t.ticks * STUCK ? spots.shift() : null
+    if (stuck) stuck.on = nearest(c.trails, stuck)
     job.result = { arrive, stuck, queues: spots.slice(0, 2), stop: why, tick: c.tick }
     return true
   })
   const job = { result: null, work: (ms = 4) => !!job.result || run(performance.now() + ms) }
   return job
+}
+
+// Which of the trails runs closest to a spot.
+function nearest(trails, o) {
+  const away = trails.map((p) => {
+    let d = Infinity
+    for (let i = 1; i < (p?.length || 0); i++) d = Math.min(d, segDist2(o.x, o.y, ...p[i - 1], ...p[i]))
+    return d
+  })
+  return away[0] <= away[1] ? 0 : 1
 }
 
 export const clock = (ticks) => {
@@ -143,7 +154,9 @@ export function inWords(f, w, { arrive, stuck, queues }, trouble, rained) {
   const out = []
   const food = foodName(f),
     trail = w ? 'the trail home' : 'the trail out'
-  if (stuck) out.push({ kind: 'bad', text: 'They’d get stuck at the ringed spot. Draw the trail round it.' })
+  // The trail out can't be touched until the rain, however badly it's going.
+  if (stuck && stuck.on !== w && !rained) out.push({ kind: 'slow', text: 'The trail out has them stuck, where it’s ringed. You can draw it again once the rain comes.' })
+  else if (stuck) out.push({ kind: 'bad', text: `${arrive == null ? 'They’d' : 'Most of them would'} get stuck at the ringed spot. Draw ${rained ? trail : 'the trail'} round it.` })
   else if (arrive == null) out.push({ kind: 'bad', text: rained ? 'Not one more crumb would get home.' : w ? `No crumb would be home before the rain at ${clock(f.rain)}.` : `Nobody would find ${food} before the rain.` })
   else if (!rained) {
     const spare = Math.floor((f.rain - arrive) / TPS)
@@ -285,20 +298,14 @@ export function review(f, steps, score) {
   return job
 }
 
-// What held them up, in a sentence.
-export function heldUp(f, held) {
+// What held them up most, in a sentence. `lost` is the crumbs the beetle had.
+export function heldUp(f, held, { crumbs = 0, lost = 0 } = {}) {
   if (held.stuck) return 'Most of them got stuck in one place, ringed on the map.'
-  const list = [
-    ['queue', 'queueing'],
-    ['grass', 'wading through grass'],
-    ['beetle', 'on their backs after meeting the beetle'],
-    ['astray', 'wandering off the end of a trail'],
-  ]
-    .map(([k, words]) => ({ words, share: held[k] }))
-    .sort((a, b) => b.share - a.share)
-  const pc = (v) => Math.round(v * 100)
-  if (pc(list[0].share) < 3) return 'Hardly anything held them up.'
-  return `They spent ${pc(list[0].share)}% of the time ${list[0].words}${pc(list[1].share) >= 3 ? `, and ${pc(list[1].share)}% ${list[1].words}` : ''}.`
+  if (lost > 4 && lost > crumbs * 0.08) return `The beetle cost them ${lost} trips. A trail across its beat pays for it.`
+  const [most, share] = ['queue', 'grass', 'beetle', 'astray'].map((k) => [k, held[k]]).sort((a, b) => b[1] - a[1])[0]
+  if (share < 0.03) return 'Hardly anything held them up.'
+  if (most === 'queue') return `Queues held them up most${held.spot ? ', the worst where it’s ringed' : ''}.`
+  return { grass: 'Long grass held them up most.', beetle: 'The beetle held them up most.', astray: 'Wandering off the end of a trail held them up most.' }[most]
 }
 
 // The better trails, in words: which gaps to use.
