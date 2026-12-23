@@ -152,8 +152,10 @@ export function leansOn(heap, reach) {
 // `stream` is null until its forecast is done.
 export function outlook(wave, waveHit, stream, leaning = false) {
   const w = sidesHit(waveHit)
+  // A wall that gives, or a castle that crumbles on three sides, lets it further in.
+  const least = leaning || w.length > 2 ? 'at least ' : ''
   const out = {
-    wave: { ok: !w.length, text: w.length ? `Wave ${wave} reaches the ${named(w)}` : `Wave ${wave} stays off${leaning ? ', if your walls hold' : ' the castle'}` },
+    wave: { ok: !w.length, text: w.length ? `Wave ${wave} reaches ${least}the ${named(w)}` : `Wave ${wave} stays off${leaning ? ', if your walls hold' : ' the castle'}` },
     stream: null,
   }
   if (stream && stream.left <= 0) {

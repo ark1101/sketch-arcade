@@ -98,6 +98,8 @@ test('the outlook says what’s in the way, in words', () => {
   const calm = { front: 0, back: 0, left: 0, right: 0 }
   assert.deepEqual(outlook(1, calm, null), { wave: { ok: true, text: 'Wave 1 stays off the castle' }, stream: null })
   assert.equal(outlook(2, calm, null, true).wave.text, 'Wave 2 stays off, if your walls hold')
+  assert.equal(outlook(4, { ...calm, left: 2 }, null, true).wave.text, 'Wave 4 reaches at least the left side')
+  assert.match(outlook(4, { ...calm, front: 9, left: 2, right: 2 }, null).wave.text, /at least the front, /)
   const bad = outlook(3, { ...calm, front: 4, left: 1 }, { left: 0, hit: { ...calm, back: 2 } })
   assert.equal(bad.wave.ok, false)
   assert.equal(bad.wave.text, 'Wave 3 reaches the front and left side')
