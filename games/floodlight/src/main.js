@@ -2,7 +2,7 @@
 import { newRaid, step, recorder, TPS, loadout, LOOT_MULT, MODES, threat, hitTest } from './sim.js'
 import { makeView, takeEvents, draw, backdrop, tick as tickView, LATE } from './render.js'
 import { MISSIONS, PROLOGUE, CAST, ENDINGS, SELL_PRICE } from './story.js'
-import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
+import { KEY, load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS, FULL_RUN, read, write } from './store.js'
 import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
 import { sound, unlock, startMusic, stopMusic, setMood } from './audio.js'
@@ -136,6 +136,20 @@ const lineHTML = ([who, text]) => {
 function foot() {
   $('#foot').textContent = `Missions cleared ${cleared(S)} of ${MISSIONS.length} · Stars ${totalStars(S)} of 45 · Credits ${money(S.credits)}`
 }
+// Another tab has saved since this page read the save: take that up, or the next
+// thing saved here would undo it. The same goes for a page the Back button revives.
+function catchUp() {
+  if (!read(KEY)) return
+  const { learned } = S
+  S = load()
+  for (const k in learned) S.learned[k] = Math.max(S.learned[k], learned[k])
+  if (screen === 'lantern') lantern()
+  else if (screen === 'stash') stash()
+  else foot()
+}
+window.addEventListener('storage', (e) => e.key === KEY && catchUp())
+window.addEventListener('pageshow', (e) => e.persisted && catchUp())
+
 // The mission to play next: the first one open and not yet cleared, or -1.
 const nextMission = () => MISSIONS.findIndex((_, i) => unlocked(S, i) && !S.missions[i].cleared)
 const nameOf = (i) => (i < 4 ? 'Mission ' + (i + 1) : 'Finale')
