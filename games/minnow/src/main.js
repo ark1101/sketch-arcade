@@ -936,7 +936,10 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'minnow', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has swum today’s reef yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
 listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
