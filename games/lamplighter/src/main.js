@@ -420,6 +420,7 @@ function finish(res, { quiet = false } = {}) {
   dawnAt = quiet || reduced ? -1e9 : lastFrame
   resetEffects() // or the last turn's words would be in the picture
   cheer = null
+  if (!quiet) today = dayOf() // one that ran past midnight keeps its results on show
   if (!quiet) sound(isBest ? 'best' : res.burning >= res.of - 1 ? 'good' : res.burning >= res.of / 2 ? 'okay' : 'bad')
   render()
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))

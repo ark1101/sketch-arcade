@@ -488,6 +488,7 @@ function finish(res, { quiet = false } = {}) {
   }
   isBest = !!beaten()
   if (!quiet) {
+    today = dayOf() // one that ran past midnight keeps its results on show
     toast(null)
     const beat = target != null && res.score > target
     sound(isBest ? 'best' : beat || res.score >= 85 ? 'good' : res.score >= 55 ? 'okay' : 'bad')
@@ -1025,7 +1026,8 @@ function tick() {
   const h = Math.floor(ms / 3600000),
     m = Math.floor((ms % 3600000) / 60000)
   $('#reset').textContent = 'New beach in ' + (h ? h + 'h ' : '') + m + 'm'
-  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run') load()
+  // Midnight: on to the new beach, unless there's a tide half played here.
+  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run' && !(phase === 'plan' && steps.length)) load()
 }
 
 // A run picked on the hi-score board loads like a friend's link, then plays.
