@@ -774,7 +774,7 @@ function renderPanel() {
     controls = speedRow()
   } else if (phase === 'watch') {
     html = `<p class="kicker">Replay</p><h2>${esc(watching.label)}</h2><p class="lede">All four waves, every trench.</p>`
-    controls = speedRow().replace('Skip', 'End') + btn('stopwatch', 'Stop watching', '', 'stop')
+    controls = speedRow().replace('Skip', 'End') + btn('stopwatch', 'Stop', '', 'stop')
   } else if (phase === 'done') {
     const r = result
     const kick = retry ? 'Just for fun' : mode === 'practice' ? 'Practice' : prettyDay(day)
@@ -810,7 +810,7 @@ function waveStrip(log) {
 
 function bestLine() {
   const old = isBest && beaten()
-  return old ? `<p class="best">${icon('star')}<span><b>Your best yet!</b> ${counted.score - old.score}% more than on ${prettyDay(old.day)}.</span></p>` : ''
+  return old ? `<p class="best">${icon('star')}<span><b>Your best yet!</b> Up from ${old.score}% on ${prettyDay(old.day)}.</span></p>` : ''
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -906,8 +906,12 @@ function toast(text) {
   el.hidden = false
   toast.timer = setTimeout(() => (el.hidden = true), 2800)
 }
-// For screen readers only: what the keys have just done.
-const say = (text) => ($('#say').textContent = text)
+// For screen readers only: what the keys have just done. The newest word wins
+// over where the spade had come to rest.
+function say(text) {
+  clearTimeout(moveSpade.timer)
+  $('#say').textContent = text
+}
 
 const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick'), old: 'tide-moat:sound' })
 
