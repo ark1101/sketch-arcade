@@ -105,7 +105,7 @@ async function page(event, url) {
   // The home-screen icon opens ./?app (see the manifest).
   if (url.search === '?app') event.waitUntil(note('installed'))
 
-  const old = await (await caches.open(CACHE)).match(key, LOOSE)
+  const old = await look(key)
   try {
     const res = await (old ? Promise.race([fresh, sleep(PATIENCE)]) : fresh)
     return old && (!res || res.status >= 500) ? old : res
@@ -115,7 +115,7 @@ async function page(event, url) {
 }
 
 async function stamped(event, href) {
-  const hit = await (await caches.open(CACHE)).match(href, LOOSE)
+  const hit = await look(href)
   if (hit && !DEV) return hit
   const file = bring(href, event.request)
   event.waitUntil(file.kept)
@@ -130,13 +130,13 @@ async function stamped(event, href) {
 async function asset(event, href) {
   const fresh = fetch(event.request)
   event.waitUntil(fresh.then((res) => put(href, res.clone())).catch(() => {}))
-  return (await (await caches.open(CACHE)).match(href, LOOSE)) || fresh
+  return (await look(href)) || fresh
 }
 
 async function other(event, href) {
   const fresh = fetch(event.request)
   event.waitUntil(fresh.then((res) => put(href, res.clone())).catch(() => {}))
-  const old = await (await caches.open(CACHE)).match(href, LOOSE)
+  const old = await look(href)
   if (!old) return fresh
   return Promise.race([fresh, sleep(PATIENCE).then(() => old)]).catch(() => old)
 }
