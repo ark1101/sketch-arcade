@@ -41,8 +41,9 @@ export function resetEffects() {
   spots = []
   flash = 0
 }
-// Is anything still moving that isn't the ants? (If not, a still garden needn't be drawn again.)
-export const settled = (view) => !floats.length && !bits.length && !splashes.length && flash <= 0 && (!view.colony.rained || pool >= 1)
+// Is anything still moving that isn't the ants? (If not, a still garden needn't be
+// drawn again. The shower that falls while you plan gets by on a slower beat.)
+export const settled = (view) => !floats.length && !bits.length && (!splashes.length || view.planning) && flash <= 0 && (!view.colony.rained || pool >= 1)
 
 // Text that floats up. Several of the same kind close together add up into one,
 // so a stream of ants doesn't write a heap of +1s over itself.

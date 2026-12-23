@@ -606,7 +606,7 @@ function frame(now) {
   if (label !== lastLabel) dirty = true
   lastLabel = label
   if (!stirring && !dirty && (phase === 'done' ? !ghost || reduced : reduced)) return
-  if (!stirring && !dirty && now - drawnAt < 1000 / 13) return
+  if (!stirring && !dirty && now - drawnAt < 1000 / (colony.rained ? 20 : 13)) return
   updateEffects(Math.min(0.1, (now - drawnAt) / 1000), view)
   drawnAt = now
   dirty = false
