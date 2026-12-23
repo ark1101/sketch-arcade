@@ -1321,7 +1321,7 @@ window.addEventListener('blur', () => editing() && letGo())
 
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('dialog')) return
-  if (e.target.closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return
+  if (e.target.closest?.('a, button') && (e.key === 'Enter' || e.key === ' ')) return
   const k = e.key.toLowerCase()
   if (editing()) {
     if (ARROWS[k]) steer(ARROWS[k], e.shiftKey)

@@ -980,7 +980,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && phase === 'plan') {
     e.preventDefault()
     undo()
-  } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('button')) {
+  } else if (e.key === 'Enter' && phase === 'plan' && !e.target.closest?.('a, button')) {
     e.preventDefault()
     go()
   } else if (isArrow(e.key) && phase === 'plan' && document.activeElement === document.body) {
