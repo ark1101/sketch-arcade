@@ -6,7 +6,7 @@ import { load, save, UPGRADES, unlocked, cleared, nextUpgrade, buy, CLEAR_BONUS,
 import { hardOpen, totalStars, award, STAR_PAY, ARCADE_CONTINUES, CONTINUE_COST } from './store.js'
 import { face } from './sprites.js'
 import { sound, unlock, startMusic, stopMusic, setMood } from './audio.js'
-import { medals, starTip, lossTip } from './report.js'
+import { medals, standing, starTip, lossTip } from './report.js'
 import { getLevel } from '../../../arcade/lib/mixer.js'
 import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { ctx2d, clamp, AW, AH } from './pixel.js'
@@ -448,12 +448,14 @@ function paintGauges() {
   const st = raid.stats
   const beats = raid.area.beats
   const mult = LOOT_MULT[run.area]
-  const key = [raid.beat, raid.phase === 'cleared', st.score, st.loot, st.combo].join()
+  const now = standing(st)
+  const key = [raid.beat, raid.phase === 'cleared', st.score, st.loot, st.combo, now.stars].join()
   if (key === gaugesWere) return
   gaugesWere = key
   const track = beats.map((b, k) => `<i class="${raid.phase === 'cleared' || k < raid.beat ? 'done' : k === raid.beat ? 'here' : ''} ${k === beats.length - 1 && run.area === 2 ? 'boss' : ''}"></i>`).join('')
   gaugeBox.innerHTML = `<div><span>${run.mission + 1}-${run.area + 1} ${esc(raid.area.name)}</span><span class="track">${track}</span></div>
-    <div><span>Score <b>${num(st.score)}</b></span><span class="cash">Bag <b>${money(run.bag + st.loot)}</b>${mult > 1 ? ' x' + mult : ''}</span>${st.combo > 1 ? `<span class="${st.combo >= 5 ? 'hot' : ''}">Combo <b>${st.combo}</b></span>` : ''}</div>`
+    <div><span>Score <b>${num(st.score)}</b></span><span class="cash">Bag <b>${money(run.bag + st.loot)}</b>${mult > 1 ? ' x' + mult : ''}</span>${st.combo > 1 ? `<span class="${st.combo >= 5 ? 'hot' : ''}">Combo <b>${st.combo}</b></span>` : ''}</div>
+    <div class="standing">${medals(now, true).map((m) => `<span class="${m.won ? 'won' : ''}">${icon('star', 18, '')}${m.text}</span>`).join('')}</div>`
 }
 
 let wasClose = false
@@ -654,7 +656,7 @@ function tally() {
       ${row(`Takedowns · ${stats.kills}`, num(stats.score))}
       ${row(`Time left · ${r.secs}s`, '+' + num(r.bonus.time))}
       ${row(`Aim · ${Math.round(r.accuracy * 100)}%`, '+' + num(r.bonus.aim))}
-      ${row('No damage', r.bonus.clean ? '+' + num(r.bonus.clean) : '·')}
+      ${row('No damage', r.bonus.clean ? '+' + num(r.bonus.clean) : '+0')}
       ${r.mode !== 'normal' ? row(MODES[r.mode].name, 'x' + MODES[r.mode].score) : ''}
       ${row('Area score', num(r.score), 'sum')}
     </div><div class="ledger">
@@ -1350,7 +1352,7 @@ function helpHTML() {
 function statsHTML() {
   const rows = MISSIONS.map((m, i) => {
     const st = S.missions[i]
-    return `<div><span>${esc(m.title)}</span><span>${st.cleared ? (st.best ? num(st.best) : 'Cleared') : unlocked(S, i) ? '·' : 'Locked'}</span></div>`
+    return `<div><span>${esc(m.title)}</span><span>${st.cleared ? (st.best ? num(st.best) : 'Cleared') : unlocked(S, i) ? 'Not cleared yet' : 'Locked'}</span></div>`
   }).join('')
   return `<h2 id="sheet-title" tabindex="-1">My stats</h2>
     <div class="stats">

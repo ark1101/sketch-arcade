@@ -292,7 +292,7 @@ export function draw(g, view, raid, { mouse = null, ducking = false, paused = fa
     g.fillRect(0, 0, AW, AH)
   }
   if (view.hints) hints(g, view, raid, t)
-  hud(g, view, raid, t, small)
+  hud(g, view, raid, t, small, touch)
   slamWarning(g, raid, t)
   drawBanner(g, view, raid)
   if (mouse && !paused) touch ? tapMark(g, view, mouse) : crosshair(g, raid, mouse, ducking, t)
@@ -717,7 +717,7 @@ function shell(g, x, y, full, k = 1) {
 }
 
 const OUT = { outline: '#07060d' }
-function hud(g, view, raid, t, small) {
+function hud(g, view, raid, t, small, touch) {
   const p = raid.player
   const gear = raid.gear
   const fighting = raid.phase === 'fight'
@@ -787,7 +787,7 @@ function hud(g, view, raid, t, small) {
     else drawText(g, 'RELOAD', AW - 6 - textWidth('RELOAD'), AH - 22, on ? '#ff6a6a' : '#ffffff', OUT)
   }
   // Flashbangs.
-  if (gear.flash && !small) {
+  if (gear.flash && !touch) {
     const x = 6,
       y = AH - 14
     R(g, x, y + 2, 7, 8, p.flashes ? '#5a6a5a' : '#2a2a30')

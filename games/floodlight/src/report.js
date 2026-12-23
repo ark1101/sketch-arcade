@@ -1,12 +1,16 @@
 // What a fight's result has to say for itself: the three stars and what each
 // is for, and one line on what would have gone better. Plain words, no page.
-import { KIND } from './sim.js'
+import { KIND, starsFor } from './sim.js'
 
 const pct = (n) => Math.round(n * 100)
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times')
 
-// The stars, as [{ won, text }], matching the rules' starsFor.
-export const medals = ({ stars }) => ['You got out', '60% aim, hit once at most', '75% aim, never hit'].map((text, i) => ({ text, won: i < stars }))
+// The stars, as [{ won, text }], matching the rules' starsFor. `live` words them
+// for a fight that's still on.
+export const medals = ({ stars }, live = false) => [live ? 'Get out' : 'You got out', '60% aim, hit once at most', '75% aim, never hit'].map((text, i) => ({ text, won: i < stars }))
+
+// The stars you'd leave with if the fight ended now. Before the first shot, all three.
+export const standing = ({ shots, hits, hurt }) => ({ stars: starsFor('clear', shots ? hits / shots : 1, hurt) })
 
 // What stands between this and the next star.
 export function starTip({ stars, accuracy, maxCombo }, hurt) {

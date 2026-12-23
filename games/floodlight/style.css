@@ -785,8 +785,7 @@ button.leg:hover {
   background-blend-mode: screen;
 }
 .duck.now b {
-  color: #ffdf6a;
-  animation: throb 0.2s steps(2) infinite;
+  color: #fff;
 }
 #flash-btn:disabled {
   opacity: 0.4;
@@ -889,6 +888,19 @@ button.leg:hover {
   }
   .foot > .btn.primary {
     font-size: 18px;
+  }
+  /* Four buttons: the one to press gets a row to itself, in reach of a thumb. */
+  .foot.many {
+    flex-wrap: wrap;
+  }
+  .foot.many > .btn {
+    flex-basis: 28%;
+    min-height: 48px;
+  }
+  .foot.many > .btn.primary {
+    order: 1;
+    flex-basis: 100%;
+    min-height: 56px;
   }
 }
 
@@ -996,6 +1008,33 @@ button.leg:hover {
     align-items: baseline;
     gap: 4px 14px;
   }
+  /* The stars as they stand, where there's height for them. */
+  #gauges .standing {
+    display: none;
+  }
+  @media (min-height: 720px) {
+    #gauges .standing {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr 1.1fr;
+      gap: 6px;
+      margin: 8px -44px 0 0;
+      line-height: 1.25;
+    }
+    #gauges .standing span {
+      color: var(--muted);
+    }
+    #gauges .standing svg {
+      display: block;
+      margin-bottom: 4px;
+      color: #39405e;
+    }
+    #gauges .standing .won {
+      color: var(--soft);
+    }
+    #gauges .standing .won svg {
+      color: var(--yellow);
+    }
+  }
   .track {
     display: flex;
     gap: 3px;
@@ -1019,6 +1058,7 @@ button.leg:hover {
   .raid #pause-btn {
     position: static;
     grid-area: pause;
+    align-self: start;
     margin: 8px 8px 4px 0;
   }
   .raid #radio {
