@@ -140,9 +140,12 @@ function load() {
       rec = recorder(counted.log)
       wantH = run.want
       if (counted.done) {
+        const best = mine
         mine = null // it isn't raced against itself
         rival = pickRival()
-        return finish({ ...res, log: counted.log }, { quiet: true })
+        finish({ ...res, log: counted.log }, { quiet: true })
+        mine = best
+        return
       }
       look()
       // A run that was cut short picks up where it stopped.
@@ -739,7 +742,7 @@ function renderPanel() {
   } else if (phase === 'ready' || phase === 'count' || phase === 'run' || phase === 'paused') {
     const fresh = run.tick === 0
     const pace = `Time to beat: ${fmt(rival.score)}, ${rival.who}`
-    const challenge = shared && fresh ? `<p class="tip"><b>Beat ${fmt(shared.result.score)}.</b> Their ghost races you down. ${shared.result.misses ? 'They missed ' + shared.result.misses + '.' : 'They made every gate.'}</p>` : ''
+    const challenge = shared && fresh ? `<p class="tip"><b>Beat ${fmt(shared.result.score)}.</b> ${rival.run === shared.result.run ? 'Their ghost races you down. ' : ''}${shared.result.misses ? 'They missed ' + shared.result.misses + '.' : 'They made every gate.'}</p>` : ''
     if (phase === 'ready' && fresh)
       html = `<p class="kicker">${pace}</p><h2>Drop in</h2><p class="lede">${
         coarse
