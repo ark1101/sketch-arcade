@@ -665,6 +665,8 @@ reef each day; practice reefs are random.
 - **The barracuda** patrols a beat. It sees fish out in the open ahead of it, tenses for
   half a second with a **!**, then lunges. Red stripes are where you can be caught;
   kelp, the silver shoals that loop slowly round the reef, and a dart keep you safe.
+  The start is always safe to wait at: from 28 December 2026 no beat comes within
+  sight of it.
 - **Morays** live in holes by the gaps, and snap at any fish that passes inside their
   striped patch. A long line takes longer to get past.
 - **Pause** with Esc or P. A daily swim that's interrupted picks up where it stopped.
@@ -683,7 +685,7 @@ Everything below lives in `games/minnow/`.
 
 | File | Job |
 | --- | --- |
-| `src/reef.js` | Builds a day's reef from its seed: two ridges of coral heads with three gaps each, boulders, the start and the anemone, moray holes beside a gap in each ridge, kelp beds, the barracudas' beats, shoals looping on fixed tracks, and the five lost fish, two or one to a section. Also the coral collision test. |
+| `src/reef.js` | Builds a day's reef from its seed: two ridges of coral heads with three gaps each, boulders, the start and the anemone, moray holes beside a gap in each ridge, kelp beds, the barracudas' beats (from 28 December 2026, one by the start keeps out of sight of it: `CLEAR_FROM`), shoals looping on fixed tracks, and the five lost fish, two or one to a section. Also the coral collision test. |
 | `src/swim.js` | The swim at 30 ticks a second. The minnow swims to where you point, slides along coral and darts; its wake is marked every 1.1 px and every fish in the line sits eight marks behind the one in front. Lost fish join when the line passes close. Barracudas patrol, spot, wind up and lunge in a straight line; morays wait, wind up and strike. Also the input recorder and log replay. Only `+ - * /` and `sqrt`, so a swim replays exactly from its log. |
 | `src/solver.js` | A* across the reef with extra cost near morays and barracuda beats and less in kelp, tried for every subset of the lost fish, then swum live through the same recorder as you. The tests use it to check that every reef can bring most of the family home. |
 | `src/codec.js` | Packs the input log into a share link behind a `2~` version mark. |

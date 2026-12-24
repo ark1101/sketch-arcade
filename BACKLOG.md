@@ -289,10 +289,16 @@ with no map at all (a word or number puzzle).
   for three turns, as other special days if Wednesday gets crowded.
 - **A lamp that's hard to light:** an oil lamp that needs two turns beside it.
 
+## Minnow, shipped since launch
+
+- **A clear start.** On about one day in six, the second barracuda patrolled right by
+  the start and ate a minnow that waited there, sometimes within a second. From 28
+  December 2026, and in every practice reef, a beat by the start keeps at least
+  52 px off it (out of sight), from the same random numbers, so nothing else about
+  the reef changes. Older days are untouched, and the hi-score server moved to the
+  new rules in the same change.
+
 ## Minnow, later
 
-- **A clear start.** On some days a barracuda's beat crosses the start, and a minnow that
-  waits there is eaten within seconds. New reefs should keep it off, from a set date,
-  with the hi-score server moved to the new rules at the same time.
 - **Night reef.** A dark day where only the glowing plankton near the minnow lights
   the way, and the barracuda's eyes shine.

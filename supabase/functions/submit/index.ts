@@ -7,22 +7,22 @@
 // the new commit and redeploy (see README, "Shared hi-scores").
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/ant-trail/src/verify.js'
-import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/downhill/src/verify.js'
-import { verify as floodlight } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/floodlight/src/verify.js'
-import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/firebreak/src/verify.js'
-import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/frame-job/src/verify.js'
-import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/herd/src/verify.js'
-import { verify as lamplighter } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/lamplighter/src/verify.js'
-import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/minnow/src/verify.js'
-import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/snowplow/src/verify.js'
-import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/tide-moat/src/verify.js'
-import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/arcade/initials.js'
+import { verify as antTrail } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/ant-trail/src/verify.js'
+import { verify as downhill } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/downhill/src/verify.js'
+import { verify as floodlight } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/floodlight/src/verify.js'
+import { verify as firebreak } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/firebreak/src/verify.js'
+import { verify as frameJob } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/frame-job/src/verify.js'
+import { verify as herd } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/herd/src/verify.js'
+import { verify as lamplighter } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/lamplighter/src/verify.js'
+import { verify as minnow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/minnow/src/verify.js'
+import { verify as snowplow } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/snowplow/src/verify.js'
+import { verify as tideMoat } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/tide-moat/src/verify.js'
+import { okInitials } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/arcade/initials.js'
 // For Frame Job's second check, below: files its own check already loads.
-import { makeNight } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/frame-job/src/level.js'
-import { decodeRuns } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/frame-job/src/codec.js'
-import { simulate } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/frame-job/src/sim.js'
-import { buildPath, blockedAt } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/d81b4ff6ecfccfce027918740d1b11c5cda615ee/games/frame-job/src/thief.js'
+import { makeNight } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/frame-job/src/level.js'
+import { decodeRuns } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/frame-job/src/codec.js'
+import { simulate } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/frame-job/src/sim.js'
+import { buildPath, blockedAt } from 'https://raw.githubusercontent.com/ark1101/sketch-arcade/8d170f0420617551157b763fec3400c9554bdaea/games/frame-job/src/thief.js'
 
 type Verify = (day: string, code: string) => number | null
 
