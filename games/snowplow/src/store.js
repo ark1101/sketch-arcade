@@ -1,15 +1,17 @@
 import { dayShift } from './rng.js'
 import { BX, BY, blockEdges } from './town.js'
+import { WAIT } from './plow.js'
 import { read, write, share } from '../../../arcade/lib/store.js'
 export { read, write, share }
 
 // Saves keep only the route. Results are rebuilt by driving it again, so a
-// save can never disagree with the town.
+// save can never disagree with the town. `sent` is what had been driven when the
+// depot called, which can't be planned again.
 const PREFIX = 'snowplow:1:'
 export const keyFor = (day) => PREFIX + day
 
-const dirs = (a) => Array.isArray(a) && a.length <= 200 && a.every((d) => d === 0 || d === 1 || d === 2 || d === 3)
-export const validSave = (s) => !!s && (s.route == null || dirs(s.route)) && (s.draft == null || dirs(s.draft))
+const dirs = (a) => Array.isArray(a) && a.length <= 200 && a.every((d) => d === 0 || d === 1 || d === 2 || d === 3 || d === WAIT)
+export const validSave = (s) => !!s && (s.route == null || dirs(s.route)) && (s.draft == null || dirs(s.draft)) && (s.sent == null || dirs(s.sent))
 
 // The day's finished save, if there is one. Another tab may have finished it
 // since this one loaded, and that's the one that counts.

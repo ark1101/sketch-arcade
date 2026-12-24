@@ -275,6 +275,7 @@ export function draw(g, view) {
 
   const under = view.overlays
   if (under) streetsWanted(g, view)
+  if (view.call?.kind === 'tree') treeDown(g, view.call.edge)
   if (under && view.busNeed) busDots(g, view)
   if (under && view.route) routeLine(g, view)
   if (under && view.ghost) ghostLine(g, view)
@@ -373,17 +374,41 @@ function bigText(g, s, cx, y, color, outline = false) {
 // The streets with an early shift on them, marked along both curbs until
 // they're cleared.
 function streetsWanted(g, view) {
-  view.town.early.forEach((x, i) => {
-    const state = view.shifts[i].state
+  const call = view.call?.shift
+  const wanted = call ? [...view.town.early, call] : view.town.early
+  wanted.forEach((x, i) => {
+    const state = (view.shifts[i] ?? call).state
     if (state === 'ok' || state === 'late') return
     const [ex, ey, w, h] = edgeRect(x.edge)
-    const color = state === 'gone' ? '#c4524a' : PAL.amber
+    const color = state === 'gone' ? '#c4524a' : x === call ? '#ff5a4a' : PAL.amber
     const flat = horizontal(x.edge)
     for (let k = 0; k < 24; k += 4) {
       R(g, flat ? ex + k : ex, flat ? ey : ey + k, flat ? 3 : 2, flat ? 2 : 3, color)
       R(g, flat ? ex + k : ex + w - 2, flat ? ey + h - 2 : ey + k, flat ? 3 : 2, flat ? 2 : 3, color)
     }
   })
+}
+
+// The tree across a street: its trunk from curb to curb, snow on the branches,
+// and a cone either side.
+const TREE = ['....g.g.g...', '..gGgGwGgGg.', '.gGwGGgGGwGg', 'tttttttGGGgG', 'TTTTTTTgGGGg', '.gGGgGGwGGg.', '..gGwGgGgGg.', '....g.g.g...']
+const CONE = ['.o.', '.w.', 'ooo']
+function treeDown(g, e) {
+  const [x, y, w, h] = edgeRect(e)
+  const cx = Math.round(x + w / 2),
+    cy = Math.round(y + h / 2)
+  const ink = { g: '#17402f', G: '#2f7a4f', w: '#eef4ff', t: '#a9713f', T: '#6b4222', o: PAL.orange }
+  const flat = horizontal(e)
+  // Lying across: up and down on an east-west street, sideways on the others.
+  const put = (art, ox, oy, turn) => {
+    const dot = (i, j, dx, dy, c) => (turn ? R(g, ox + j + dy, oy + i + dx, 1, 1, c) : R(g, ox + i + dx, oy + j + dy, 1, 1, c))
+    const each = (f) => art.forEach((row, j) => [...row].forEach((ch, i) => ch !== '.' && f(i, j, ch)))
+    each((i, j) => [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => dot(i, j, dx, dy, PAL.ink)))
+    each((i, j, ch) => dot(i, j, 0, 0, ink[ch]))
+  }
+  if (flat) put(TREE, cx - 4, cy - 6, true)
+  else put(TREE, cx - 6, cy - 4, false)
+  for (const k of [-10, 8]) put(CONE, flat ? cx + k : cx - 1, flat ? cy - 1 : cy + k, false)
 }
 
 // The bus's way to school. The dots run once it's clear all the way.
@@ -506,14 +531,16 @@ function headRing(g, view) {
 // Words and times, above everything else.
 function labels(g, view) {
   const { town, now } = view
-  town.early.forEach((x, i) => {
-    const s = view.shifts[i]
+  const call = view.call?.shift
+  const tags = call ? [...town.early, call] : town.early
+  tags.forEach((x, i) => {
+    const s = view.shifts[i] ?? call
     const [bx, by] = blockXY(x.lot >> 2)
     const [hx] = lotXY(x.lot)
     const top = (x.lot & 3) < 2
     const y = top ? by + 13 : by
     const [back, ink] = {
-      wait: view.hurry?.[i] && Math.floor(now * 4) % 2 ? [PAL.amber, PAL.ink] : ['#fff3c4', PAL.ink],
+      wait: s === call ? [Math.floor(now * 3) % 2 && !view.reduced ? '#ffffff' : '#ffd9d3', '#c4241a'] : view.hurry?.[i] && Math.floor(now * 4) % 2 ? [PAL.amber, PAL.ink] : ['#fff3c4', PAL.ink],
       ok: ['#177a43', '#ffffff'],
       late: ['#d8362b', '#ffffff'],
       gone: ['#7a2430', '#ffc9bd'],

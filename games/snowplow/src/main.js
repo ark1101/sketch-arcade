@@ -1,8 +1,8 @@
 // Snowplow: game flow, panels, input, saving and sharing.
-import { makeTown, NX, NY, EDGES, DIR_NAMES, nodeXY, edgeBetween, dirBetween, neighbour, streetName } from './town.js'
-import { cloneRun, move, blocked, drive, simulate, scoreRun, quickest, clock, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS } from './plow.js'
+import { makeTown, edgeEnds, horizontal, NX, NY, EDGES, DIR_NAMES, nodeXY, edgeBetween, dirBetween, neighbour, streetName } from './town.js'
+import { cloneRun, move, blocked, drive, simulate, scoreRun, quickest, clock, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS, RESCUE_POINTS, WAIT, unheard } from './plow.js'
 import { encodeRoute, decodeRoute } from './codec.js'
-import { shifts, busNeeds, reachesGas, keepTo, couldHave, gainOf } from './plan.js'
+import { shifts, busNeeds, reachesGas, keepTo, couldHave, gainOf, rescueNow } from './plan.js'
 import { working } from './solver.js'
 import { lotXY } from './paint.js'
 import { scenery, draw, newEffects, updateEffects, resetEffects, plowAt, floatText, burst, center } from './render.js'
@@ -43,6 +43,7 @@ const ICONS = {
   fuel: ['.####....', '.#..#.##.', '.#..#..#.', '.####..#.', '.####.#..', '.####.#..', '.####.#..', '.#####...', '#######..'],
 }
 ICONS.retry = ICONS.replay.map((row) => [...row].reverse().join(''))
+ICONS.radio = ['.......#.', '.......#.', '.#######.', '.#.....#.', '.#######.', '.#.#.#.#.', '.##.#.##.', '.#.#.#.#.', '.#######.']
 ICONS.image = ['.........', '#########', '#.......#', '#.....#.#', '#...#...#', '#..###..#', '#.#####.#', '#########', '.........']
 ICONS.back = ICONS.next.map((row) => [...row].reverse().join(''))
 const iconPaths = {}
@@ -65,7 +66,10 @@ let mode = 'daily',
   seedId = null,
   target = null,
   shared = null // a friend's run from the link: { route, result }
-let town = null,
+let full = null, // the town with the depot's call in it
+  heard = true, // whether you've had the call, or there isn't one
+  sent = [], // what had been driven when it came: that much can't be redrawn
+  town = null, // the town as you know it: no call until you've heard it
   art = null // the town, painted
 const fx = newEffects()
 let phase = 'intro' // intro · plan · drive · bus · done
@@ -82,6 +86,7 @@ let result = null,
   introLeft = 0
 let counted = null, // daily: the save of the first finished run
   retry = false
+let first = null // the drive up to the call: { sent, until }
 let cursor = null,
   ghost = null,
   drawing = null,
@@ -94,6 +99,11 @@ let lastFrame = performance.now(),
 
 const planning = () => phase === 'plan'
 const head = () => plan.run.at
+const known = () => (heard ? full : unheard(full))
+// Standing still for the call is in the route but isn't one of its streets.
+const streets = (r) => r.filter((d) => d !== WAIT).length
+// Where in the route its first k streets end.
+const upTo = (k) => (route.includes(WAIT) && k >= route.indexOf(WAIT) ? k + 1 : k)
 
 // ---------- the town ----------
 
@@ -105,14 +115,17 @@ function load() {
   target = h.target
   seedId = h.mode === 'practice' ? h.id || randomId() : null
   if (h.mode === 'practice' && !h.id) history.replaceState(null, '', '#practice/' + seedId)
-  town = makeTown(mode === 'daily' ? day : 'practice:' + seedId)
+  full = makeTown(mode === 'daily' ? day : 'practice:' + seedId)
+  heard = !full.call
+  sent = []
+  town = known()
   art = scenery(town)
   crew = null
   resetEffects(fx)
   shared = null
   if (h.digs) {
     const r = decodeRoute(h.digs)
-    const res = r && simulate(town, r)
+    const res = r && simulate(full, r)
     if (res && (target == null || res.score === target)) shared = { route: r, result: res }
     if (res && target == null) target = res.score
   }
@@ -124,9 +137,18 @@ function load() {
   setRoute([])
   undos = []
   if (counted?.done && counted.route) {
-    const res = simulate(town, counted.route)
+    const res = simulate(full, counted.route)
+    if (res) hear()
     if (res) return showDone(res, counted.route, { quiet: true })
     counted = null
+  }
+  // Left after the call came: it's still 5:30, and what was driven stays driven.
+  if (!heard && counted?.sent && drive(full, counted.sent).why == null) {
+    hear(counted.sent)
+    const d = drive(full, counted.draft ?? [])
+    const kept = (counted.draft ?? []).slice(0, d.stop)
+    setRoute(sent.every((x, i) => x === kept[i]) ? kept : sent.slice())
+    return toPlan()
   }
   if (counted?.draft) {
     const d = drive(town, counted.draft)
@@ -139,6 +161,13 @@ function setRoute(r) {
   route = r
   plan = drive(town, route)
   dirty = true
+}
+
+// From here on the call is part of the town.
+function hear(driven = []) {
+  heard = true
+  sent = driven.slice()
+  town = full
 }
 
 function startIntro() {
@@ -166,6 +195,7 @@ const REASONS = {
   long: 'That’s as long as a route can be.',
   closed: 'That street’s closed.',
   edge: '',
+  tree: 'There’s a tree down across that street.',
 }
 
 // Drive one more street, or say why not.
@@ -189,7 +219,7 @@ function step(d, stroke = {}) {
 }
 
 function retract() {
-  if (!route.length) return false
+  if (route.length <= sent.length) return false
   setRoute(route.slice(0, -1))
   return true
 }
@@ -245,15 +275,15 @@ function stepBack() {
 }
 
 function clearRoute() {
-  if (!route.length) return
+  if (route.length <= sent.length) return
   const before = route.slice()
-  setRoute([])
+  setRoute(sent.slice())
   sound('undo')
   changed(before)
 }
 
 function saveDraft() {
-  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), { draft: route })
+  if (mode === 'daily' && !retry && !counted?.done && !finishedSave(day)) write(keyFor(day), sent.length ? { draft: route, sent } : { draft: route })
 }
 
 // Art pixel under the pointer, and the intersection near it.
@@ -278,7 +308,9 @@ canvas.addEventListener('pointerdown', (e) => {
   drawing = { id: e.pointerId, before: route.slice(), last: n, xy, from: cloneRun(plan.run) }
   // A corner the line already goes through is either a tap (drive there) or the
   // start of a drag that picks the line up from there. Wait and see.
-  const keep = n === head() ? -1 : keepTo(plan.run, n, town.depot)
+  const back = n === head() ? -1 : keepTo(plan.run, n, town.depot)
+  // What's already been driven can't be picked up.
+  const keep = back >= streets(sent) ? back : -1
   if (keep >= 0) drawing.grab = keep
   else extendTo(n, drawing)
   cursor = keep >= 0 ? n : null
@@ -312,8 +344,8 @@ function drawOver(xy) {
   drawing.last = n
   if (drawing.grab != null) {
     // Picked up partway along: the line goes on from there.
-    const cut = route.length - drawing.grab
-    setRoute(route.slice(0, drawing.grab))
+    const cut = streets(route) - drawing.grab
+    setRoute(route.slice(0, upTo(drawing.grab)))
     drawing.grab = null
     drawing.from = cloneRun(plan.run)
     cursor = null
@@ -321,7 +353,7 @@ function drawOver(xy) {
   }
   const moves = plan.run.moves
   const d = dirBetween(head(), n)
-  if (moves.length && n === moves[moves.length - 1].from) {
+  if (moves.length && route.length > sent.length && n === moves[moves.length - 1].from) {
     // Dragging back along the last street takes it back off the route.
     retract()
     sound('undo')
@@ -420,8 +452,11 @@ function go(sure = false) {
     toast('Draw a route first: drag from the plow along the streets.')
     return
   }
+  if (!heard) return setOff()
   const why = sure !== true && unfinished()
   if (why) return open(`<h2 id="sheet-title" tabindex="-1" autofocus>Set off already?</h2><p>${why}</p><p>Only your first run of the day counts.</p>`, btn('close', 'Keep planning', 'primary') + btn('sure', 'Set off'))
+  // A wait with nothing driven after it was no wait at all.
+  if (route[route.length - 1] === WAIT) setRoute(route.slice(0, -1))
   const res = simulate(town, route)
   if (!res) return
   result = res
@@ -430,15 +465,64 @@ function go(sure = false) {
     write(keyFor(day), counted)
   }
   sound('go')
-  startDrive(res)
+  // After the call, the night picks up from where the plow was standing.
+  startDrive(res, sent.length ? drive(town, sent).run.t : 0)
 }
 
-function startDrive(res) {
+// The first half of the night. Nobody knows yet, but the depot is going to
+// call: the plow hears it at the first corner after 5:30, and the rest of the
+// route can be drawn again from there.
+function setOff() {
+  firstToFinish()
+  const before = route.slice(0, plan.run.moves.filter((m) => m.t0 < full.call.at).length)
+  if (drive(town, before).run.t < full.call.at) before.push(WAIT)
+  // Saved as sent already, so opening the page again doesn't get the night back.
+  if (mode === 'daily' && !retry && !counted?.done) write(keyFor(day), { draft: route, sent: before })
+  first = { sent: before, until: drive(full, before).run.t }
+  sound('go')
+  startDrive({ ...scoreRun(town, plan.run), run: plan.run })
+}
+function theCall() {
+  const drawn = route
+  hear(first.sent)
+  first = null
+  const d = drive(town, drawn)
+  // The old line stays as far as it can still be driven, to change or keep.
+  setRoute(sent.includes(WAIT) ? sent.slice() : drawn.slice(0, d.stop))
+  undos = []
+  phase = 'plan'
+  T = 0
+  shown = null
+  resetEffects(fx)
+  saveDraft()
+  sound('radio')
+  render()
+  showMap()
+  const { title, text } = callWords()
+  say(title + '. ' + text)
+}
+
+// A street and the one it meets, so it can be found on the map.
+function whereabouts(e) {
+  const [a] = edgeEnds(e)
+  const flat = horizontal(e)
+  for (const d of flat ? [0, 2] : [1, 3]) if (neighbour(a, d) >= 0) return streetName(e) + ' at ' + streetName(edgeBetween(a, neighbour(a, d)))
+}
+function callWords() {
+  const c = full.call
+  if (c.kind === 'tree') return { title: 'A tree’s come down', text: `It’s across ${whereabouts(c.edge)}, and it’s staying there till morning. Neither you nor the bus can get past.` }
+  const x = rescueNow(full, drive(full, sent).run)
+  if (x.state === 'ok') return { title: 'The hospital’s calling', text: `An ambulance needs ${whereabouts(c.edge)}, and you’ve opened it already: +${RESCUE_POINTS}.` }
+  return { title: 'The hospital’s calling', text: `An ambulance needs ${whereabouts(c.edge)} open by ${clock(c.by)}, for ${RESCUE_POINTS} points.` }
+}
+
+function startDrive(res, from = 0) {
+  if (watching) town = full
   shown = { run: res.run, res }
   resetEffects(fx)
   shakes = [0, 0, 0]
   phase = 'drive'
-  T = 0
+  T = from
   callCrew()
   busAnim = null
   ghost = null
@@ -495,9 +579,9 @@ function bestYet() {
 // time, so the results can say how your night compares.
 const CREW_TRIES = 6
 function callCrew() {
-  if (crew?.town === town) return
-  const mine = (crew = { town, res: null })
-  const work = working(town, { tries: CREW_TRIES })
+  if (crew?.town === full) return
+  const mine = (crew = { town: full, res: null })
+  const work = working(full, { tries: CREW_TRIES })
   const go = () => {
     if (crew !== mine) return
     const stop = Date.now() + 5
@@ -516,6 +600,24 @@ function callCrew() {
 // out, early shifts made or missed, fuel stops.
 function events(before, now) {
   const run = shown.run
+  const call = town.call
+  if (call && call.at > before && call.at <= now) {
+    const [x, y] = call.kind === 'tree' ? middle(call.edge) : tagAt(call.lot)
+    floatText(fx, x, y - 14, call.kind === 'tree' ? 'TREE DOWN' : 'AMBULANCE', '#ff9a8a', true)
+    sound('radio')
+  }
+  if (call?.kind === 'rescue') {
+    const at = run.firstAt[call.edge]
+    const [x, y] = tagAt(call.lot)
+    // Open before anyone asked counts from when they do.
+    const when = at < 0 || at > call.by ? call.by : Math.max(at, call.at + 1)
+    if (when > before && when <= now) {
+      const ok = at >= 0 && at <= call.by
+      floatText(fx, x, y - 14, ok ? '+' + RESCUE_POINTS : 'TOO LATE', ok ? '#7cf5c4' : '#ff9a8a', ok)
+      if (ok && !reduced) burst(fx, x, y, ['#ff6a5a', '#ffffff', '#7cf5c4'], 24)
+      sound(ok ? 'early' : 'nope')
+    }
+  }
   for (const m of run.moves) {
     if (m.t1 > before && m.t1 <= now) {
       if (m.fresh) {
@@ -552,6 +654,10 @@ function events(before, now) {
       sound('nope')
     }
   })
+}
+function middle(e) {
+  const [a, b] = edgeEnds(e).map(center)
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 }
 // The middle of an early shift's tag.
 function tagAt(lot) {
@@ -591,7 +697,9 @@ function turn(dt) {
     const end = shown.run.t
     // Once the plow has finished, the clock hurries on to 7:00.
     T += dt * MIN_PER_SEC * (T >= end ? Math.max(8, speed * 4) : speed)
+    if (first) T = Math.min(T, first.until)
     events(before, Math.min(T, END))
+    if (first && T >= first.until) return theCall()
     if (T >= END) {
       T = END
       startBus()
@@ -690,7 +798,8 @@ function viewNow(sec) {
     schoolOpen: home,
     busNeed: planning() || (phase === 'done' && !shown.res.bus.onTime) ? busNeeds(town, run) : null,
     route: planning() || phase === 'drive' ? run : null,
-    routeFrom: phase === 'drive' ? (st.cur >= 0 ? st.cur : at >= run.t ? run.moves.length : run.moves.findIndex((m) => m.t0 >= at)) : 0,
+    call: town.call && (!driving || at >= town.call.at) ? { ...town.call, ...(town.call.kind === 'rescue' ? { shift: rescueNow(town, run, driving ? Math.min(at, END) : at) } : {}) } : null,
+    routeFrom: planning() ? streets(sent) : phase === 'drive' ? (st.cur >= 0 ? st.cur : at >= run.t ? run.moves.length : run.moves.findIndex((m) => m.t0 >= at)) : 0,
     head: planning() ? run.at : null,
     cursor: planning() ? cursor : null,
     cursorBad: !!ghost?.bad,
@@ -714,6 +823,7 @@ function stopWatching() {
   watching = null
   if (back.phase === 'plan') {
     phase = 'plan'
+    town = known()
     T = 0
     busAnim = null
     shown = null
@@ -773,7 +883,18 @@ function tally() {
   const early = town.early.map((x) => run.firstAt[x.edge] >= 0 && run.firstAt[x.edge] <= Math.min(T, x.by))
   const earlyCount = early.filter(Boolean).length
   const bus = phase === 'bus' && res.bus.onTime && busAnim.wait > 0
-  return { ...res, homes, early, earlyCount, score: homes * HOME_POINTS + earlyCount * EARLY_POINTS + (bus ? BUS_POINTS : 0), live: true }
+  const saved = T >= END - 0.01 || !town.call ? res.rescue : rescueNow(town, run, T)?.state === 'ok' && T >= town.call.at
+  return { ...res, homes, early, earlyCount, score: homes * HOME_POINTS + earlyCount * EARLY_POINTS + (bus ? BUS_POINTS : 0) + (saved ? RESCUE_POINTS : 0), live: true }
+}
+
+// The depot's call, on the board once it's come.
+function callRow() {
+  const c = town.call
+  const live = phase === 'drive' || phase === 'bus'
+  if (!c || (live && T < c.at)) return ''
+  if (c.kind === 'tree') return `<li><span class="lbl">Radio</span><span class="busstate stuck">${icon('radio', 14)} Tree down on ${streetName(c.edge)}</span></li>`
+  const x = rescueNow(town, live ? shown.run : plan.run, live ? Math.min(T, END) : undefined)
+  return `<li><span class="lbl">Ambulance</span><span class="busstate ${x.state === 'ok' ? 'ok' : x.state === 'wait' ? 'todo' : 'stuck'}">${icon('radio', 14)} ${streetName(c.edge)}, ${shiftText(x)}</span></li>`
 }
 
 const minutes = (n) => n + ' min'
@@ -807,7 +928,7 @@ function renderBoard() {
 <ul>
 <li><span class="lbl">Homes</span><span class="bar"><i style="width:${pct}%"></i></span><b>${s.homes}<small>/${s.of}</small></b></li>
 <li><span class="lbl">Early shifts</span><div class="shifts">${people}</div></li>
-<li><span class="lbl">School bus</span><span class="busstate ${!known ? '' : left ? (phase === 'done' ? 'stuck' : 'todo') : 'ok'}">${icon('bus', 14)} ${busText}</span></li>
+${callRow()}<li><span class="lbl">School bus</span><span class="busstate ${!known ? '' : left ? (phase === 'done' ? 'stuck' : 'todo') : 'ok'}">${icon('bus', 14)} ${busText}</span></li>
 </ul>`,
   )
 }
@@ -841,7 +962,7 @@ const speedRow = () =>
 function renderCall() {
   if (phase !== 'drive') return
   const left = Math.max(0, Math.ceil(shown.run.t - T))
-  $('#call .lede').textContent = T >= shown.run.t ? 'Route finished. Waiting for the bus at 7:00.' : `${left} minute${left === 1 ? '' : 's'} of route to go.`
+  $('#call .lede').textContent = first && T >= shown.run.t ? 'Route finished. Engine running, radio on.' : T >= shown.run.t ? 'Route finished. Waiting for the bus at 7:00.' : `${left} minute${left === 1 ? '' : 's'} of route to go.`
 }
 
 // Today's special, if it's a special day.
@@ -867,6 +988,7 @@ function lessons(run) {
   const the = (x) => 'the ' + x.job.toLowerCase()
   const say = {
     bus: (h) => `<b>${h.streets === 1 ? 'One more street' : h.streets + ' more streets'} and the bus gets through:</b> +${BUS_POINTS}. ${h.streets === 1 ? 'It’s' : 'They’re'} dotted on the map.`,
+    rescue: (h) => (h.x.state === 'late' ? `<b>The ambulance needed you ${minutes(-h.x.spare)} sooner</b> on ${streetName(h.x.edge)}: +${RESCUE_POINTS}.` : `<b>The ambulance never got through.</b> ${streetName(h.x.edge)} by ${clock(h.x.by)} was +${RESCUE_POINTS}.`),
     early: (h) => `<b>${cap(the(h.x))} needed you ${minutes(h.by)} sooner</b> on ${streetName(h.x.edge)}: +${EARLY_POINTS}.`,
     missed: (h) => `<b>${cap(the(h.x))} never got out.</b> ${streetName(h.x.edge)} by ${clock(h.x.by)} was +${EARLY_POINTS}.`,
     time: (h) => `<b>You were done at ${clock(run.t)},</b> with time for ${h.streets} or so more streets.`,
@@ -896,9 +1018,13 @@ function renderPanel() {
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'plan') {
     const challenge = shared ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend dug out ${shared.result.homes} homes here.</p>` : ''
-    html = `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${plan.run.salt > 0 ? specialTip() : ''}${challenge}${meters}`
-    controls = btn('go', 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back', 'title="Take one street off the end. Hold to keep going."')}${btn('clear', 'Clear', '', 'trash')}</div>`
-    if (shared) controls += btn('watchshared', 'Watch their run', '', 'eye')
+    const said = town.call ? callWords() : null
+    const onRadio = said ? `<p class="tip special"><b>${said.title}.</b> ${said.text}</p>` : ''
+    html = sent.length
+      ? `<p class="kicker gold">${clock(drive(town, sent).run.t)} AM · Depot on the radio</p><h2>${said.title}</h2><p class="lede">${said.text} The night so far is done, but you can redraw the rest of the line.</p>${stranded(plan.run) ? planTip() : ''}${meters}`
+      : `<p class="kicker">4:00 AM · ${STORMS[town.storm]}</p><h2>Plan the plow’s route</h2>${planTip()}${onRadio}${plan.run.salt > 0 ? specialTip() : ''}${challenge}${meters}`
+    controls = btn('go', sent.length ? 'Carry on' : 'Start plowing', 'primary', 'play') + `<div class="row">${btn('undo', 'Undo', '', 'undo')}${btn('back', 'Back', '', 'back', 'title="Take one street off the end. Hold to keep going."')}${btn('clear', 'Clear', '', 'trash')}</div>`
+    if (shared && !sent.length) controls += btn('watchshared', 'Watch their run', '', 'eye')
     note = `<div class="legend"><span><i class="plowed"></i>Clear: 2 min</span><span><i class="snowy"></i>Snow: 4</span><span><i class="drifts"></i>Drifts: 6</span><span><i class="busline"></i>Bus’s way</span></div>`
   } else if (phase === 'drive') {
     html = `<p class="kicker">${watching ? esc(watching.label) : 'Plowing'}</p><h2>${watching ? 'Replay' : 'Out on the roads'}</h2><p class="lede" aria-live="off"></p>${meters}`
@@ -916,7 +1042,7 @@ function renderPanel() {
     html = `<p class="kicker ${best ? 'gold' : r.bus.onTime ? '' : 'bad'}">${kick}</p><h2 class="verdict">${verdict}<span>${r.score}<small>pts</small></span></h2>
 <div class="ledger">${line(`Homes dug out · ${r.homes} × ${HOME_POINTS}`, r.homes * HOME_POINTS)}${shifts(town, r.run, END)
       .map((x) => line(`<i class="by ${x.state}">${clock(x.by)}</i> ${esc(x.job)} · ${shiftText(x)}`, x.state === 'ok' ? EARLY_POINTS : 0, x.state === 'ok' ? '' : 'none'))
-      .join('')}${line(`School bus ${r.bus.onTime ? 'on time' : 'stuck'}`, r.bus.onTime ? BUS_POINTS : 0, r.bus.onTime ? '' : 'none')}${line('Total', r.score, 'sum')}${
+      .join('')}${r.rescue == null ? '' : line(`<i class="by ${r.rescue ? 'ok' : 'gone'}">${clock(town.call.by)}</i> Ambulance · ${shiftText(rescueNow(town, r.run, END))}`, r.rescue ? RESCUE_POINTS : 0, r.rescue ? '' : 'none')}${line(`School bus ${r.bus.onTime ? 'on time' : 'stuck'}`, r.bus.onTime ? BUS_POINTS : 0, r.bus.onTime ? '' : 'none')}${line('Total', r.score, 'sum')}${
       retry && counted?.done ? line('Your counted run', counted.score) : ''
     }${target != null ? line('To beat', target) : ''}</div>${mode === 'daily' ? board.line(day) : ''}${lessons(r.run)}${crewLine(r.score)}${mode === 'daily' ? nextMachine('snowplow', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${btn('watchmine', 'Watch', '', 'eye')}${btn('retry', 'Try again', '', 'retry')}</div>`
@@ -1061,7 +1187,8 @@ document.addEventListener('click', (e) => {
       speedPicked = true
       return renderPanel()
     case 'skip':
-      if (phase === 'drive') {
+      if (phase === 'drive' && first) theCall()
+      else if (phase === 'drive') {
         T = END
         startBus()
       } else if (phase === 'bus') busAnim.k = busAnim.end
@@ -1092,6 +1219,7 @@ document.addEventListener('click', (e) => {
       resetEffects(fx)
       busAnim = null
       result = null
+      sent = [] // you know what's coming now, so plan the whole night at once
       setRoute([])
       undos = []
       toPlan()
@@ -1151,7 +1279,7 @@ function tick() {
   const h = Math.floor(ms / 3600000),
     m = Math.floor((ms % 3600000) / 60000)
   $('#reset').textContent = 'New town in ' + (h ? h + 'h ' : '') + m + 'm'
-  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'drive' && phase !== 'bus') load()
+  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'drive' && phase !== 'bus' && !(planning() && sent.length)) load()
 }
 
 // A run picked on the hi-score board loads like a friend's link, then plays.
@@ -1188,4 +1316,6 @@ window.__snowplow = {
   state: () => ({ phase, T, mode, day, route: route.length, at: plan.run.at, clock: plan.run.t, fuel: plan.run.fuel, score: result?.score ?? null, depot: town.depot, gas: town.gas, garage: town.garage, school: town.school }),
   town: () => town,
   plan: () => scoreRun(town, plan.run),
+  route: () => route.slice(),
+  sent: () => sent.slice(),
 }
