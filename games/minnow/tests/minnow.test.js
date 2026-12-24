@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeReef, blocked, ridgeY, AH, SIBLINGS, RIDGES } from '../src/reef.js'
+import { makeReef, blocked, ridgeY, AH, SIBLINGS, RIDGES, CLEAR_FROM, CLEAR_R, clearStart } from '../src/reef.js'
 import { newSwim, step, stepLog, play, scoreOf, recorder, validLog, LIMIT, STOP, DART, DART_COOL, SPEED, GAP, STEP } from '../src/swim.js'
 import { encodeLog, decodeLog } from '../src/codec.js'
 import { dayShift, parseHash } from '../src/rng.js'
@@ -8,6 +8,38 @@ import { solve, route, swimPath } from '../src/solver.js'
 import { shareText, fishLine, validSave } from '../src/store.js'
 
 const days = (n, from = '2026-12-01') => Array.from({ length: n }, (_, i) => dayShift(from, i))
+
+// A minnow that waits at the start, steering nowhere: how many seconds it lasts.
+function waitAtStart(f, secs = 60) {
+  const s = newSwim(f)
+  for (let t = 0; t < secs * 30; t++) {
+    step(f, s, null)
+    if (s.eaten) return t / 30
+  }
+  return null
+}
+
+test('from CLEAR_FROM, no barracuda can spot a minnow waiting at the start', () => {
+  assert.equal(clearStart('2026-12-27'), false)
+  assert.equal(clearStart(CLEAR_FROM), true)
+  assert.equal(clearStart('practice:abc'), true)
+  for (const d of [...days(120, CLEAR_FROM), 'practice:abc', 'practice:zz9']) {
+    const f = makeReef(d)
+    for (const b of f.barracudas) {
+      // Its whole beat stays out of sight of the start, or the start is behind it.
+      const near = Math.min(...[0, 0.25, 0.5, 0.75, 1].map((k) => Math.hypot(b.ax + (b.bx - b.ax) * k - f.start.x, b.ay + (b.by - b.ay) * k - f.start.y)))
+      assert.ok(near >= CLEAR_R, d + ': a beat passes ' + near.toFixed(1) + ' px from the start')
+    }
+    assert.equal(waitAtStart(f), null, d + ': a minnow waiting at the start was eaten')
+  }
+})
+
+test('days before CLEAR_FROM keep their reef, barracuda by the start and all', () => {
+  // 21 December 2026 had a barracuda over the start that ate a waiting minnow
+  // in about six seconds; its runs must replay as they were played.
+  const t = waitAtStart(makeReef('2026-12-21'), 20)
+  assert.ok(t != null && t < 10)
+})
 
 test('the same day always builds the same reef', () => {
   const a = makeReef('2026-12-15'),

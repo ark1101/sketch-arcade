@@ -18,6 +18,13 @@ export const SENSE_R = 44 // a barracuda spots fish this far ahead of it
 export const SHOAL_R = 17 // inside a shoal, a fish is hidden
 export const HOME_R = 11
 
+// From this day (and in every practice reef), a barracuda that patrols the
+// water by the start keeps far enough off that it can't spot a minnow waiting
+// there. Older days keep the reef they had, so their runs replay unchanged.
+export const CLEAR_FROM = '2026-12-28'
+export const CLEAR_R = SENSE_R + 8
+export const clearStart = (seed) => !/^\d{4}-\d{2}-\d{2}$/.test(seed) || seed >= CLEAR_FROM
+
 const NAMES = [
   'Coral Garden',
   'Turtle Shelf',
@@ -167,7 +174,17 @@ function build(seed) {
     return { ax: a, ay: y + int(r, -8, 8), bx: b, by: y + int(r, -8, 8) }
   }
   const barracudas = [beat(1)]
-  if (r() < 0.6) barracudas.push(beat(r() < 0.5 ? 0 : 2))
+  if (r() < 0.6) {
+    const s = r() < 0.5 ? 0 : 2
+    const b = beat(s)
+    // The start sits below this whole band, so with both ends this high the
+    // beat never comes within CLEAR_R of it. Same random numbers either way.
+    if (s === 0 && clearStart(seed.split('#')[0])) {
+      b.ay = Math.min(b.ay, start.y - CLEAR_R)
+      b.by = Math.min(b.by, start.y - CLEAR_R)
+    }
+    barracudas.push(b)
+  }
 
   // Shoals of silver fish loop round a section; inside one you're hidden.
   const shoals = []
