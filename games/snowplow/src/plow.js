@@ -9,6 +9,10 @@ export const REFUEL = 3
 export const HOME_POINTS = 10
 export const EARLY_POINTS = 40
 export const BUS_POINTS = 150
+export const RESCUE_POINTS = 100
+// In a route, beside the four directions: stand still until the depot's call.
+// Only a plow that had finished early when the call came needs it.
+export const WAIT = 4
 export const MAX_MOVES = 120
 
 // Centimetres of fresh snow since 4:00.
@@ -49,12 +53,20 @@ export function cloneRun(run) {
   return c
 }
 
+// Whether the tree in the depot's call lies across a street at minute t.
+export const fallen = (town, e, t = END) => town.call?.kind === 'tree' && town.call.edge === e && t >= town.call.at
+
+// The town as anyone knows it before the call.
+export const unheard = (town) => ({ ...town, call: null })
+
 // Why a move can't be made, or null if it can.
 export function blocked(town, run, d) {
+  if (d === WAIT) return town.call && run.t < town.call.at ? null : 'edge'
   const to = neighbour(run.at, d)
   if (to < 0) return 'edge'
   const e = edgeBetween(run.at, to)
   if (!town.open[e]) return 'closed'
+  if (fallen(town, e, run.t)) return 'tree'
   if (run.fuel < 1) return 'fuel'
   if (run.t + costOf(depthOf(town, run, e, run.t)) > END) return 'time'
   if (run.moves.length >= MAX_MOVES) return 'long'
@@ -64,6 +76,10 @@ export function blocked(town, run, d) {
 // Drive one street. Passing the gas station fills the tank.
 export function move(town, run, d) {
   if (blocked(town, run, d)) return false
+  if (d === WAIT) {
+    run.t = town.call.at
+    return true
+  }
   const from = run.at,
     to = neighbour(from, d)
   const e = edgeBetween(from, to)
@@ -106,12 +122,12 @@ export function drive(town, route) {
 // The bus leaves the garage at 7:00 and needs plowed streets all the way to
 // school. Without them it goes as far as it can and gets stuck.
 export function busPath(town, run) {
-  const plowed = (e) => run.firstAt[e] >= 0
+  const plowed = (e) => run.firstAt[e] >= 0 && !fallen(town, e)
   const clear = hops(town.open, town.garage, plowed)
   const path = pathTo(clear.prev, town.garage, town.school)
   if (path) return { path, onTime: true }
   // Stuck: follow the shortest way in, as far as the plowed streets go.
-  const any = hops(town.open, town.garage)
+  const any = hops(town.open, town.garage, (e) => !fallen(town, e))
   const full = pathTo(any.prev, town.garage, town.school) || [town.garage]
   let k = 0
   while (k + 1 < full.length && plowed(edgeBetween(full[k], full[k + 1]))) k++
@@ -126,6 +142,11 @@ export function homesOf(town, run) {
 export function earlyOf(town, run) {
   return town.early.map((x) => run.firstAt[x.edge] >= 0 && run.firstAt[x.edge] <= x.by)
 }
+// Whether the ambulance's street was open in time, or null if none was called.
+export function rescued(town, run) {
+  const c = town.call
+  return c?.kind === 'rescue' ? run.firstAt[c.edge] >= 0 && run.firstAt[c.edge] <= c.by : null
+}
 export const totalHomes = (town) => town.houses.reduce((a, b) => a + b, 0)
 
 export function scoreRun(town, run) {
@@ -133,8 +154,9 @@ export function scoreRun(town, run) {
   const early = earlyOf(town, run)
   const earlyCount = early.filter(Boolean).length
   const bus = busPath(town, run)
-  const score = homes * HOME_POINTS + earlyCount * EARLY_POINTS + (bus.onTime ? BUS_POINTS : 0)
-  return { homes, of: totalHomes(town), early, earlyCount, bus, score, end: run.t, moves: run.moves.length }
+  const rescue = rescued(town, run)
+  const score = homes * HOME_POINTS + earlyCount * EARLY_POINTS + (bus.onTime ? BUS_POINTS : 0) + (rescue ? RESCUE_POINTS : 0)
+  return { rescue, homes, of: totalHomes(town), early, earlyCount, bus, score, end: run.t, moves: run.moves.length }
 }
 
 // A full result for a route, or null if the route can't be driven.
@@ -166,7 +188,7 @@ export function quickest(town, run, to) {
       const m = neighbour(n, d)
       if (m < 0 || done[m]) continue
       const e = edgeBetween(n, m)
-      if (!town.open[e]) continue
+      if (!town.open[e] || fallen(town, e, Math.ceil(run.t + best[n]))) continue
       // A tiny tie-break toward fresh snow, so a quick path plows what it can.
       const c = best[n] + costOf(depthOf(town, run, e, run.t + best[n])) - (run.firstAt[e] < 0 ? 0.01 : 0)
       if (c < best[m]) {

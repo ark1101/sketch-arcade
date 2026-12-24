@@ -19,6 +19,7 @@ const cues = {
   home: { notes: [988, 1319], wave: 'triangle', len: 0.07, vol: 0.034, hold: 1.5 },
   early: { notes: [784, 988, 1175, 1568], wave: 'triangle', len: 0.08, vol: 0.04, hold: 2.5 },
   fuel: { notes: [392, 523, 659], wave: 'sine', len: 0.12, vol: 0.043, hold: 1.5 },
+  radio: { notes: [1319, 0, 1319, 988], wave: 'square', len: 0.07, vol: 0.02 },
   horn: { notes: [[349, 440], [349, 440]], wave: 'square', len: 0.17, vol: 0.018 },
   bell: { notes: [1047, 1047, 1047], wave: 'sine', len: 0.2, vol: 0.04, hold: 2 },
   good,

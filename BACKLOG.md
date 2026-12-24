@@ -236,11 +236,12 @@ with no map at all (a word or number puzzle).
 
 - **More weather:** a second lightning strike.
 
-## Snowplow, later
+## Snowplow, shipped since the rework
 
-- **A call on the radio.** Halfway through the night, a tree comes down or a
-  hospital calls for a street, and the rest of the route has to be redrawn, like
-  Firebreak's wind shift.
+- **A call on the radio** (from 1 January 2027, and in every practice town). At 5:30
+  a tree comes down across the bus's way, or an ambulance needs a street opened by
+  6:20, and the rest of the route can be redrawn. Nights before that date have no
+  call, so their runs and links replay as they were.
 
 ## Herd, later
 

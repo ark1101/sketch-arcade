@@ -3,7 +3,7 @@
 // more. Nothing in here decides anything: plow.js has the rules, and this only
 // asks them. No browser needed.
 import { EDGES, neighbour, edgeBetween, pathTo, NODES, hops } from './town.js'
-import { CLEAR, DEEP, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS } from './plow.js'
+import { CLEAR, DEEP, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS, RESCUE_POINTS, fallen, rescued } from './plow.js'
 
 // ---------- how a street looks ----------
 
@@ -32,6 +32,12 @@ export function shifts(town, run, t = run.t) {
   })
 }
 
+// The street the ambulance needs, told the same way, or null if none was called.
+export function rescueNow(town, run, t = run.t) {
+  if (town.call?.kind !== 'rescue') return null
+  return shifts({ early: [town.call] }, run, t)[0]
+}
+
 // ---------- the bus ----------
 
 // The way to school with the fewest streets still to clear, and which they are.
@@ -50,7 +56,7 @@ export function busNeeds(town, run, t = Infinity) {
       const m = neighbour(n, d)
       if (m < 0 || seen[m]) continue
       const e = edgeBetween(n, m)
-      if (!town.open[e]) continue
+      if (!town.open[e] || fallen(town, e)) continue
       // A street to clear outweighs any distance; between equals, the shorter way.
       const c = cost[n] + (done(e) ? 1 : 100)
       if (c < cost[m]) {
@@ -71,7 +77,10 @@ export function busNeeds(town, run, t = Infinity) {
 // ---------- the route line ----------
 
 // Whether a tank gets the plow from here to the gas station.
-export const reachesGas = (town, run) => hops(town.open, run.at).dist[town.gas] <= run.fuel
+export function reachesGas(town, run) {
+  const d = hops(town.open, run.at, (e) => !fallen(town, e, run.t)).dist[town.gas]
+  return d >= 0 && d <= run.fuel
+}
 
 // How many moves of a route to keep to be back at corner `n`, the last time the
 // plow was there, or -1 if it never is.
@@ -130,6 +139,7 @@ export function couldHave(town, run) {
   const out = []
   const { left } = busNeeds(town, run)
   if (left.length) out.push({ kind: 'bus', streets: left.length, edges: left, points: BUS_POINTS })
+  if (rescued(town, run) === false) out.push({ kind: 'rescue', x: rescueNow(town, run, END), points: RESCUE_POINTS })
   const missed = shifts(town, run, END).filter((x) => x.state !== 'ok')
   const near = missed.filter((x) => x.state === 'late').sort((a, b) => b.spare - a.spare)
   if (near.length) out.push({ kind: 'early', x: near[0], by: -near[0].spare, points: EARLY_POINTS })
@@ -148,5 +158,6 @@ export function gainOf(town, before, after) {
   let n = 0
   for (let e = 0; e < EDGES; e++) if (after.firstAt[e] >= 0 && before.firstAt[e] < 0) n += town.houses[e] * HOME_POINTS
   for (const x of town.early) if (before.firstAt[x.edge] < 0 && after.firstAt[x.edge] >= 0 && after.firstAt[x.edge] <= x.by) n += EARLY_POINTS
+  if (rescued(town, after) && !rescued(town, before)) n += RESCUE_POINTS
   return n
 }

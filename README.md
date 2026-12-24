@@ -412,6 +412,12 @@ town each day; practice towns are random.
   finds cleared streets all the way from its garage to school at 7:00. The board shows
   the score of the route as drawn, so you can tune it before you start, and it checks
   with you if the bus can't get through or there's plenty of night left.
+- **The radio.** From 1 January 2027, and in every practice town, the depot calls at
+  5:30. Either a tree has come down across the bus's way and nothing gets past it, or
+  an ambulance needs a street opened by 6:20, for 100 points. The plow stops at the
+  next corner: what it's driven is done, but you can redraw the rest before you carry
+  on. Leaving the page doesn't get the night back. After your first run you know
+  what's coming, so *Try again* plans the whole night at once.
 - **Then watch.** The plow drives the route with the clock running, houses light up
   as their street is cleared, and at 7:00 the bus sets off, or gets stuck.
 - **Keys.** Arrows drive one street, Backspace takes one back, Ctrl+Z undoes, and

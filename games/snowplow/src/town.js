@@ -142,9 +142,67 @@ export function makeTown(seed) {
     town.salt = SALT
     town.fall = town.fall.map((x) => Math.min(4, x + 1))
   }
+  if (hasCall(seed)) town.call = callFor(town, seed)
   return town
 }
 export const SALT = 6
+
+// From this night on (and in every practice town), the depot radios in at 5:30:
+// a tree has come down across the bus's way, or an ambulance needs a street
+// opened by a set time. Nights before it never have a call, so their runs
+// replay unchanged. The call has its own random numbers, so the town is
+// otherwise the same.
+export const CALL_FROM = '2027-01-01'
+export const CALL_AT = 90
+export const RESCUE_BY = 140
+export const hasCall = (seed) => !/^\d{4}-\d{2}-\d{2}$/.test(seed) || seed >= CALL_FROM
+
+function callFor(town, seed) {
+  const r = rng('snowplow:call:' + seed)
+  const early = new Set(town.early.map((x) => x.edge))
+  const way = pathTo(hops(town.open, town.garage).prev, town.garage, town.school)
+  const busWay = new Set(way.slice(1).map((n, i) => edgeBetween(way[i], n)))
+  const trees = () => {
+    // The town stays in one piece, and the bus's way round isn't much longer.
+    // Best is a street by the garage or the school, where every way there meets,
+    // that the bus has no equally short way round.
+    const ok = []
+    const steps = [...busWay]
+    for (const [i, e] of steps.entries()) {
+      if (early.has(e)) continue
+      const open = town.open.slice()
+      open[e] = 0
+      if (!connected(open)) continue
+      const extra = hops(open, town.garage).dist[town.school] - (way.length - 1)
+      if (extra <= 4) ok.push({ edge: e, extra, end: Math.min(i, steps.length - 1 - i) })
+    }
+    const longer = ok.filter((x) => x.extra > 0)
+    const best = longer.length ? longer : ok
+    const near = Math.min(...best.map((x) => x.end))
+    return best.filter((x) => x.end === near)
+  }
+  const rescues = () => {
+    const from = hops(town.open, town.depot).dist
+    const blocks = new Set(town.early.map((x) => x.lot >> 2))
+    const out = []
+    for (let b = 0; b < BLOCKS; b++) {
+      if (blocks.has(b)) continue // its tag would sit on theirs
+      blockEdges(b).forEach((e, k) => {
+        if (town.lots[b * 4 + k] !== LOT_HOUSE || early.has(e) || busWay.has(e)) return
+        const [a, z] = edgeEnds(e)
+        if (Math.min(from[a], from[z]) >= 5) out.push({ edge: e, lot: b * 4 + k })
+      })
+    }
+    return out
+  }
+  const tree = r() < 0.5
+  let list = tree ? trees() : rescues()
+  const kind = list.length ? (tree ? 'tree' : 'rescue') : tree ? 'rescue' : 'tree'
+  if (!list.length) list = tree ? rescues() : trees()
+  if (!list.length) return null
+  const x = pick(r, list)
+  return kind === 'tree' ? { kind, at: CALL_AT, edge: x.edge } : { kind, at: CALL_AT, edge: x.edge, lot: x.lot, by: RESCUE_BY }
+}
 
 function build(seed, attempt) {
   const r = rng('snowplow:' + seed + (attempt > 0 ? ':' + attempt : ''))

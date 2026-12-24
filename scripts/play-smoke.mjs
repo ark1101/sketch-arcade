@@ -148,6 +148,9 @@ const PLAY = {
     if (!(await page.evaluate(() => __snowplow.state().route))) throw new Error('the route wasn’t drawn')
     await press(page, 'go')
     await warp(page, true)
+    // Halfway through, the depot's on the radio, and the plow waits for a new plan.
+    await page.waitForFunction(() => __snowplow.sent().length > 0)
+    await press(page, 'go')
   },
   async firebreak(page, touch) {
     await drag(page, '#map', [[0.3, 0.45], [0.6, 0.45]], touch)

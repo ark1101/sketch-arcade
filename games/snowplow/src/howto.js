@@ -2,7 +2,7 @@
 // of their own, painted and driven by the same code, seen through a window.
 import { makeCanvas, ctx2d, R } from './pixel.js'
 import { AW, AH, BLOCKS, EDGES, blockEdges, nodeIdx, LOT_HOUSE, LOT_TREES, LOT_SNOWMAN } from './town.js'
-import { drive, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS, REFUEL } from './plow.js'
+import { drive, RESCUE_POINTS, END, HOME_POINTS, EARLY_POINTS, BUS_POINTS, REFUEL } from './plow.js'
 import { shifts } from './plan.js'
 import { scenery, draw, plowAt, center } from './render.js'
 import { STEP_W, STEP_H } from '../../../arcade/lib/parts.js'
@@ -132,5 +132,6 @@ export const RULES = `<p><b>It snowed all night.</b> You have one plow, from 4:0
 <p><b>Homes.</b> Every house on a street you clear lights up: ${HOME_POINTS} points each.</p>
 <p><b>Early shifts.</b> Three people need to get out early. Clear their street by the time on their tag for ${EARLY_POINTS} points each.</p>
 <p><b>The bus.</b> At 7:00 the bus leaves its garage for school, and it needs cleared streets all the way. Make it for ${BUS_POINTS} points.</p>
+<p><b>The radio.</b> Around 5:30 the depot calls. Either a tree’s come down, and nothing gets past it, or an ambulance needs a street opened by 6:20, for ${RESCUE_POINTS} points. What you’ve driven is done, but you can redraw the rest of the line before you carry on.</p>
 <p><b>Daily.</b> Everyone gets the same town each day, and only your first run counts. Practice towns never run out.</p>
 <p><b>Keys.</b> Arrows drive one street, Backspace takes one back, Ctrl+Z undoes, Enter starts the plow.</p>`
