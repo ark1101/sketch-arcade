@@ -1,81 +1,41 @@
-// Small synthesized sounds: a bubbly pop when a fish joins, a chime when one
-// gets home, a snap for the predators. Nothing plays until the player has
-// touched the page.
-let ctx = null,
-  enabled = false,
-  noiseBuf = null
+// Minnow's sounds, all heard under water: round bubbly notes that bend, a
+// chime when a fish gets home, and a snap for the predators.
+import { UI, cuePlayer, newBest, noise, setSound, unlock } from '../../../arcade/lib/mixer.js'
+export { setSound, unlock }
+
+const good = [
+  { notes: [523, 659, 784, 1047, 880, 1047, 1319], wave: 'sine', len: 0.12, gap: 0.09, vol: 0.037, to: 1.05, hold: 3 },
+  { notes: [131, 0, 196, 0, 175, 0, [131, 196]], wave: 'triangle', len: 0.12, gap: 0.09, vol: 0.037, hold: 3 },
+]
+// The family tune: each fish that's found, and each that gets home, is a note
+// further up the scale than the last.
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568]
+const each = (n, cue) => Object.fromEntries(Array.from({ length: n }, (_, i) => cue(i)))
 const cues = {
-  tick: { notes: [880], wave: 'triangle', len: 0.04, vol: 0.03 },
-  undo: { notes: [440, 330], wave: 'triangle', len: 0.06, vol: 0.03 },
-  nope: { notes: [196], wave: 'square', len: 0.07, vol: 0.025 },
-  go: { notes: [523, 784], wave: 'triangle', len: 0.08, vol: 0.035 },
-  pause: { notes: [659, 784, 988], wave: 'triangle', len: 0.08, vol: 0.04 },
-  join: { notes: [880, 1175], wave: 'sine', len: 0.06, vol: 0.04 },
-  home: { notes: [1047, 1319, 1568], wave: 'triangle', len: 0.07, vol: 0.035 },
-  spot: { notes: [220, 233], wave: 'square', len: 0.06, vol: 0.025 },
-  snap: { notes: [140, 90], wave: 'square', len: 0.06, vol: 0.04 },
-  good: { notes: [523, 659, 784, 1047, 1319], wave: 'triangle', len: 0.1, vol: 0.04 },
-  okay: { notes: [523, 659, 587], wave: 'triangle', len: 0.12, vol: 0.035 },
-  bad: { notes: [330, 262, 196], wave: 'sawtooth', len: 0.16, vol: 0.035 },
+  ...UI,
+  ...each(5, (i) => ['join' + (i + 1), { notes: [SCALE[i + 1], SCALE[i + 3]], wave: 'sine', len: 0.07, vol: 0.036, to: 1.15 }]),
+  ...each(6, (i) => ['home' + (i + 1), { notes: [SCALE[i], SCALE[i + 1], SCALE[i + 3]], wave: 'triangle', len: 0.08, vol: 0.037, hold: 2 }]),
+  go: { notes: [523, 784], wave: 'sine', len: 0.1, vol: 0.046, to: 1.1, hold: 1.5 },
+  pause: { notes: [659, 784, 988], wave: 'triangle', len: 0.09, vol: 0.045, hold: 1.6 },
+  spot: { notes: [220, 233], wave: 'square', len: 0.08, vol: 0.03 },
+  snap: [
+    { notes: [160, 90], wave: 'square', len: 0.06, vol: 0.04, to: 0.7 },
+    (at) => noise({ len: 0.05, vol: 0.05, type: 'highpass', freq: 2500, to: 1200, at }),
+  ],
+  phew: { notes: [1175, 880], wave: 'sine', len: 0.07, vol: 0.03, to: 0.9 },
+  // The last ten seconds, and the last three.
+  late: { notes: [440], wave: 'triangle', len: 0.05, vol: 0.036 },
+  last: { notes: [659, 659], wave: 'triangle', len: 0.06, vol: 0.05 },
+  good,
+  okay: { notes: [523, 659, 587], wave: 'sine', len: 0.13, vol: 0.039, to: 1.05, hold: 2.5 },
+  bad: { notes: [330, 262, 196], wave: 'triangle', len: 0.2, vol: 0.054, to: 0.8, hold: 1.8 },
+  best: newBest(good, 0.7),
 }
-export function setSound(on) {
-  enabled = on
-  if (on) unlock()
-}
-export function unlock() {
-  if (!enabled) return
-  try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-  } catch {
-    enabled = false
-  }
-}
-const ready = () => enabled && ctx && ctx.state === 'running'
-
-export function sound(name) {
-  if (!ready()) return
-  const cue = cues[name] || cues.tick
-  cue.notes.forEach((f, i) => {
-    const t = ctx.currentTime + i * cue.len * 0.9
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.type = cue.wave
-    osc.frequency.setValueAtTime(f, t)
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(cue.vol, t + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + cue.len)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + cue.len + 0.02)
-  })
-}
-
-// Filtered white noise: `type` and `freq` shape it, `to` sweeps the filter.
-function noise({ len, vol, type = 'bandpass', freq = 1000, to = freq, q = 1, at = 0 }) {
-  if (!ready()) return
-  if (!noiseBuf) {
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const d = noiseBuf.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  }
-  const t = ctx.currentTime + at
-  const src = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain()
-  src.buffer = noiseBuf
-  filter.type = type
-  filter.Q.value = q
-  filter.frequency.setValueAtTime(freq, t)
-  filter.frequency.exponentialRampToValueAtTime(to, t + len)
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, len / 4))
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  src.connect(filter).connect(gain).connect(ctx.destination)
-  src.start(t, Math.random())
-  src.stop(t + len + 0.05)
-}
+export const sound = cuePlayer(cues)
+// The nth lost fish found, and the nth fish home.
+export const chirp = (n) => sound('join' + Math.max(1, Math.min(5, n)))
+export const chime = (n) => sound('home' + Math.max(1, Math.min(6, n)))
 
 // A lunge through the water.
-export const swoosh = () => noise({ len: 0.35, vol: 0.06, type: 'bandpass', freq: 600, to: 2400, q: 0.8 })
-export const bubble = () => noise({ len: 0.12, vol: 0.03, type: 'bandpass', freq: 1400, to: 3000, q: 4 })
+export const swoosh = () => noise({ len: 0.35, vol: 0.087, freq: 600, to: 2400, q: 0.8 })
+export const bubble = () => noise({ len: 0.12, vol: 0.12, freq: 1400, to: 3000, q: 4 })

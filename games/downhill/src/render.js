@@ -1,386 +1,480 @@
-// Draws one frame of the mountain: the snow and the tracks cut into it, gates
-// with flapping flags, trees and rocks and the skier sorted by depth, the
-// chairlift running overhead, the finish arch and its crowd, spray and falling
-// snow, and the live overlays.
-import { R, drawText, textWidth, makeCanvas, ctx2d, textImage, h3 } from './pixel.js'
-import { PAL, pine, rock, shadowBlob, chair, liftX } from './paint.js'
-import { AW, AH, leftAt, rightAt } from './course.js'
-import { HEADINGS, TUCK } from './ski.js'
+// Draws one frame of the mountain: the snow and the tracks cut into it, what's
+// standing on it sorted by depth, the chairlift overhead, spray, wind and falling
+// snow, and on top of it all the things to steer by. Nothing here changes a run.
+import { R, drawText, textWidth, makeCanvas, ctx2d, textImage, h3, BIG } from './pixel.js'
+import { PAL, SNOW, COATS, pine, rock, gatePole, person, watchers, tower, chair, liftX, paintOver } from './paint.js'
+import { AW, AH, FINISH, leftAt, rightAt, surfaceAt } from './course.js'
+import { HEADINGS, TUCK, BRAKE } from './ski.js'
+import { drawSkier } from './skier.js'
 
-let spray = [],
-  floats = [],
-  flakes = null,
-  tracks = null,
-  trackRun = null,
-  trackN = 0,
-  blob = null
-
-export function resetEffects() {
-  spray = []
-  floats = []
-  trackRun = null
-}
-export function floatText(x, y, text, color = '#ffffff') {
-  floats.push({ x, y, text, color, life: 1.4 })
-}
-export function burst(x, y, n = 14) {
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2
-    spray.push({ x, y, vx: Math.cos(a) * (14 + (i % 3) * 8), vy: Math.sin(a) * 10 - 12, life: 0.5 + (i % 4) * 0.1 })
-  }
-}
-
-export function updateEffects(dt, view) {
-  flakes ??= Array.from({ length: 34 }, (_, i) => ({ x: h3(i, 1) * AW, y: h3(i, 2) * AH, v: 6 + h3(i, 3) * 8, w: h3(i, 4) * 6 }))
-  if (!view.reduced) for (const f of flakes) {
-    f.y += f.v * dt
-    f.x += Math.sin(view.now + f.w) * dt * 4
-    if (f.y > AH) {
-      f.y = -2
-      f.x = Math.random() * AW
-    }
-  }
-  const run = view.run
-  if (view.moving && !view.reduced && !run.down && !run.done && !run.air) {
-    // Snow kicked off the outside ski: lots in a skid, a little in a carve.
-    const rate = run.skid > 0.3 ? 70 : Math.abs(run.lean) > 0.02 && run.s > 0.8 ? 14 : 0
-    const want = rate * dt
-    const n = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0)
-    const side = run.lean >= 0 ? -1 : 1 // outside of the turn
-    for (let i = 0; i < n; i++) {
-      const px = -run.hy * side,
-        py = run.hx * side
-      spray.push({ x: run.x + px * 2, y: run.y + py * 2, vx: px * (16 + Math.random() * 18) + run.hx * 10, vy: py * (16 + Math.random() * 18) - 8, life: 0.35 + Math.random() * 0.2 })
-    }
-  }
-  for (const p of spray) {
-    p.life -= dt
-    p.x += p.vx * dt
-    p.y += p.vy * dt
-    p.vy += 40 * dt
-  }
-  spray = spray.filter((p) => p.life > 0).slice(-160)
-  for (const f of floats) {
-    f.life -= dt
-    f.y -= dt * 10
-  }
-  floats = floats.filter((f) => f.life > 0)
-}
-
-// Tracks cut into the snow, stamped as the skier goes.
-function stampTracks(run) {
-  if (!tracks) tracks = makeCanvas(AW, AH)
-  const g = ctx2d(tracks)
-  if (trackRun !== run || run.trail.length < trackN) {
-    g.clearRect(0, 0, AW, AH)
-    trackRun = run
-    trackN = 0
-  }
-  for (; trackN < run.trail.length; trackN++) {
-    const [x, y, hx, hy, flag] = run.trail[trackN]
-    if (flag === 3) continue // in the air
-    const px = -hy,
-      py = hx
-    if (flag === 2) {
-      if (trackN && run.trail[trackN - 1][4] === 2) continue
-      R(g, Math.round(x) - 3, Math.round(y) - 1, 7, 3, 'rgba(150, 170, 210, 0.5)')
-      continue
-    }
-    if (flag === 1) {
-      for (let k = -2; k <= 2; k++) R(g, Math.round(x + px * k), Math.round(y + py * k), 1, 1, 'rgba(170, 190, 225, 0.32)')
-    }
-    R(g, Math.round(x + px * 1.2), Math.round(y + py * 1.2), 1, 1, 'rgba(140, 162, 205, 0.6)')
-    R(g, Math.round(x - px * 1.2), Math.round(y - py * 1.2), 1, 1, 'rgba(140, 162, 205, 0.6)')
-  }
-}
-
-// The skier, from a little above: skis on the snow, body upright over them.
-export function drawSkier(g, sk, jacket, now, alpha = 1) {
-  // In the air the shadow stays on the snow and the skier rises above it.
-  const up = sk.air > 0 ? Math.round(Math.sin(Math.PI * (1 - sk.air / sk.airT)) * sk.airT * 0.35) : 0
-  const x = Math.round(sk.x),
-    y = Math.round(sk.y)
-  g.globalAlpha = alpha
-  blob ??= shadowBlob(7, 3)
-  g.drawImage(blob, x - 3, y - 1)
-  if (up) {
-    sk = { ...sk, y: sk.y - up }
-    return drawSkierBody(g, sk, jacket, now, alpha, x, y - up)
-  }
-  return drawSkierBody(g, sk, jacket, now, alpha, x, y)
-}
-
-function drawSkierBody(g, sk, jacket, now, alpha, x, y) {
-  const dark = '#2a2030'
-  if (sk.down) {
-    // A tangle of skis and a skier face down in the snow.
-    for (let k = -3; k <= 3; k++) {
-      R(g, x + k, y + Math.round(k * 0.6), 1, 1, dark)
-      R(g, x + k, y - Math.round(k * 0.6), 1, 1, dark)
-    }
-    R(g, x - 2, y - 2, 5, 2, jacket)
-    R(g, x + 3, y - 2, 2, 2, '#f1c9a0')
-    if (alpha === 1)
-      for (let k = 0; k < 3; k++) {
-        const a = now * 5 + (k * Math.PI * 2) / 3
-        R(g, Math.round(x + Math.cos(a) * 4), Math.round(y - 6 + Math.sin(a) * 1.5), 1, 1, '#ffd25c')
-      }
-    g.globalAlpha = 1
-    return
-  }
-  const hx = sk.hx,
-    hy = sk.hy,
-    px = -hy,
-    py = hx
-  for (let k = -3; k <= 3; k++)
-    for (const side of [-1, 1]) {
-      const sx = Math.round(sk.x + hx * k + px * side),
-        sy = Math.round(sk.y + hy * k + py * side)
-      R(g, sx, sy, 1, 1, k === 3 ? jacket : dark)
-    }
-  // Lean into the turn: the body shifts toward its inside.
-  const lean = sk.lean > 0.015 ? 1 : sk.lean < -0.015 ? -1 : 0
-  const bx = x + Math.round(px * lean),
-    by = y + Math.round(py * lean)
-  const tuck = sk.stance === TUCK || sk.s > 1.6 ? 1 : 0
-  R(g, bx - 1, by - 2, 1, 2, dark)
-  R(g, bx + 1, by - 2, 1, 2, dark)
-  R(g, bx - 1, by - 5 + tuck, 3, 3, jacket)
-  R(g, bx - 1, by - 5 + tuck, 3, 1, 'rgba(255,255,255,0.35)')
-  R(g, bx, by - 7 + tuck * 2, 2, 2, '#f1c9a0')
-  R(g, bx, by - 7 + tuck * 2, 2, 1, '#2a2030')
-  // Poles trail behind.
-  const tx = Math.round(-hx * 3),
-    ty = Math.round(-hy * 3)
-  R(g, bx - 2 + tx, by - 2 + ty, 1, 1, '#8d97a8')
-  R(g, bx + 2 + tx, by - 2 + ty, 1, 1, '#8d97a8')
-  g.globalAlpha = 1
-}
-
-// A gate: two poles with flags that flap in the wind.
-function drawGate(g, gate, state, now, i) {
-  const col = state === 'miss' ? '#a4adbd' : gate.color === 'red' ? PAL.red : PAL.blue
-  const deep = state === 'miss' ? '#7d8696' : gate.color === 'red' ? PAL.redDark : PAL.blueDark
-  const flap = Math.floor(now * 6 + i * 1.7) % 3
-  for (const [px, dir] of [
-    [gate.x1, -1],
-    [gate.x2, 1],
-  ]) {
-    const x = Math.round(px),
-      top = gate.y - 11
-    R(g, x - 1, gate.y, 3, 1, 'rgba(70, 90, 140, 0.3)')
-    R(g, x, top, 1, 11, col)
-    R(g, x, gate.y - 4, 1, 1, '#ffffff')
-    R(g, x, gate.y - 2, 1, 1, '#ffffff')
-    // The flag: four rows, the middle ones rippling in the wind.
-    R(g, x + dir, top, dir * 4, 1, col)
-    R(g, x + dir, top + 1, dir * (flap === 1 ? 5 : 4), 1, deep)
-    R(g, x + dir, top + 2, dir * (flap === 2 ? 4 : 3), 1, col)
-    R(g, x + dir, top + 3, dir * (flap === 0 ? 1 : 2), 1, deep)
-    if (state === 'ok') R(g, x + dir * 2, top + 1, 1, 1, '#ffffff')
-  }
-}
-
+const INKED = '#17132b'
 const mod = (a, n) => ((a % n) + n) % n
 const sprites = new Map()
 const cached = (key, make) => sprites.get(key) ?? (sprites.set(key, make()), sprites.get(key))
 
-export function draw(g, view) {
-  const { course, ground, run, now } = view
-  g.globalAlpha = 1
-  g.drawImage(ground, 0, 0)
-  stampTracks(run)
-  g.drawImage(tracks, 0, 0)
+// ---------- things that come and go ----------
 
-  // Ice glints twinkle.
+let bits = [], // spray, wind and confetti
+  floats = [],
+  flakes = null,
+  sign = null, // the timing board that pops up at a split
+  shake = 0,
+  struck = [], // each gate as it was passed: { how, side, at }
+  clock = 0
+
+export function resetEffects() {
+  bits = []
+  floats = []
+  struck = []
+  sign = null
+  shake = 0
+  tracked = null
+}
+// Is there anything here that still has to move?
+export const lively = () => bits.length > 0 || floats.length > 0 || !!sign || shake > 0
+
+export function floatText(x, y, text, color = '#ffffff', life = 1.4) {
+  // Two things at once: the older words move up out of the way.
+  let top = y
+  for (const f of [...floats].sort((a, b) => b.y - a.y))
+    if (Math.abs(f.x - x) < 60 && f.y > top - 10 && f.y < top + 10) top = f.y = top - 10
+  floats.push({ x, y, text, color, life })
+}
+export function burst(x, y, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2
+    bits.push({ x, y, vx: Math.cos(a) * (18 + (i % 3) * 12), vy: Math.sin(a) * 14 - 16, life: 0.45 + (i % 4) * 0.12, size: 1 + (i % 3), fall: 50 })
+  }
+}
+export function jolt(n = 3) {
+  shake = n
+}
+// A gate went by: 'clean', 'brushed' (and which pole) or 'missed'.
+export function passGate(i, how, side = 0) {
+  struck[i] = { how, side, at: clock }
+}
+// The timing board at split i: the time, and how that compares.
+export function showSign(course, i, time, gap, right) {
+  sign = { y: course.splits[i], x: right ? 52 : AW - 52, name: 'SPLIT ' + (i + 1), time, gap, life: 2.6 }
+}
+export function confetti() {
+  for (let i = 0; i < 90; i++) bits.push({ x: Math.random() * AW, y: AH - 90 - Math.random() * 60, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 50, life: 1.6 + Math.random() * 1.4, size: 2, fall: 55, color: COATS[i % COATS.length] })
+}
+
+export function updateEffects(dt, view) {
+  clock = view.now
+  flakes ??= Array.from({ length: 30 }, (_, i) => ({ x: h3(i, 1) * AW, y: h3(i, 2) * AH, v: 7 + h3(i, 3) * 9, w: h3(i, 4) * 6 }))
   if (!view.reduced)
-    course.ice.forEach((e, i) => {
-      const t = (now * 0.8 + i * 0.37) % 1
-      if (t < 0.25) {
-        const x = Math.round(e.x - e.rx / 2 + h3(i, Math.floor(now * 0.8)) * e.rx),
-          y = Math.round(e.y - e.ry / 3)
-        const a = t < 0.12 ? 1 : 2
-        R(g, x, y - a, 1, a * 2 + 1, '#ffffff')
-        R(g, x - a, y, a * 2 + 1, 1, '#ffffff')
+    for (const f of flakes) {
+      f.y += f.v * dt
+      f.x += Math.sin(view.now + f.w) * dt * 4
+      if (f.y > AH) {
+        f.y = -2
+        f.x = Math.random() * AW
       }
-    })
-
-
-  // Everything that stands up, far to near.
-  const items = []
-  course.trees.forEach((t) => items.push({ y: t.y, draw: () => g.drawImage(cached('p' + t.look, () => pine(t.look)), t.x - 5, t.y - 14) }))
-  course.rocks.forEach((t) => items.push({ y: t.y, draw: () => g.drawImage(cached('r' + t.r, () => rock(t.r)), t.x - t.r - 1, t.y - t.r - 1) }))
-  course.gates.forEach((gt, i) => items.push({ y: gt.y, draw: () => drawGate(g, gt, run.gates[i], now, i) }))
-  if (view.ghost)
-    items.push({
-      y: view.ghost.y,
-      draw: () => {
-        drawSkier(g, view.ghost, '#9fb0ff', now, 0.5)
-        g.globalAlpha = 0.6
-        drawText(g, 'GHOST', view.ghost.x, view.ghost.y - 15, '#5a6fd6', { center: true })
-        g.globalAlpha = 1
-      },
-    })
-  items.push({ y: run.y, draw: () => drawSkier(g, run, course.jacket, now) })
-  items.sort((a, b) => a.y - b.y)
-  for (const it of items) it.draw()
-
-  crowd(g, view)
-  lift(g, view)
-  finishArch(g, view)
-
-  for (const p of spray) {
-    g.globalAlpha = Math.min(1, p.life * 3)
-    R(g, Math.round(p.x), Math.round(p.y), 1, 1, '#ffffff')
+    }
+  const run = view.run
+  if (view.moving && !view.reduced && !run.down && !run.done && !run.air) kickUp(dt, view, run)
+  for (const p of bits) {
+    p.life -= dt
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    p.vy += (p.fall ?? 40) * dt
   }
-  g.globalAlpha = 1
-  if (!view.reduced) for (const f of flakes) R(g, Math.round(f.x), Math.round(f.y), 1, 1, 'rgba(255,255,255,0.85)')
-
-  if (view.overlays) over(g, view)
+  bits = bits.filter((p) => p.life > 0).slice(-240)
   for (const f of floats) {
-    g.globalAlpha = Math.min(1, f.life * 2)
-    drawText(g, f.text, f.x, f.y, f.color, { outline: '#1b2240', center: true })
+    f.life -= dt
+    if (!view.reduced) f.y -= dt * 9
   }
-  g.globalAlpha = 1
-  if (view.label) banner(g, view.label)
-  if (view.countdown) countdown(g, view.countdown)
+  floats = floats.filter((f) => f.life > 0)
+  shake = view.reduced ? 0 : Math.max(0, shake - dt * 10)
+  if (sign && (sign.life -= dt) <= 0) sign = null
 }
 
-// Spectators packed behind the nets at the finish; they cheer when you're close.
-function crowd(g, view) {
-  const { course, run, now } = view
-  const near = run.y > course.finish - 60
-  const cols = ['#ff5d6c', '#ffd25c', '#3d6bff', '#22c38e', '#b25dff', '#ff9f43']
-  for (let k = 0; k < 18; k++) {
-    const y = course.finish - 18 + (k % 9) * 3 + (k > 8 ? 1 : 0)
-    if (y >= AH - 1) continue
-    const left = k < 9
-    const edge = left ? leftAt(course, y) : rightAt(course, y)
-    const x = Math.round(edge + (left ? -4 - (k % 3) * 3 : 4 + (k % 3) * 3))
-    if (x < 1 || x > AW - 2) continue
-    const hop = near && !view.reduced && Math.floor(now * 8 + k) % 2 === 0 ? 1 : 0
-    R(g, x, y - 3 - hop, 2, 2, cols[k % cols.length])
-    R(g, x, y - 5 - hop, 2, 2, '#f1c9a0')
-    if (hop) R(g, x + (left ? 2 : -1), y - 7, 1, 2, cols[(k + 2) % cols.length])
+// Snow off the edges, by how hard they bite and how fast they go: a line of it in
+// a carve, a fan in a skid, a plume off each ski in a plough, clouds in powder.
+function kickUp(dt, view, run) {
+  const { hx, hy, s } = run
+  const snow = surfaceAt(view.course, run.x, run.y)
+  const outside = run.lean >= 0 ? -1 : 1
+  const px = -hy,
+    py = hx
+  const plough = run.stance === BRAKE && s > 0.5
+  const skid = !plough && run.skid > 0.3
+  const some = (rate, fn) => {
+    const want = rate * dt
+    for (let n = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0); n > 0; n--) fn()
   }
+  const throwSnow = (side, hard, size, on = 0.35) => {
+    const v = hard * (0.6 + Math.random() * 0.8)
+    const back = Math.random() * 5
+    bits.push({
+      x: run.x + px * side * 3 - hx * back,
+      y: run.y + py * side * 3 - hy * back,
+      vx: px * side * v + hx * s * 30 * on,
+      vy: py * side * v + hy * s * 30 * on - 14,
+      life: 0.3 + Math.random() * 0.35,
+      size,
+      color: snow === 'ice' ? '#dffaff' : undefined,
+    })
+  }
+  const bite = Math.abs(run.lean) * s
+  if (skid) some(70 + s * 90, () => throwSnow(outside, 14 + s * 18, 1 + Math.floor(Math.random() * 3), 0.6))
+  else if (plough) some(50 + s * 60, () => throwSnow(Math.random() < 0.5 ? -1 : 1, 14 + s * 9, 1 + Math.floor(Math.random() * 3), 0.8))
+  else if (s > 0.7) some(bite * 900, () => throwSnow(outside, 10 + s * 11, 1 + Math.floor(Math.random() * 2)))
+  if (snow === 'powder') some(40 + s * 40, () => throwSnow(Math.random() < 0.5 ? -1 : 1, 10 + s * 9, 2 + Math.floor(Math.random() * 2)))
+  // The wind goes by in streaks once you're really moving, and more in a tuck.
+  const rush = s - (run.stance === TUCK ? 0.8 : 1.6)
+  if (rush > 0)
+    some(12 + rush * 30, () => {
+      const off = (4 + Math.random() * 9) * (Math.random() < 0.5 ? -1 : 1)
+      bits.push({ x: run.x + px * off + hx * 8, y: run.y - 4 + py * off + hy * 8, vx: -hx * 26, vy: -hy * 26, life: 0.24, wind: [hx * (3 + s * 3), hy * (3 + s * 3)], fall: 0 })
+    })
 }
 
-// The chairlift: cables overhead, towers, chairs going up full and down empty.
-function lift(g, view) {
-  const { course, now } = view
-  const L = (view.lift ??= liftX(course))
-  const cols = ['#ff5d6c', '#ffd25c', '#3d6bff', '#22c38e', '#b25dff']
-  for (let y = 0; y < AH; y++) {
-    R(g, L.x - 2, y, 1, 1, PAL.cable)
-    R(g, L.x + 2, y, 1, 1, PAL.cable)
-    if (y % 2 === 0) R(g, L.x + 4, y, 1, 1, 'rgba(70, 90, 140, 0.15)')
-  }
-  for (let y = 20; y < AH; y += 76) {
-    R(g, L.x, y - 9, 1, 11, PAL.steel)
-    R(g, L.x - 3, y - 9, 7, 1, PAL.steelLight)
-    R(g, L.x + 1, y + 1, 3, 1, 'rgba(70, 90, 140, 0.3)')
-  }
-  const t = view.reduced ? 0 : now * 9
-  for (let k = 0; k < 13; k++) {
-    const up = mod(k * 26 - t, AH + 26) - 10
-    const full = h3(k, 5) < 0.7
-    g.drawImage(cached('c1' + (k % 5) + full, () => chair(full, cols[k % 5])), L.x - 4, Math.round(up))
-    const down = mod(k * 26 + t + 13, AH + 26) - 10
-    g.drawImage(cached('c0', () => chair(false, '')), L.x, Math.round(down))
-  }
-}
+// ---------- tracks ----------
 
-// The finish arch: posts at the nets and a banner that ripples.
-function finishArch(g, view) {
-  const { course, now } = view
-  const y = course.finish,
-    l = Math.round(leftAt(course, y)),
-    rt = Math.round(rightAt(course, y))
-  R(g, l, y - 16, 2, 17, PAL.steel)
-  R(g, rt - 1, y - 16, 2, 17, PAL.steel)
-  const top = y - 18
-  for (let x = l; x <= rt; x++) {
-    const wave = view.reduced ? 0 : Math.round(Math.sin(x / 9 + now * 3) * 0.6)
-    R(g, x, top + wave, 1, 6, (x >> 2) % 2 ? '#1b2240' : '#2c3a73')
-    R(g, x, top + 6 + wave, 1, 1, 'rgba(27, 34, 64, 0.35)')
+let tracks = null,
+  tracked = null, // the run they belong to
+  trackN = 0
+// Cut into the snow as the skier goes: two thin lines in a carve, a scrape where
+// they skidded, a trench in powder and scratches on ice.
+function stampTracks(course, run, upTo) {
+  if (!tracks) tracks = makeCanvas(AW, AH)
+  const g = ctx2d(tracks)
+  if (tracked !== run || upTo < trackN) {
+    g.clearRect(0, 0, AW, AH)
+    tracked = run
+    trackN = 0
   }
-  for (let x = l; x < l + 8; x++) for (let k = 0; k < 6; k++) R(g, x, top + k, 1, 1, (x + k) % 2 ? '#ffffff' : '#1b2240')
-  for (let x = rt - 7; x <= rt; x++) for (let k = 0; k < 6; k++) R(g, x, top + k, 1, 1, (x + k) % 2 ? '#ffffff' : '#1b2240')
-  drawText(g, 'FINISH', (l + rt) / 2, top + 1, '#ffd25c', { center: true })
-}
-
-function dashes(g, pts, color, phase, on = 3, off = 2) {
-  let k = 0
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1],
-      [bx, by] = pts[i]
-    const n = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
-    for (let s = 0; s < n; s++, k++) {
-      if ((((k - phase) % (on + off)) + on + off) % (on + off) >= on) continue
-      R(g, Math.round(ax + ((bx - ax) * s) / n), Math.round(ay + ((by - ay) * s) / n), 1, 1, color)
+  for (; trackN < upTo; trackN++) {
+    const [x, y, hx, hy, flag] = run.trail[trackN]
+    if (flag === 3) continue // in the air
+    const px = -hy,
+      py = hx
+    const last = run.trail[trackN - 1]
+    if (flag === 2) {
+      if (last?.[4] === 2) continue
+      // Where they went down: a churned-up hole.
+      for (let k = 0; k < 26; k++) R(g, Math.round(x - 7 + h3(k, 1) * 14), Math.round(y - 2 + h3(k, 2) * 6), 2, 1, k % 3 ? SNOW[5] : SNOW[0])
+      continue
+    }
+    const snow = surfaceAt(course, x, y)
+    const steps = last ? Math.max(1, Math.round(Math.hypot(x - last[0], y - last[1]))) : 1
+    for (let i = 1; i <= steps; i++) {
+      const tx = last ? last[0] + ((x - last[0]) * i) / steps : x,
+        ty = last ? last[1] + ((y - last[1]) * i) / steps : y
+      if (flag === 1) for (let k = -3; k <= 3; k++) if ((trackN + k) % 3) R(g, Math.round(tx + px * k), Math.round(ty + py * k), 1, 1, snow === 'ice' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(118, 145, 200, 0.4)')
+      for (const side of [-1, 1]) {
+        const ex = Math.round(tx + px * 1.7 * side),
+          ey = Math.round(ty + py * 1.7 * side)
+        if (snow === 'powder') R(g, ex, ey, 2, 2, SNOW[5])
+        R(g, ex, ey, 1, 1, snow === 'ice' ? '#ffffff' : SNOW[6])
+      }
     }
   }
 }
 
-// Drawn on top: gate numbers, the next gate, the skier's momentum.
-function over(g, view) {
+// Once a run's over, its line is drawn over the tracks to show where time went:
+// thick and red where it was losing to the run it's measured against, green where
+// it was gaining. `marks` has a -1, 0 or 1 for each tick (see pace.js).
+let lined = null,
+  lineArt = null
+function traceLine(run, marks) {
+  if (lined === marks) return lineArt
+  lined = marks
+  lineArt = makeCanvas(AW, AH)
+  const g = ctx2d(lineArt)
+  const pass = (fn) =>
+    run.trail.forEach((p, i) => {
+      const from = run.trail[i - 1] || p
+      const n = Math.max(1, Math.round(Math.max(Math.abs(p[0] - from[0]), Math.abs(p[1] - from[1]))))
+      for (let k = 1; k <= n; k++) fn(Math.round(from[0] + ((p[0] - from[0]) * k) / n), Math.round(from[1] + ((p[1] - from[1]) * k) / n), marks[i] || 0)
+    })
+  pass((x, y, m) => (m > 0 ? R(g, x - 2, y - 2, 5, 5, '#ffffff') : R(g, x - 1, y - 1, 4, 4, '#ffffff')))
+  pass((x, y, m) => (m > 0 ? R(g, x - 1, y - 1, 3, 3, '#e0322f') : R(g, x, y, 2, 2, m < 0 ? '#0f9d63' : '#3a5fc4')))
+  for (const ev of run.events) if (ev.type === 'crash') cross(g, Math.round(ev.x), Math.round(ev.y))
+  return lineArt
+}
+function cross(g, x, y, color = '#e0322f') {
+  for (let d = -3; d <= 3; d++) for (const k of [d, -d]) R(g, x + d - 1, y + k - 1, 3, 3, '#ffffff')
+  for (let d = -3; d <= 3; d++) for (const k of [d, -d]) R(g, x + d, y + k, 1, 1, color)
+  for (let d = -2; d <= 2; d++) for (const k of [d, -d]) R(g, x + d + 1, y + k, 1, 1, color)
+}
+
+// ---------- words ----------
+
+// Seven-pixel letters with an outline, for whatever has to be read at speed.
+const words = new Map()
+function bigImage(text, color, outline) {
+  const key = text + color + outline
+  if (words.has(key)) return words.get(key)
+  const rows = [...text].map((ch) => BIG[ch] || BIG['?'])
+  const c = makeCanvas(rows.reduce((n, r) => n + r[0].length + 1, 1), 9)
+  const g = ctx2d(c)
+  const dots = []
+  let x = 1
+  for (const r of rows) {
+    r.forEach((row, y) => [...row].forEach((on, i) => on === '#' && dots.push([x + i, y + 1])))
+    x += r[0].length + 1
+  }
+  if (outline) for (const [a, b] of dots) R(g, a - 1, b - 1, 3, 3, outline)
+  for (const [a, b] of dots) R(g, a, b, 1, 1, color)
+  if (words.size > 200) words.clear()
+  words.set(key, c)
+  return c
+}
+export function bigText(g, text, x, y, color, { outline = null, scale = 1, center = true } = {}) {
+  const img = bigImage(String(text), color, outline)
+  const w = img.width * scale
+  const left = Math.max(1, Math.min(AW - w - 1, Math.round(center ? x - w / 2 : x)))
+  g.drawImage(img, left, Math.round(y) - scale, w, img.height * scale)
+}
+
+// ---------- the frame ----------
+
+let stage = null // what belongs to this course: { course, over, people, lift }
+function setting(course) {
+  if (stage?.course !== course) stage = { course, over: paintOver(course), people: watchers(course), lift: liftX(course) }
+  return stage
+}
+
+export function draw(g, view) {
+  const { course, ground, run, now, at = run } = view
+  const set = setting(course)
+  g.globalAlpha = 1
+  const knock = shake > 0 ? Math.ceil(shake) : 0
+  if (knock) g.setTransform(1, 0, 0, 1, Math.floor(now * 40) % 2 ? knock : -knock, Math.floor(now * 23) % 2 ? 1 : -1)
+  g.drawImage(ground, 0, 0)
+  stampTracks(course, run, Math.max(0, run.trail.length - (view.moving ? 1 : 0)))
+  g.drawImage(tracks, 0, 0)
+  if (view.marks) g.drawImage(traceLine(run, view.marks), 0, 0)
+
+  // Ice glints twinkle.
+  course.ice.forEach((e, i) => {
+    const t = view.reduced ? 0.05 : (now * 0.8 + i * 0.37) % 1
+    if (t >= 0.25) return
+    const x = Math.round(e.x - e.rx / 2 + h3(i, view.reduced ? 0 : Math.floor(now * 0.8)) * e.rx),
+      y = Math.round(e.y - e.ry / 3),
+      a = t < 0.12 ? 1 : 2
+    R(g, x, y - a, 1, a * 2 + 1, '#ffffff')
+    R(g, x - a, y, a * 2 + 1, 1, '#ffffff')
+  })
+  course.gates.forEach((gt, i) => gateMark(g, gt, run.gates[i], view))
+
+  // Everything that stands up, far to near.
+  const items = []
+  for (const t of course.trees) items.push([t.y, () => stand(g, pine(t.look), t.x, t.y)])
+  for (const t of course.rocks) items.push([t.y, () => stand(g, cached('rock' + t.r, () => rock(t.r)), t.x, t.y)])
+  course.gates.forEach((gt, i) => items.push([gt.y, () => drawGate(g, gt, run.gates[i], i, view)]))
+  // People on their feet as you come past, and for a while after the finish.
+  for (const p of set.people) {
+    const hop = !view.done ? view.moving && Math.abs(p.y - run.y) < 34 : view.cheering
+    const up = hop && (view.reduced || Math.floor(now * 7 + p.k) % 2 === 0)
+    items.push([p.y, () => g.drawImage(person(p.k, up), p.x - 3, p.y - 8 - (up ? 1 : 0))])
+  }
+  for (const x of [Math.round(leftAt(course, FINISH)) - 2, Math.round(rightAt(course, FINISH)) + 2])
+    items.push([FINISH, () => g.drawImage(cached('tower', tower), x - 3, FINISH - 19)])
+  if (view.ghost)
+    items.push([
+      view.ghost.y - 0.1,
+      () => {
+        g.globalAlpha = 0.55
+        drawSkier(g, view.ghost, '#8ea2ff', now, { still: view.reduced })
+        g.globalAlpha = 0.85
+        // At the start they're in the doorway, right under the sign.
+        if (view.ghost.y > 34) drawText(g, view.ghost.name, view.ghost.x, view.ghost.y - 19, '#3f56c4', { outline: '#ffffff', center: true })
+        g.globalAlpha = 1
+      },
+    ])
+  items.push([at.y, () => drawSkier(g, at, course.jacket, now, { doing: view.doing, still: view.reduced })])
+  items.sort((a, b) => a[0] - b[0])
+  for (const [, paint] of items) paint()
+
+  lift(g, set, view)
+  crowd(g, view)
+  if (view.lamps != null) lamps(g, course, view.lamps)
+
+  for (const p of bits) {
+    g.globalAlpha = Math.min(1, p.life * (p.wind ? 5 : 4))
+    if (p.wind) streak(g, p)
+    else if (p.color) R(g, Math.round(p.x), Math.round(p.y), p.size, 1 + (p.size > 1 && Math.floor(p.life * 8) % 2), p.color)
+    else {
+      const x = Math.round(p.x),
+        y = Math.round(p.y)
+      // White on white needs a shadow to be seen by.
+      R(g, x, y + 1, p.size, p.size, SNOW[p.size > 1 ? 5 : 6])
+      R(g, x, y, p.size, Math.max(1, p.size - (p.size > 2 ? 1 : 0)), '#ffffff')
+    }
+  }
+  g.globalAlpha = 1
+  if (!view.reduced) for (const f of flakes) R(g, Math.round(f.x), Math.round(f.y), 1, 1, '#ffffff')
+
+  over(g, view, at)
+  for (const f of floats) {
+    g.globalAlpha = Math.min(1, f.life * 3)
+    bigText(g, f.text, f.x, f.y, f.color, { outline: INKED })
+  }
+  g.globalAlpha = 1
+  if (sign) timingBoard(g)
+  if (knock) g.setTransform(1, 0, 0, 1, 0, 0)
+  if (view.label) banner(g, view.label)
+  if (view.countdown) countdown(g, course, view.countdown)
+}
+
+const stand = (g, sprite, x, y) => g.drawImage(sprite, x - sprite.foot[0], y - sprite.foot[1])
+
+function streak(g, p) {
+  const [dx, dy] = p.wind
+  const n = Math.max(1, Math.round(Math.hypot(dx, dy)))
+  for (let i = 0; i < n; i++) R(g, Math.round(p.x - (dx * i) / n), Math.round(p.y - (dy * i) / n), 1, 1, i < n / 2 ? '#ffffff' : '#7f9fdc')
+}
+
+// A gate: two poles with their panels flapping. Knock one and it springs back.
+function drawGate(g, gt, state, i, view) {
+  const hit = struck[i]
+  const since = hit ? view.now - hit.at : 9
+  const flap = view.reduced ? 0 : Math.floor(view.now * 6 + i * 1.7) % 3
+  for (const [x, side] of [[gt.x1, -1], [gt.x2, 1]]) {
+    const p = gatePole(gt.color, state, flap, side)
+    const bend = hit?.how === 'brushed' && hit.side === side && since < 0.9 && !view.reduced ? Math.cos(since * 22) * 7 * (1 - since / 0.9) * side : 0
+    if (Math.abs(bend) < 0.5) g.drawImage(p, x - 6, gt.y - 13)
+    else for (let r = 0; r < 14; r++) g.drawImage(p, 0, r, 13, 1, x - 6 + Math.round((bend * (13 - r)) / 13), gt.y - 13 + r, 13, 1)
+  }
+}
+
+// What's marked on the snow of each gate: its number until you reach it, then a
+// green tick or a red cross and the ten seconds it cost.
+const TICK = ['.......#', '......##', '#....##.', '##..##..', '.####...', '..##....']
+export function gateMark(g, gt, state, view) {
+  if (!state) return
+  const x = Math.round(gt.x),
+    y = gt.y + 3
+  const lit = state === 'ok' ? '#0f9d63' : '#e0322f'
+  for (let k = gt.x1 + 1; k < gt.x2; k++) R(g, k, gt.y, 1, 1, lit)
+  if (state === 'ok') {
+    TICK.forEach((row, r) => [...row].forEach((on, c) => on === '#' && R(g, x - 5 + c, y - 1 + r, 3, 3, '#ffffff')))
+    TICK.forEach((row, r) => [...row].forEach((on, c) => on === '#' && R(g, x - 4 + c, y + r, 1, 1, lit)))
+  } else bigText(g, '+10', x, y, '#ffffff', { outline: lit })
+}
+
+// Overhead: the lift's cables and towers, with chairs going up full and down empty.
+function lift(g, set, view) {
+  g.drawImage(set.over, 0, 0)
+  const t = view.reduced ? 0 : view.now * 9
+  for (let k = 0; k < 13; k++) {
+    const up = mod(k * 26 - t, AH + 26) - 10,
+      down = mod(k * 26 + t + 13, AH + 26) - 10
+    const full = h3(k, 5) < 0.7
+    g.drawImage(cached('chair' + (k % 5) + full, () => chair(full, COATS[k % 5])), set.lift.x - 4, Math.round(up))
+    g.drawImage(cached('chair', () => chair(false, '')), set.lift.x, Math.round(down))
+  }
+}
+
+// The crowd along the bottom, backs to us. They bounce as you come in.
+function crowd(g, view) {
+  const wild = view.cheering || (view.moving && view.run.y > FINISH - 60)
+  for (let k = 0; k * 6 < AW + 4; k++) {
+    const x = k * 6 + Math.floor(h3(k, 7) * 3) - 2
+    const up = wild && (view.reduced ? k % 2 === 0 : Math.floor(view.now * 8 + h3(k, 8) * 5) % 2 === 0)
+    g.drawImage(person(k + Math.floor(h3(k, 9) * 20), up && k % 3 !== 0, true), x, AH - 5 - (up ? 2 : 0) + Math.floor(h3(k, 6) * 2))
+  }
+}
+
+// The three lamps on the start house, lit one by one and then all green.
+function lamps(g, course, n) {
+  for (let k = 0; k < 3; k++) {
+    const x = course.start[0] - 7 + k * 6
+    R(g, x - 1, 0, 5, 5, INKED)
+    R(g, x, 1, 3, 3, n > 3 ? '#3ce08f' : k < n ? '#ff4a5c' : '#4a4460')
+    if (k < n || n > 3) R(g, x, 1, 1, 1, '#ffffff')
+  }
+}
+
+// ---------- drawn on top ----------
+
+function over(g, view, at) {
   const { course, run, now } = view
   if (!view.planning && !view.live) return
   const next = run.gates.findIndex((s) => s == null)
   course.gates.forEach((gt, i) => {
-    if (run.gates[i] != null || (!view.planning && i !== next)) return
-    drawText(g, String(i + 1), gt.x, gt.y + 3, i === next ? '#1b2240' : '#8b9bc0', { outline: '#ffffff', center: true })
+    if (run.gates[i] == null) bigText(g, String(i + 1), gt.x + 0.5, gt.y + 3, i === next ? '#1b2240' : '#6f86bd', { outline: '#ffffff' })
   })
   if (next >= 0) {
     // Chevrons dropping through the next gate.
     const gt = course.gates[next]
-    const bob = Math.floor(now * 4) % 3
-    for (let k = 0; k < 2; k++) {
-      const y = gt.y - 11 + k * 3 + bob
-      for (let d = -2; d <= 2; d++) R(g, gt.x + d, y + (2 - Math.abs(d)), 1, 1, k ? '#1b2240' : 'rgba(27,34,64,0.45)')
-    }
+    const bob = view.reduced ? 1 : Math.floor(now * 5) % 3
+    for (let k = 0; k < 2; k++)
+      for (let d = -3; d <= 3; d++) R(g, gt.x + d, gt.y - 13 + k * 4 + bob + (3 - Math.abs(d)), 1, 2, k ? '#1b2240' : '#5f74ac')
   }
-  // Which way you're going and how fast.
-  if (!run.down) {
-    const len = 4 + run.s * 6
-    const ex = run.x + run.hx * len,
-      ey = run.y + run.hy * len
-    dashes(g, [[run.x + run.hx * 4, run.y + run.hy * 4], [ex, ey]], '#ff7a3c', 0, 9, 0)
-    const px = -run.hy,
-      py = run.hx
-    R(g, Math.round(ex - run.hx * 2 + px * 1.5), Math.round(ey - run.hy * 2 + py * 1.5), 1, 1, '#ff7a3c')
-    R(g, Math.round(ex - run.hx * 2 - px * 1.5), Math.round(ey - run.hy * 2 - py * 1.5), 1, 1, '#ff7a3c')
-  }
-  // Where you're steering: a notch at the end of a short line.
-  if (!run.down && view.want != null && !view.planning) {
-    const [wx, wy] = HEADINGS[view.want]
-    const ex = run.x + wx * 16,
-      ey = run.y + wy * 16
-    R(g, Math.round(ex) - 1, Math.round(ey) - 1, 3, 3, '#1b2240')
-    R(g, Math.round(ex), Math.round(ey), 1, 1, '#ffd25c')
-  }
+  if (view.path?.length) steering(g, view, at)
   if (view.planning) {
-    const r = 7 + Math.round(Math.sin(now * 5) + 1)
-    for (let k = 0; k < 24; k++) {
-      if (k % 4 >= 2) continue
-      const a = (k / 24) * Math.PI * 2
-      R(g, Math.round(run.x + Math.cos(a) * r), Math.round(run.y - 3 + Math.sin(a) * r * 0.85), 1, 1, '#ff7a3c')
+    // Here you are.
+    const r = 9 + (view.reduced ? 0 : Math.round(Math.sin(now * 5)))
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const x = Math.round(run.x + sx * r),
+        y = Math.round(run.y - 2 + sy * r)
+      R(g, sx < 0 ? x : x - 3, y, 4, 1, '#ff6a1f')
+      R(g, x, sy < 0 ? y : y - 3, 1, 4, '#ff6a1f')
     }
   }
+}
+
+// Where the skis will take you in the next half second if you change nothing: on
+// ice or in a tuck you can see the turn coming out wide. A cross means a fall.
+function steering(g, view, at) {
+  const { path, fall, run } = view
+  const show = []
+  for (const p of path) if (Math.hypot(p[0] - (show.length ? show[show.length - 1][0] : at.x), p[1] - (show.length ? show[show.length - 1][1] : at.y)) > (show.length ? 5 : 7)) show.push(p)
+  for (const [x, y] of show) {
+    R(g, Math.round(x) - 1, Math.round(y) - 1, 3, 3, '#ffffff')
+    R(g, Math.round(x) - 1, Math.round(y) - 1, 2, 2, fall ? '#e0322f' : '#ff6a1f')
+  }
+  if (fall) return cross(g, Math.round(fall[0]), Math.round(fall[1]))
+  // The way you've asked them to point, until they get round to it.
+  const [wx, wy] = HEADINGS[view.want ?? run.want]
+  if (wx * run.hx + wy * run.hy > 0.995) return
+  const x = Math.round(at.x + wx * 18),
+    y = Math.round(at.y + wy * 18)
+  R(g, x - 2, y - 2, 5, 5, INKED)
+  R(g, x - 1, y - 1, 3, 3, '#ffd25c')
+}
+
+function timingBoard(g) {
+  const lines = sign.gap == null ? 1 : 2
+  const w = 64,
+    h = 12 + lines * 10
+  const x = Math.round(sign.x - w / 2),
+    y = Math.max(2, sign.y - h - 3)
+  R(g, x - 1, y - 1, w + 2, h + 2, '#ffffff')
+  R(g, x, y, w, h, INKED)
+  R(g, x + 1, y + 1, w - 2, h - 2, '#1e2a56')
+  drawText(g, sign.name, sign.x, y + 3, '#9fd0ff', { center: true })
+  bigText(g, sign.time, sign.x, y + 10, '#ffffff')
+  if (sign.gap != null) bigText(g, sign.gap.text, sign.x, y + 20, sign.gap.ahead ? '#5cf0b0' : '#ff9aa4')
 }
 
 function banner(g, label) {
-  const w = textWidth(label.text) + 8
+  if (label.big) {
+    // The time, as large as it goes, as you cross the line.
+    bigText(g, label.text, AW / 2, 118, label.color || '#ffffff', { outline: INKED, scale: 4 })
+    if (label.sub) bigText(g, label.sub, AW / 2, 154, label.subColor || '#ffffff', { outline: INKED })
+    return
+  }
+  const w = bigImage(label.text, label.color || '#ffffff', null).width + 10
   const x = Math.round(AW / 2 - w / 2)
-  R(g, x, 26, w, 11, '#1b2240')
-  R(g, x + 1, 27, w - 2, 9, label.bg || '#2c3a73')
-  drawText(g, label.text, AW / 2, 29, label.color || '#ffffff', { center: true })
+  R(g, x - 1, 27, w + 2, 15, '#ffffff')
+  R(g, x, 28, w, 13, INKED)
+  R(g, x + 1, 29, w - 2, 11, label.bg || '#2c3a73')
+  bigText(g, label.text, AW / 2, 31, label.color || '#ffffff')
 }
 
-function countdown(g, text) {
-  const img = textImage(text, text === 'GO!' ? '#22c38e' : '#ffd25c', '#1b2240')
+// Beside the start house, where you're already looking.
+function countdown(g, course, text) {
+  const sx = course.start[0]
+  const img = textImage(text, text === 'GO!' ? '#17a865' : '#1b2240', '#ffffff')
   const s = 4
-  g.drawImage(img, Math.round(AW / 2 - (img.width * s) / 2), Math.round(AH / 2 - 40 - (img.height * s) / 2), img.width * s, img.height * s)
+  g.drawImage(img, Math.round(sx + (sx < AW / 2 ? 40 : -40) - (img.width * s) / 2), 2, img.width * s, img.height * s)
 }
 
-export { AW, AH }
+export { AW, AH, PAL }

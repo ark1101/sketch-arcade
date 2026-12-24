@@ -1,6 +1,6 @@
 // A wing's run as an animated GIF, sped up, with a title at the start and the
 // outcome at the end.
-import { drawScene } from './render.js'
+import { drawScene, footprints } from './render.js'
 import { AW, AH, INK, R, makeCanvas, textImage, textWidth } from './pixel.js'
 import { GifWriter, palette, mapper } from './gif.js'
 
@@ -36,18 +36,13 @@ export async function makeClip({ wing, run, score, title, onProgress }) {
       f = run.frames[i],
       t = f.t,
       last = k === picks.length - 1
-    const trail = []
-    if (i > 0) {
-      for (let j = 0; j <= i; j += 3) trail.push(run.frames[j].thief)
-      trail.push(f.thief)
-    }
     drawScene(g, {
       wing,
       frame: f,
       prev: run.frames[Math.max(0, i - 3)],
       time: t,
       now: t,
-      trail,
+      prints: footprints(run),
       rings: steps.filter((e) => e.t <= t && t - e.t < 0.6 * SPEED).map((e) => ({ x: e.x, y: e.y, age: (t - e.t) / SPEED })),
       pops: grabs
         .filter((e) => e.t <= t && t - e.t < 1.2 * SPEED)

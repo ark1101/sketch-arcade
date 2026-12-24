@@ -1,201 +1,222 @@
-// Draws one frame of the reef: light rippling over the sand, kelp swaying,
-// the silver shoals swirling round their loops, the anemone waving, the lost
-// fish waiting, the line of minnows, the barracuda on its beat (tensing, then
-// lunging), morays snapping out of their holes, bubbles, and the overlays you
-// plan with.
+// Draws one frame of the reef, quietest things first: the painted bottom and
+// the light on it, kelp and home, then what you play by. Three rules keep it
+// readable: the family is orange and you have the pale edge; anything striped
+// red will hurt you, and the stripes stop exactly where the danger does; a
+// fish that can't be seen goes dim with a green edge, and so does its cover.
 import { R, drawText, textWidth, makeCanvas, ctx2d, h3 } from './pixel.js'
 import { PAL } from './paint.js'
-import { AW, AH, MORAY_R, SENSE_R, SHOAL_R, TURTLE_R, shoalAt, turtleAt } from './reef.js'
-import { DART_COOL } from './swim.js'
+import { AW, AH, MORAY_R, SENSE_R, SHOAL_R, TURTLE_R, HOME_R, shoalAt, turtleAt } from './reef.js'
+import { DART_COOL, hidden } from './swim.js'
+import { ripples, sun, plankton, rising, kelp } from './water.js'
+import { INK, sprite, shadowOf, sign, bubbleRing, bigText } from './sprites.js'
+import { drawEffects, drawWords, shove } from './effects.js'
 
-let floats = [],
-  bits = [],
-  caustics = null
+const MINT = '#9dffd8'
+const BITE = 6 // how near a barracuda's jaws have to get (swim.js)
 
-export function resetEffects() {
-  floats = []
-  bits = []
+// ---------- lines and rings ----------
+
+export function dashes(g, pts, color, phase, on = 3, off = 2) {
+  let k = 0
+  g.fillStyle = color
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1],
+      [bx, by] = pts[i]
+    const n = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
+    for (let s = 0; s < n; s++, k++) {
+      if ((((k - phase) % (on + off)) + on + off) % (on + off) >= on) continue
+      g.fillRect(Math.round(ax + ((bx - ax) * s) / n), Math.round(ay + ((by - ay) * s) / n), 1, 1)
+    }
+  }
 }
-export function floatText(x, y, text, color = '#ffffff') {
-  floats.push({ x, y, text, color, life: 1.3 })
-}
-export function burst(x, y, color, n = 8) {
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2
-    bits.push({ x, y, vx: Math.cos(a) * 18, vy: Math.sin(a) * 18, color, life: 0.5 })
+export function ring(g, cx, cy, r, color, gap = 0, spin = 0) {
+  g.fillStyle = color
+  const n = Math.max(20, Math.round(r * 6.4))
+  for (let k = 0; k <= n; k++) {
+    if (gap && k % (gap * 2) >= gap) continue
+    const a = spin + (Math.PI * 2 * k) / n
+    g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1)
   }
 }
 
-export function updateEffects(dt) {
-  for (const b of bits) {
-    b.x += b.vx * dt
-    b.y += b.vy * dt
-    b.vx *= 0.9
-    b.vy *= 0.9
-    b.life -= dt
-  }
-  bits = bits.filter((b) => b.life > 0).slice(-120)
-  for (const f of floats) {
-    f.life -= dt
-    f.y -= dt * 10
-  }
-  floats = floats.filter((f) => f.life > 0)
-}
+// ---------- where it isn't safe ----------
 
-// Light rippling on the sand: a few frames of a soft net of bright lines.
-function makeCaustics() {
-  const frames = []
-  for (let k = 0; k < 8; k++) {
-    const c = makeCanvas(AW, AH)
+// A disc, or the half of one ahead of a barracuda, in thin red stripes with a
+// firm edge. `hot` is for when somebody's in it, or about to be.
+const zones = new Map()
+export function zone(r, turn, hot) {
+  const key = r + '/' + turn + '/' + hot
+  let c = zones.get(key)
+  if (c) return c
+  const n = r * 2 + 1
+  c = makeCanvas(n, n)
+  const g = ctx2d(c)
+  const a = ((turn ?? 0) / 48) * Math.PI * 2
+  const fx = Math.cos(a),
+    fy = Math.sin(a)
+  for (let y = -r; y <= r; y++)
+    for (let x = -r; x <= r; x++) {
+      const d = Math.hypot(x, y)
+      const ahead = turn == null ? 1 : x * fx + y * fy
+      if (d > r || ahead <= 0) continue
+      let col = `rgba(255, 74, 92, ${hot ? 0.2 : 0.1})`
+      if (d > r - 1.3) col = hot ? '#ffd0cc' : 'rgba(255, 138, 128, 0.85)'
+      else if ((((x + y) % 6) + 6) % 6 === 0) col = `rgba(255, 128, 124, ${hot ? 0.6 : 0.34})`
+      R(g, x + r, y + r, 1, 1, col)
+    }
+  zones.set(key, c)
+  return c
+}
+// A solid disc, to cut cover out of a barracuda's sight.
+const discs = new Map()
+function disc(r) {
+  let c = discs.get(r)
+  if (!c) {
+    c = makeCanvas(r * 2 + 1, r * 2 + 1)
     const g = ctx2d(c)
-    g.fillStyle = 'rgba(220, 255, 255, 0.16)'
-    const t = (k / 8) * Math.PI * 2
-    for (let y = 0; y < AH; y += 1)
-      for (let x = 0; x < AW; x += 1) {
-        const v = Math.sin(x * 0.11 + t + Math.sin(y * 0.07 + t) * 1.5) + Math.sin(y * 0.13 - t + Math.sin(x * 0.05 - t) * 1.5)
-        if (v > 1.45 && v < 1.75) g.fillRect(x, y, 1, 1)
-      }
-    frames.push(c)
+    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y < r * r) R(g, x + r, y + r, 1, 1, '#04283c')
+    discs.set(r, c)
   }
-  return frames
+  return c
+}
+let scratch = null
+function danger(g, x, y, r, turn, hot, cover) {
+  x = Math.round(x)
+  y = Math.round(y)
+  const z = zone(r, turn, hot)
+  const holes = cover.filter((c) => Math.hypot(c.x - x, c.y - y) < c.r + r)
+  if (!holes.length) return g.drawImage(z, x - r, y - r)
+  scratch ??= ctx2d(makeCanvas(SENSE_R * 2 + 1, SENSE_R * 2 + 1))
+  scratch.globalCompositeOperation = 'source-over'
+  scratch.clearRect(0, 0, SENSE_R * 2 + 1, SENSE_R * 2 + 1)
+  scratch.drawImage(z, 0, 0)
+  scratch.globalCompositeOperation = 'destination-out'
+  for (const c of holes) scratch.drawImage(disc(c.r), Math.round(c.x) - c.r - x + r, Math.round(c.y) - c.r - y + r)
+  g.drawImage(scratch.canvas, x - r, y - r)
 }
 
-// A fish at any angle, head at (x, y), facing (dx, dy).
-export function fish(g, x, y, dx, dy, len, body, dark, light, wag = 0) {
-  const nx = -dy,
-    ny = dx
-  for (let i = 0; i <= len; i++) {
-    const t = i / len
-    const w = t < 0.25 ? 1 : t < 0.75 ? 1.4 : 0.6
-    const sway = wag * t * t
-    const cx = x - dx * i + nx * sway,
-      cy = y - dy * i + ny * sway
-    for (let s = -w; s <= w; s += 1) R(g, Math.round(cx + nx * s), Math.round(cy + ny * s), 1, 1, s > 0.5 ? dark : s < -0.5 ? light : body)
-  }
-  // Tail fin.
-  const tx = x - dx * (len + 1) + nx * wag,
-    ty = y - dy * (len + 1) + ny * wag
-  R(g, Math.round(tx + nx * 1.5), Math.round(ty + ny * 1.5), 1, 1, dark)
-  R(g, Math.round(tx - nx * 1.5), Math.round(ty - ny * 1.5), 1, 1, dark)
-  R(g, Math.round(tx - dx), Math.round(ty - dy), 1, 1, body)
-  // Eye.
-  R(g, Math.round(x - dx + nx * 0.6), Math.round(y - dy + ny * 0.6), 1, 1, PAL.ink)
+// Where a lunge will go: straight at the fish it has picked, jaws and all. Anyone
+// in the lane is in the way.
+function lane(g, ax, ay, bx, by, now) {
+  const len = Math.hypot(bx - ax, by - ay) || 1
+  const dx = (bx - ax) / len,
+    dy = (by - ay) / len
+  const run = Math.floor(now * 30)
+  for (let y = Math.floor(Math.min(ay, by)) - BITE; y <= Math.max(ay, by) + BITE; y++)
+    for (let x = Math.floor(Math.min(ax, bx)) - BITE; x <= Math.max(ax, bx) + BITE; x++) {
+      const u = (x - ax) * dx + (y - ay) * dy,
+        v = Math.abs((x - ax) * dy - (y - ay) * dx)
+      const d = u < 0 ? 99 : u > len ? Math.hypot(x - bx, y - by) : v
+      if (d > BITE) continue
+      // Arrows running down it.
+      const hot = (((u + v - run) % 9) + 9) % 9 < 3
+      R(g, x, y, 1, 1, d > BITE - 1.2 ? '#ffd0cc' : hot ? 'rgba(255, 92, 104, 0.85)' : 'rgba(255, 74, 92, 0.3)')
+    }
 }
+
+// Which way, in 48ths of a turn.
+const turn48 = (dx, dy) => (Math.round((Math.atan2(dy, dx) / (Math.PI * 2)) * 48) + 48) % 48
+
+// ---------- the animals ----------
 
 function barracuda(g, c, now) {
-  const len = 18
-  let dx = c.dx,
-    dy = c.dy
-  const m = Math.sqrt(dx * dx + dy * dy) || 1
-  dx /= m
-  dy /= m
-  const nx = -dy,
-    ny = dx
-  const shake = c.state === 'windup' ? (Math.floor(now * 30) % 2) - 0.5 : 0
-  const wag = c.state === 'lunge' ? 0 : Math.sin(now * 6) * 1.2
-  R(g, Math.round(c.x - dx * 9) - 8, Math.round(c.y - dy * 9) + 6, 16, 2, 'rgba(10, 30, 50, 0.25)')
-  for (let i = 0; i <= len; i++) {
-    const t = i / len
-    const w = t < 0.12 ? 0.4 : t < 0.8 ? 1.3 : 0.6
-    const sway = wag * t * t
-    const cx = c.x + shake * nx - dx * i + nx * sway,
-      cy = c.y + shake * ny - dy * i + ny * sway
-    for (let s = -w; s <= w; s += 1) {
-      let col = s > 0.5 ? PAL.cudaD : s < -0.5 ? PAL.cudaL : PAL.cuda
-      if (i % 4 === 2 && s >= 0 && t > 0.2 && t < 0.8) col = PAL.cudaD
-      R(g, Math.round(cx + nx * s), Math.round(cy + ny * s), 1, 1, col)
-    }
-  }
-  const tx = c.x - dx * (len + 1) + nx * wag,
-    ty = c.y - dy * (len + 1) + ny * wag
-  for (const s of [-2, -1, 1, 2]) R(g, Math.round(tx + nx * s - dx * Math.abs(s)), Math.round(ty + ny * s - dy * Math.abs(s)), 1, 1, '#e8d04a')
-  R(g, Math.round(c.x - dx * 2 + nx * 0.6), Math.round(c.y - dy * 2 + ny * 0.6), 1, 1, PAL.ink)
-  // Teeth when it's going for you.
-  if (c.state === 'windup' || c.state === 'lunge') R(g, Math.round(c.x), Math.round(c.y), 1, 1, '#ffffff')
+  const m = Math.hypot(c.dx, c.dy) || 1
+  const dx = c.dx / m,
+    dy = c.dy / m
+  const kind = c.state === 'windup' ? 'cudaOpen' : c.state === 'lunge' ? 'cudaLunge' : c.state === 'rest' ? 'cudaTired' : 'cuda'
+  const wag = c.state === 'windup' ? now * 24 : c.state === 'lunge' ? 1 : now * 4
+  if (c.state === 'lunge')
+    for (const s of [-3, 0, 3]) dashes(g, [[c.x - dx * 26 - dy * s, c.y - dy * 26 + dx * s], [c.x - dx * (44 - Math.abs(s) * 3) - dy * s, c.y - dy * (44 - Math.abs(s) * 3) + dx * s]], 'rgba(230, 250, 255, 0.7)', 0, 5, 2)
+  shadowOf(g, kind, c.x, c.y, dx, dy, wag, 7)
+  sprite(g, kind, c.x, c.y, dx, dy, wag)
 }
 
-function moray(g, hole, e, prey, now) {
-  // The hole in the coral.
-  R(g, hole.x - 3, hole.y - 2, 6, 4, '#1a1420')
-  R(g, hole.x - 2, hole.y - 3, 4, 1, '#1a1420')
-  let out = 0
-  if (e.state === 'idle') out = 1 + (Math.floor(now * 1.5 + hole.x) % 4 === 0 ? 1 : 0)
-  else if (e.state === 'windup') out = 4
-  else if (e.state === 'strike') out = MORAY_R - 2
-  else out = 0
-  if (!out) return
+// The eel in its hole: eyes and nose while it waits, right out with its mouth
+// open just before it strikes, and only the dark hole while it gets over it.
+function moray(g, at0, e, line, now) {
+  const hole = { x: Math.round(at0.x), y: Math.round(at0.y), face: at0.face }
+  for (let y = -5; y <= 5; y++)
+    for (let x = -6; x <= 6; x++) {
+      const d = (x * x) / 36 + (y * y) / 25
+      if (d <= 1) R(g, hole.x + x, hole.y + y, 1, 1, d > 0.66 ? (y < 0 ? PAL.rockL : PAL.rockD) : '#08101f')
+    }
+  if (e.state === 'rest') {
+    // Two eyes, closed.
+    if (Math.floor(now * 2) % 6) for (const s of [-3, 1]) R(g, hole.x + s, hole.y, 2, 1, '#5d7a45')
+    return
+  }
+  let near = null,
+    nd = 40
+  for (const m of line) {
+    const d = Math.hypot(m.x - hole.x, m.y - hole.y)
+    if (d < nd) [near, nd] = [m, d]
+  }
   let dx = hole.face,
     dy = 0
-  if (e.state === 'strike' && prey) {
-    const ex = prey.x - hole.x,
-      ey = prey.y - hole.y
-    const d = Math.sqrt(ex * ex + ey * ey) || 1
-    dx = ex / d
-    dy = ey / d
+  if (near) {
+    dx = (near.x - hole.x) / (nd || 1)
+    dy = (near.y - hole.y) / (nd || 1)
   }
-  const nx = -dy,
-    ny = dx
-  for (let i = 0; i <= out; i++) {
-    const x = hole.x + dx * i + nx * Math.sin(i * 0.6) * (e.state === 'strike' ? 0.5 : 0),
-      y = hole.y + dy * i + ny * Math.sin(i * 0.6) * (e.state === 'strike' ? 0.5 : 0)
-    R(g, Math.round(x + nx), Math.round(y + ny), 1, 1, PAL.eelD)
-    R(g, Math.round(x), Math.round(y), 1, 1, i % 3 ? PAL.eel : PAL.eelL)
-    R(g, Math.round(x - nx), Math.round(y - ny), 1, 1, PAL.eel)
+  const reach = e.state === 'strike' ? Math.min(nd, MORAY_R + 1) * Math.min(1, e.t / 5) : e.state === 'windup' ? 9 : near ? 5 : 3 + (Math.floor(now * 1.4 + hole.x) % 3 === 0 ? 1 : 0)
+  const open = e.state === 'windup' || e.state === 'strike'
+  const at = (i, r, col) => {
+    const bend = Math.sin(i * 0.55 + now * 5) * Math.min(1.4, i * 0.2)
+    const x = Math.round(hole.x + dx * i - dy * bend),
+      y = Math.round(hole.y + dy * i + dx * bend)
+    R(g, x - r, y - r + 1, r * 2 + 1, r * 2 - 1, col)
+    R(g, x - r + 1, y - r, r * 2 - 1, r * 2 + 1, col)
   }
-  const hx = hole.x + dx * out,
-    hy = hole.y + dy * out
-  R(g, Math.round(hx + nx), Math.round(hy + ny), 1, 1, '#ffe14a')
-  if (e.state !== 'idle') {
-    // Jaws open.
-    R(g, Math.round(hx + dx + nx * 1.5), Math.round(hy + dy + ny * 1.5), 1, 1, PAL.eelD)
-    R(g, Math.round(hx + dx - nx * 1.5), Math.round(hy + dy - ny * 1.5), 1, 1, PAL.eelD)
-    R(g, Math.round(hx + dx), Math.round(hy + dy), 1, 1, '#c2405f')
+  for (let i = 0; i <= reach; i++) at(i, 3, INK)
+  for (let i = 0; i <= reach; i++) at(i, 2, i % 4 < 2 ? PAL.eel : PAL.eelL)
+  // Its head, a size up, with the jaws either side of where it's going.
+  const hx = hole.x + dx * reach,
+    hy = hole.y + dy * reach
+  const put = (a, b, w, h, col) => R(g, Math.round(hx + dx * a - dy * b), Math.round(hy + dy * a + dx * b), w, h, col)
+  if (open) {
+    for (const s of [-2, 2]) for (let a = 0; a < 6; a++) put(a, s * (1 + a * 0.22), 2, 2, a < 5 ? PAL.eelL : INK)
+    for (let a = 1; a < 5; a++) put(a, 0, 1, 1, '#d63b55')
+    for (const s of [-1.4, 1.4]) put(4, s, 1, 1, '#ffffff')
   }
-}
-
-function kelpBed(g, k, now, moving) {
-  const t = moving ? now : 0
-  for (let b = 0; b < 9; b++) {
-    const a = h3(k.x, b, 1) * Math.PI * 2,
-      rr = h3(k.y, b, 2) * k.r * 0.85
-    const bx = k.x + Math.cos(a) * rr,
-      by = k.y + Math.sin(a) * rr * 0.8
-    const len = 7 + Math.floor(h3(b, k.x, 3) * 6)
-    const ph = h3(b, k.y, 4) * 6
-    for (let i = 0; i < len; i++) {
-      const sway = Math.sin(t * 1.4 + ph + i * 0.3) * (i / len) * 3
-      R(g, Math.round(bx + sway + i * 0.3), Math.round(by - i), 2, 1, i > len - 3 ? PAL.kelpL : i % 3 ? PAL.kelp : PAL.kelpD)
-    }
-    R(g, Math.round(bx) - 1, Math.round(by) + 1, 3, 1, PAL.kelpD)
+  for (const s of [-1.6, 1.6]) {
+    put(open ? -1 : 0, s, 2, 2, '#fff07a')
+    put(open ? -0.4 : 0.6, s, 1, 1, INK)
   }
 }
 
-function anemone(g, home, now) {
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2
-    const sway = Math.sin(now * 2 + k) * 0.25
-    for (let i = 1; i <= 7; i++) {
-      const r = i
-      const x = home.x + Math.cos(a + sway * (i / 7)) * r,
-        y = home.y + Math.sin(a + sway * (i / 7)) * r * 0.8
-      R(g, Math.round(x), Math.round(y), 1, 1, i > 5 ? PAL.anemL : i > 2 ? PAL.anem : PAL.anemD)
+export function anemone(g, home, now) {
+  const beat = 1 + Math.sin(now * 2) * 0.06
+  for (let k = 0; k < 26; k++) {
+    const a = (k / 26) * Math.PI * 2
+    const sway = Math.sin(now * 1.6 + k * 0.8) * 0.3
+    const len = (k % 2 ? 11 : 8) * beat
+    for (let i = 2; i <= len; i++) {
+      const x = Math.round(home.x + Math.cos(a + (sway * i) / len) * i),
+        y = Math.round(home.y + Math.sin(a + (sway * i) / len) * i * 0.8)
+      R(g, x, y, i > len - 2 ? 2 : 1, i > len - 2 ? 2 : 1, i > len - 2 ? (k % 2 ? '#ffd9f7' : '#ff8fe0') : i > 4 ? PAL.anem : PAL.anemD)
     }
   }
-  R(g, home.x - 1, home.y - 1, 3, 3, PAL.anemD)
+  R(g, home.x - 2, home.y - 2, 5, 4, PAL.anemD)
 }
 
-function shoal(g, sh, tick, now) {
-  const c = shoalAt(sh, tick)
-  for (let k = 0; k < 11; k++) {
-    const a = now * 1.3 + (k / 11) * Math.PI * 2 + h3(k, 1, 9)
-    const r = 4 + (k % 4) * 3
-    const x = c.x + Math.cos(a) * r,
-      y = c.y + Math.sin(a) * r * 0.7
-    const dx = -Math.sin(a),
-      dy = Math.cos(a) * 0.7
-    const m = Math.sqrt(dx * dx + dy * dy) || 1
-    fish(g, x, y, dx / m, dy / m, 3, PAL.silver, PAL.silverD, '#ffffff', 0)
+// A school of silver fish, all going one way over a patch of shade as wide as
+// they hide. A third of them swim above anyone inside.
+const SILVERS = Array.from({ length: 13 }, (_, k) => ({ a: k * 2.4, r: Math.sqrt(k / 12) * 13, ph: h3(k, 2, 9) * 6 }))
+function shoal(g, c, now, above) {
+  if (!above) {
+    g.globalAlpha = 0.26
+    g.drawImage(disc(SHOAL_R), Math.round(c.x) - SHOAL_R, Math.round(c.y) - SHOAL_R)
+    g.globalAlpha = 1
   }
+  SILVERS.forEach((q, k) => {
+    if ((k % 3 === 0) !== above) return
+    // Each hangs back or noses ahead a little as they go.
+    const along = Math.sin(now * 1.1 + q.ph) * 2 + 2,
+      side = Math.cos(now * 0.8 + q.ph) * 1.2
+    const x = c.x + Math.cos(q.a) * q.r + c.dx * along - c.dy * side,
+      y = c.y + Math.sin(q.a) * q.r + c.dy * along + c.dx * side
+    if (!above) shadowOf(g, 'silver', x, y, c.dx, c.dy, 1, 3)
+    sprite(g, 'silver', x, y, c.dx, c.dy, now * 5 + q.ph)
+  })
 }
 
 // Turtle Friday: a green sea turtle, her shadow on the sand marking where
@@ -203,7 +224,7 @@ function shoal(g, sh, tick, now) {
 function turtle(g, f, tick, now, guide) {
   const c = turtleAt(f, tick)
   if (guide) {
-    ring(g, c.x, c.y, TURTLE_R, 'rgba(170, 255, 200, 0.55)', 2, now * 0.6, now * 0.6 + Math.PI * 2)
+    ring(g, c.x, c.y, TURTLE_R, 'rgba(157, 255, 216, 0.8)', 2, now * 0.6)
     if (tick === 0) dashes(g, f.turtle.loop.concat([f.turtle.loop[0]]), 'rgba(170, 255, 200, 0.3)', 0, 1, 4)
   }
   const x = Math.round(c.x),
@@ -242,166 +263,223 @@ function turtle(g, f, tick, now, guide) {
   R(g, ex, ey, 1, 1, '#0a2238')
 }
 
-function dashes(g, pts, color, phase, on = 3, off = 2) {
-  let k = 0
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1],
-      [bx, by] = pts[i]
-    const n = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))))
-    for (let s = 0; s < n; s++, k++) {
-      if ((((k - phase) % (on + off)) + on + off) % (on + off) >= on) continue
-      R(g, Math.round(ax + ((bx - ax) * s) / n), Math.round(ay + ((by - ay) * s) / n), 1, 1, color)
+// ---------- words on the map ----------
+
+export function tag(g, text, x, y, color, paper = 'rgba(6, 24, 44, 0.82)') {
+  const w = textWidth(text) + 6
+  const left = Math.max(1, Math.min(AW - w - 1, Math.round(x - w / 2)))
+  R(g, left, Math.round(y) - 2, w, 9, paper)
+  drawText(g, text, left + 3, y, color)
+}
+function banner(g, label, home) {
+  const w = textWidth(label.text) + 12
+  const x = Math.round(AW / 2 - w / 2)
+  // Across the top, or under home when home's in the way.
+  const y = Math.abs(home.x - AW / 2) < w / 2 + 20 ? 58 : 6
+  R(g, x, y, w, 13, INK)
+  R(g, x + 1, y + 1, w - 2, 11, '#1b5580')
+  drawText(g, label.text, AW / 2, y + 4, label.color || '#ffffff', { center: true })
+}
+
+// ---------- the family ----------
+
+// Which way a fish in the line faces: along the wake it's following.
+function heading(s, m, last) {
+  const tr = s.trail
+  const k = Math.max(0, last - m.delay)
+  if (m.state === 'swim' && k >= 1) {
+    const b = Math.max(0, k - 4)
+    const dx = tr[k * 2] - tr[b * 2],
+      dy = tr[k * 2 + 1] - tr[b * 2 + 1]
+    const d = Math.hypot(dx, dy)
+    if (d > 0.5) return [dx / d, dy / d]
+  }
+  if (m.state === 'join') {
+    const dx = tr[k * 2] - m.x,
+      dy = tr[k * 2 + 1] - m.y
+    const d = Math.hypot(dx, dy)
+    if (d > 0.5) return [dx / d, dy / d]
+  }
+  return [0, -1]
+}
+
+export const swimmers = (s) => s.fish.filter((m) => m.state === 'swim' || m.state === 'join').sort((a, b) => b.delay - a.delay)
+
+// Corners closing in on the fish a barracuda has picked.
+function locked(g, x, y, t) {
+  const r = Math.round(6 + t * 9)
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const cx = Math.round(x) + sx * r,
+      cy = Math.round(y) + sy * r
+    for (const [ink, o] of [[INK, 1], ['#ffffff', 0]]) {
+      R(g, sx > 0 ? cx - 3 : cx, cy + o, 4, 1, ink)
+      R(g, cx + o, sy > 0 ? cy - 3 : cy, 1, 4, ink)
     }
   }
 }
-function ring(g, cx, cy, r, color, gap = 2, from = 0, to = Math.PI * 2) {
-  g.fillStyle = color
-  const n = Math.max(24, Math.round(r * 6))
-  for (let k = 0; k <= n; k++) {
-    if (k % (gap * 2) >= gap) continue
-    const a = from + ((to - from) * k) / n
-    g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1)
-  }
-}
 
-function tag(g, text, x, y, color) {
-  const w = textWidth(text) + 4
-  const left = Math.max(1, Math.min(AW - w - 1, Math.round(x - w / 2)))
-  R(g, left, Math.round(y) - 1, w, 7, 'rgba(10, 30, 50, 0.78)')
-  drawText(g, text, left + 2, y, color)
-}
-function banner(g, label) {
-  const w = textWidth(label.text) + 8
-  const x = Math.round(AW / 2 - w / 2)
-  R(g, x, 6, w, 11, '#0a2238')
-  R(g, x + 1, 7, w - 2, 9, label.bg || '#1d4f75')
-  drawText(g, label.text, AW / 2, 9, label.color || '#ffffff', { center: true })
-}
+// ---------- a frame ----------
 
 export function draw(g, view) {
   const { f, base, swim: s, now } = view
-  const t = view.moving ? now : 0
+  const t = view.reduced && !view.moving ? 0 : now
+  const reveal = view.reveal ?? 9
+  g.setTransform(1, 0, 0, 1, 0, 0)
   g.globalAlpha = 1
   g.drawImage(base, 0, 0)
+  g.translate(...shove(now))
   if (!view.reduced) {
-    caustics ??= makeCaustics()
-    g.drawImage(caustics[Math.floor(now * 6) % caustics.length], 0, 0)
+    ripples(g, now)
+    sun(g, now)
+    plankton(g, now)
   }
-  // Rising bubbles.
-  for (const [bx, by, ph] of f.bubbles) {
-    const y = (((by - now * 14 - ph) % AH) + AH) % AH
-    const x = bx + Math.sin(now * 2 + ph) * 2
-    R(g, Math.round(x), Math.round(y), 2, 2, 'rgba(220, 250, 255, 0.5)')
-    R(g, Math.round(x), Math.round(y), 1, 1, 'rgba(255, 255, 255, 0.8)')
-  }
-  for (const k of f.kelp) kelpBed(g, k, now, true)
-  anemone(g, f.home, now)
+  rising(g, f, t)
 
-  // Overlays to play by: the barracuda's beat, what it can see, the morays'
-  // reach and the shoals' loops. Fainter once you're swimming.
-  if (view.planning || view.live) {
-    g.globalAlpha = view.planning ? 1 : 0.55
-    for (let b = 0; b < f.barracudas.length; b++) {
-      const beat = f.barracudas[b],
-        c = s.cudas[b]
-      dashes(g, [[beat.ax, beat.ay], [beat.bx, beat.by]], 'rgba(255, 210, 200, 0.55)', 0, 2, 3)
-      const a = Math.atan2(c.dy, c.dx)
-      ring(g, c.x, c.y, SENSE_R, 'rgba(255, 150, 140, 0.7)', 2, a - Math.PI / 2, a + Math.PI / 2)
-    }
-    for (const m of f.morays) ring(g, m.x, m.y, MORAY_R, 'rgba(200, 255, 140, 0.75)', 1)
-    if (view.planning)
-      for (const sh of f.shoals) {
-        dashes(g, sh.loop.concat([sh.loop[0]]), 'rgba(230, 240, 255, 0.35)', 0, 1, 4)
-      }
+  // The last ten seconds, in tall pale numbers behind everything.
+  if (view.live && view.left <= 10 && view.left > 0) {
+    g.globalAlpha = 0.34
+    bigText(g, String(view.left), AW / 2, AH / 2 + 2, 11, '#ffffff')
     g.globalAlpha = 1
   }
 
-  // Lost fish waiting to be found.
+  for (const k of f.kelp) kelp(g, k, t, false)
+  anemone(g, f.home, t)
+
+  const line = swimmers(s)
+  const lead = line.at(-1)
+  const last = s.trail.length / 2 - 1
+  const shoals = f.shoals.map((sh) => shoalAt(sh, s.tick))
+  const turtled = turtleAt(f, s.tick)
+
+  // Where it isn't safe. A barracuda that has just lunged, or a moray that has
+  // just struck, can't hurt anybody for a moment: no stripes, so go.
+  if ((view.planning || view.live) && reveal > 1.1) {
+    const shade = turtled ? [{ ...turtled, r: TURTLE_R }] : []
+    const cover = [...f.kelp, ...shoals.map((c) => ({ ...c, r: SHOAL_R })), ...shade]
+    for (let b = 0; b < f.barracudas.length; b++) {
+      const beat = f.barracudas[b],
+        c = s.cudas[b]
+      dashes(g, [[beat.ax, beat.ay], [beat.bx, beat.by]], 'rgba(255, 190, 184, 0.4)', 0, 2, 4)
+      if (c.state === 'windup' || c.state === 'lunge') {
+        lane(g, c.x, c.y, c.aimX, c.aimY, now)
+        continue
+      }
+      if (c.state === 'rest') continue
+      const hot = line.some((m) => Math.hypot(m.x - c.x, m.y - c.y) < SENSE_R + 8 && (m.x - c.x) * c.dx + (m.y - c.y) * c.dy > 0)
+      danger(g, c.x, c.y, SENSE_R, turn48(c.dx, c.dy), hot, cover)
+    }
+    for (let k = 0; k < f.morays.length; k++) {
+      const m = f.morays[k],
+        e = s.morays[k]
+      if (e.state === 'strike' || e.state === 'rest') continue
+      const hot = e.state === 'windup' || line.some((q) => Math.hypot(q.x - m.x, q.y - m.y) < MORAY_R + 8)
+      // Once it's coming, it reaches a little farther than what woke it (swim.js).
+      danger(g, m.x, m.y, MORAY_R + (e.state === 'windup' ? 2 : 0), null, hot, shade)
+    }
+  }
+
+  // Lost fish, each in its bubble.
   for (let i = 0; i < s.lost.length; i++) {
     const l = s.lost[i]
     if (l.found) continue
-    const wag = Math.sin(now * 5 + i) * 1
-    fish(g, l.x + 3, l.y, 1, 0, 5, PAL.minnow, PAL.minnowD, PAL.minnowL, wag)
-    if (Math.floor(now * 2 + i) % 3 === 0) {
-      R(g, Math.round(l.x), l.y - 7, 1, 3, '#ffffff')
-      R(g, Math.round(l.x), l.y - 3, 1, 1, '#ffffff')
+    const bob = Math.round(Math.sin(t * 2 + i * 1.7) * 1.2)
+    bubbleRing(g, l.x, l.y + bob, 8)
+    sprite(g, 'kin', l.x + (i % 2 ? -1 : 1), l.y + bob, i % 2 ? -1 : 1, 0, t * 6 + i)
+    // It calls: rings going out as far as you need to come.
+    const call = (t * 0.7 + i * 0.37) % 1.6
+    if (call < 0.5 && !view.reduced && (view.planning || view.live)) {
+      g.globalAlpha = 0.6 - call
+      ring(g, l.x, l.y + bob, 8 + call * 8, '#ffffff')
+      g.globalAlpha = 1
     }
   }
-  for (const sh of f.shoals) shoal(g, sh, s.tick, now)
-  if (f.turtle) turtle(g, f, s.tick, now, view.planning || view.live)
+  for (const c of shoals) shoal(g, c, t, false)
 
   // Where you're steering.
-  const phase = Math.floor(now * 12)
-  if (view.live && s.tx != null && s.fish[0].state !== 'home') {
-    dashes(g, [[s.x, s.y], [s.tx, s.ty]], 'rgba(255, 224, 138, 0.55)', phase, 2, 3)
-    R(g, Math.round(s.tx) - 1, Math.round(s.ty) - 1, 3, 3, '#ffe08a')
-    R(g, Math.round(s.tx), Math.round(s.ty), 1, 1, '#0a2238')
+  if (view.live && s.tx != null && lead && s.fish[0].state !== 'home') {
+    dashes(g, [[lead.x, lead.y], [s.tx, s.ty]], 'rgba(255, 244, 207, 0.6)', Math.floor(now * 12), 2, 3)
+    const x = Math.round(s.tx),
+      y = Math.round(s.ty)
+    ring(g, x, y, 4, INK)
+    ring(g, x, y, 3, '#fff4cf')
   }
+  // A finger on the glass: the mark is above it, on a short stem.
+  if (view.finger) dashes(g, [[view.finger[0], view.finger[1]], [view.finger[2], view.finger[3] + 5]], 'rgba(255, 244, 207, 0.75)', 0, 1, 2)
 
-  // The line of minnows, tail first so the leader is on top.
-  const tr = s.trail
-  const last = tr.length / 2 - 1
-  const line = s.fish.filter((m) => m.state === 'swim' || m.state === 'join').sort((a, b) => b.delay - a.delay)
+  // The line, tail first so the leader is on top.
+  const coverRings = []
   for (const m of line) {
-    const k = Math.max(0, last - m.delay)
-    let dx = 0,
-      dy = -1
-    if (m.id === 0 && m.state === 'swim' && k >= 2) {
-      dx = s.x - tr[(k - 2) * 2]
-      dy = s.y - tr[(k - 2) * 2 + 1]
-    } else if (m.state === 'swim' && k >= 3) {
-      dx = tr[k * 2] - tr[(k - 3) * 2]
-      dy = tr[k * 2 + 1] - tr[(k - 3) * 2 + 1]
+    const [dx, dy] = heading(s, m, last)
+    const safe = m.state === 'swim' && hidden(f, m, s.tick)
+    const kind = (m === lead ? (m.id === 0 ? 'you' : 'kinLead') : 'kin') + (safe ? 'Hid' : '')
+    const wag = t * (s.dart > 0 ? 26 : 11) + m.id * 1.7
+    if (!safe) shadowOf(g, kind, m.x, m.y, dx, dy, wag)
+    else {
+      const k = f.kelp.find((q) => Math.hypot(q.x - m.x, q.y - m.y) < q.r) || shoals.find((q) => Math.hypot(q.x - m.x, q.y - m.y) < SHOAL_R)
+      if (k && !coverRings.includes(k)) coverRings.push(k)
     }
-    const d = Math.sqrt(dx * dx + dy * dy)
-    if (d < 0.5) {
-      dx = 0
-      dy = -1
-    } else {
-      dx /= d
-      dy /= d
-    }
-    const wag = Math.sin(t * 14 + m.id * 1.7) * 1.3
-    fish(g, m.x, m.y, dx, dy, 5, PAL.minnow, PAL.minnowD, PAL.minnowL, wag)
-    if (m.id === 0) R(g, Math.round(m.x - dx * 2 - dy), Math.round(m.y - dy * 2 + dx), 1, 1, '#ffffff')
+    sprite(g, kind, m.x, m.y, dx, dy, wag)
   }
+  for (const c of coverRings) ring(g, c.x, c.y, (c.r || SHOAL_R) + 1, MINT, 2, now * 0.5)
+
   // Fish safe at home, tucked into the anemone.
   const safe = s.fish.filter((m) => m.state === 'home')
   safe.forEach((m, i) => {
-    const a = now * 1.5 + (i / Math.max(1, safe.length)) * Math.PI * 2
-    fish(g, f.home.x + Math.cos(a) * 4, f.home.y + Math.sin(a) * 3, -Math.sin(a), Math.cos(a), 4, PAL.minnow, PAL.minnowD, PAL.minnowL, 0)
+    const a = t * 1.2 + (i / Math.max(1, safe.length)) * Math.PI * 2
+    const r = safe.length > 1 ? 6 : 1
+    sprite(g, 'kin', f.home.x + Math.cos(a) * r, f.home.y + Math.sin(a) * r * 0.7, -Math.sin(a), Math.cos(a), t * 7 + i)
   })
 
-  for (let k = 0; k < f.morays.length; k++) {
-    const e = s.morays[k]
-    moray(g, f.morays[k], e, s.fish.find((m) => m.id === e.prey), now)
-  }
-  for (const c of s.cudas) {
-    barracuda(g, c, t)
-    if (c.state === 'windup') drawText(g, '!', c.x, c.y - 10, '#ff4f5e', { outline: '#0a2238', center: true })
-  }
+  for (const k of f.kelp) kelp(g, k, t, true)
+  for (const c of shoals) shoal(g, c, t, true)
+  if (f.turtle) turtle(g, f, s.tick, t, view.planning || view.live)
 
-  for (const b of bits) R(g, Math.round(b.x), Math.round(b.y), 1, 1, b.color)
-  // A dart: a ring of water pushed out behind, then the wait to dart again.
-  if (view.live && s.fish[0].state === 'swim') {
-    const since = s.tick - s.darted
-    if (since < 8) ring(g, s.x, s.y, 3 + since * 1.5, 'rgba(220, 250, 255, 0.8)', 1)
+  for (let k = 0; k < f.morays.length; k++) moray(g, f.morays[k], s.morays[k], line, t)
+  for (const c of s.cudas) {
+    if (c.state === 'windup') {
+      const m = s.fish.find((q) => q.id === c.prey)
+      if (m) locked(g, m.x, m.y, c.t / 14)
+    }
+    barracuda(g, c, t)
+  }
+  drawEffects(g, ring)
+
+  // About to strike: the sign, blinking, over whoever's about to do it.
+  const blink = Math.floor(now * 12) % 2 === 0
+  for (const c of s.cudas) if (c.state === 'windup') sign(g, c.x, Math.max(8, c.y - 14), blink)
+  for (let k = 0; k < f.morays.length; k++) if (s.morays[k].state === 'windup') sign(g, f.morays[k].x, f.morays[k].y - 14, blink)
+
+  // Worth saying when there's a barracuda about: it's looking, and can't see you.
+  if (view.live && lead && coverRings.length && hidden(f, lead, s.tick) && s.cudas.some((c) => Math.hypot(c.x - lead.x, c.y - lead.y) < SENSE_R + 16)) tag(g, 'HIDDEN', lead.x, lead.y + (s.cool > 0 ? 15 : 12), MINT)
+
+  if (view.live && lead && lead.id === 0) {
+    // How long until you can dart again, filling up.
     if (s.cool > 0) {
-      R(g, Math.round(s.x) - 5, Math.round(s.y) + 6, 10, 1, 'rgba(10, 34, 56, 0.7)')
-      R(g, Math.round(s.x) - 5, Math.round(s.y) + 6, Math.round((s.cool / DART_COOL) * 10), 1, '#ffe08a')
+      const x = Math.round(s.x) - 7,
+        y = Math.round(s.y) + 9
+      R(g, x - 1, y - 1, 16, 4, INK)
+      R(g, x, y, Math.round((1 - s.cool / DART_COOL) * 14), 2, '#7cf5c4')
     }
   }
-  if (view.planning) {
-    // Where you start from.
-    ring(g, s.x, s.y, 9 + Math.round(Math.sin(now * 5) + 1), '#ffe08a', 2)
-    tag(g, 'HOME', f.home.x, f.home.y + 12, '#ffb3f0')
+
+  if (view.planning || view.intro) {
+    if (reveal > 0.15 && lead) {
+      const close = Math.max(0, 1 - (reveal - 0.15) * 2.4)
+      ring(g, lead.x, lead.y, 13 + close * 30 + (view.reduced ? 0 : Math.round(Math.sin(now * 5))), '#fff4cf', 3)
+      if (!close) tag(g, 'YOU', lead.x, lead.y + (lead.y > AH - 26 ? -21 : 17), '#ffffff')
+    }
+    if (reveal > 0.6) {
+      ring(g, f.home.x, f.home.y, HOME_R + 5 + (view.reduced ? 0 : Math.round(Math.sin(now * 3))), PAL.anemL, 3)
+      tag(g, 'HOME', f.home.x, f.home.y + 20, '#ffd6f8')
+    }
+    if (reveal > 1.4) {
+      for (const c of s.cudas) sign(g, c.x - c.dx * 11, c.y - 13)
+      for (const m of f.morays) sign(g, m.x, m.y - 14)
+    }
   }
-  for (const fl of floats) {
-    g.globalAlpha = Math.min(1, fl.life * 2)
-    drawText(g, fl.text, fl.x, fl.y, fl.color, { outline: '#0a2238', center: true })
-  }
-  g.globalAlpha = 1
-  if (view.label) banner(g, view.label)
+  drawWords(g)
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  if (view.label) banner(g, view.label, f.home)
 }
 
 export { AW, AH, SHOAL_R }

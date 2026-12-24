@@ -9,13 +9,16 @@
       name="description"
       content="Work the sheepdog live and bark to turn the flock through two gates and into the pen. You only steer the dog. A new field every day."
     />
+    <link rel="canonical" href="https://ark1101.github.io/sketch-arcade/games/herd/" />
     <meta property="og:title" content="Herd · You only steer the dog" />
     <meta property="og:description" content="Work the dog. Move the flock. A new field every day." />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sketch Arcade" />
     <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/herd/" />
     <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/herd.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A green field with two gates and a pen, a flock of sheep and one sheepdog." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/herd.svg" type="image/svg+xml" />
     <link rel="manifest" href="../../manifest.webmanifest" />
@@ -32,33 +35,74 @@
             .catch(() => {}),
         )
     </script>
-    <link rel="stylesheet" href="./style.css?v=5b6d6de02c" />
+    <link rel="stylesheet" href="../../arcade/lib/fonts.css?v=762ed92d4c" />
+    <link rel="stylesheet" href="../../arcade/lib/theme.css?v=af80067c2d" />
+    <link rel="stylesheet" href="./style.css?v=cb170d7c92" />
+    <link rel="stylesheet" href="../../arcade/lib/board.css?v=ff4d5c5d50" />
+    <link rel="stylesheet" href="../../arcade/lib/parts.css?v=a56b388e45" />
     <!-- stamp:start -->
     <script type="importmap">
     {
       "imports": {
-        "../../arcade/board.js": "../../arcade/board.js?v=23c9e772c9",
+        "../../arcade/board.js": "../../arcade/board.js?v=3622c1aeff",
         "../../arcade/card.js": "../../arcade/card.js?v=84ea752efd",
+        "../../arcade/games.js": "../../arcade/games.js?v=db9882cad1",
         "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "../../arcade/lib/mixer.js": "../../arcade/lib/mixer.js?v=e5990d2980",
+        "../../arcade/lib/parts.js": "../../arcade/lib/parts.js?v=3252ea4f86",
         "../../arcade/lib/pixel.js": "../../arcade/lib/pixel.js?v=d140c7b58b",
         "../../arcade/lib/rng.js": "../../arcade/lib/rng.js?v=4dcf45f47a",
+        "../../arcade/lib/soundbutton.js": "../../arcade/lib/soundbutton.js?v=d81013fd95",
         "../../arcade/lib/store.js": "../../arcade/lib/store.js?v=7f6d2feae7",
+        "../../arcade/lib/today.js": "../../arcade/lib/today.js?v=d22b193e6a",
         "../../arcade/specials.js": "../../arcade/specials.js?v=a5e1c1b968",
-        "../../arcade/tidy.js": "../../arcade/tidy.js?v=de4adf1a9b",
-        "./src/audio.js": "./src/audio.js?v=8f6b52f36b",
+        "../../arcade/tidy.js": "../../arcade/tidy.js?v=893b49a987",
+        "./src/audio.js": "./src/audio.js?v=e105adaf72",
         "./src/codec.js": "./src/codec.js?v=45bd69b025",
         "./src/field.js": "./src/field.js?v=0bdc5fdc3c",
         "./src/flock.js": "./src/flock.js?v=9eaa6ec40d",
-        "./src/paint.js": "./src/paint.js?v=8d5906915e",
+        "./src/howto.js": "./src/howto.js?v=d16c3a72db",
+        "./src/paint.js": "./src/paint.js?v=38ce64f688",
         "./src/pixel.js": "./src/pixel.js?v=5b03e4dbb7",
-        "./src/render.js": "./src/render.js?v=d8711c22be",
+        "./src/render.js": "./src/render.js?v=e6d20501bc",
+        "./src/report.js": "./src/report.js?v=c277e9f4a8",
         "./src/rng.js": "./src/rng.js?v=53d8ba7102",
-        "./src/store.js": "./src/store.js?v=6024fe3bf4"
+        "./src/sprites.js": "./src/sprites.js?v=816944179a",
+        "./src/steer.js": "./src/steer.js?v=f9ecc3c6b0",
+        "./src/store.js": "./src/store.js?v=d9583abc57",
+        "./src/strays.js": "./src/strays.js?v=1316e1d432"
       }
     }
     </script>
+    <link rel="modulepreload" href="../../arcade/board.js?v=3622c1aeff" />
+    <link rel="modulepreload" href="../../arcade/card.js?v=84ea752efd" />
+    <link rel="modulepreload" href="../../arcade/games.js?v=db9882cad1" />
+    <link rel="modulepreload" href="../../arcade/initials.js?v=a36da452f3" />
+    <link rel="modulepreload" href="../../arcade/lib/mixer.js?v=e5990d2980" />
+    <link rel="modulepreload" href="../../arcade/lib/parts.js?v=3252ea4f86" />
+    <link rel="modulepreload" href="../../arcade/lib/pixel.js?v=d140c7b58b" />
+    <link rel="modulepreload" href="../../arcade/lib/rng.js?v=4dcf45f47a" />
+    <link rel="modulepreload" href="../../arcade/lib/soundbutton.js?v=d81013fd95" />
+    <link rel="modulepreload" href="../../arcade/lib/store.js?v=7f6d2feae7" />
+    <link rel="modulepreload" href="../../arcade/lib/today.js?v=d22b193e6a" />
+    <link rel="modulepreload" href="../../arcade/specials.js?v=a5e1c1b968" />
+    <link rel="modulepreload" href="../../arcade/tidy.js?v=893b49a987" />
+    <link rel="modulepreload" href="./src/audio.js?v=e105adaf72" />
+    <link rel="modulepreload" href="./src/codec.js?v=45bd69b025" />
+    <link rel="modulepreload" href="./src/field.js?v=0bdc5fdc3c" />
+    <link rel="modulepreload" href="./src/flock.js?v=9eaa6ec40d" />
+    <link rel="modulepreload" href="./src/howto.js?v=d16c3a72db" />
+    <link rel="modulepreload" href="./src/paint.js?v=38ce64f688" />
+    <link rel="modulepreload" href="./src/pixel.js?v=5b03e4dbb7" />
+    <link rel="modulepreload" href="./src/render.js?v=e6d20501bc" />
+    <link rel="modulepreload" href="./src/report.js?v=c277e9f4a8" />
+    <link rel="modulepreload" href="./src/rng.js?v=53d8ba7102" />
+    <link rel="modulepreload" href="./src/sprites.js?v=816944179a" />
+    <link rel="modulepreload" href="./src/steer.js?v=f9ecc3c6b0" />
+    <link rel="modulepreload" href="./src/store.js?v=d9583abc57" />
+    <link rel="modulepreload" href="./src/strays.js?v=1316e1d432" />
     <!-- stamp:end -->
-    <script type="module" src="./src/main.js?v=1a70e8e9fa"></script>
+    <script type="module" src="./src/main.js?v=de029ce272"></script>
   </head>
   <body>
     <script>

@@ -12,16 +12,30 @@ export const keyFor = (day) => PREFIX + day
 // old drawn-line Downhill, which keeps its time but can't be skied again.
 export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
-// Finished days, newest first, for the stats sheet.
+// The day's finished save, if there is one. Another tab may have finished it
+// since this one loaded, and that's the one that counts.
+export const finishedSave = (day) => {
+  const s = read(keyFor(day))
+  return s?.done && validSave(s) ? s : null
+}
+
+// Finished days, newest first, for the stats sheet. Times from the old drawn-line
+// Downhill are marked `drawn`: those saves hold `paths`, and tidying never takes
+// them away. It was a different race, so they don't count as anyone's fastest.
 export function history() {
   const out = []
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
     if (!key?.startsWith(PREFIX)) continue
     const save = read(key)
-    if (save?.done && save.score > 0) out.push({ day: key.slice(PREFIX.length), score: save.score, misses: save.misses ?? 0, crashes: save.crashes ?? 0 })
+    if (save?.done && save.score > 0) out.push({ day: key.slice(PREFIX.length), score: save.score, misses: save.misses ?? 0, crashes: save.crashes ?? 0, drawn: !!save.paths })
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : -1))
+}
+// The quickest of these days, leaving one out if you like, or null if there are none.
+export function quickest(days, but = null) {
+  const times = days.filter((p) => !p.drawn && p.day !== but).map((p) => p.score)
+  return times.length ? Math.min(...times) : null
 }
 export function streak(days, today) {
   const set = new Set(days)

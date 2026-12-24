@@ -12,6 +12,13 @@ export const keyFor = (day) => PREFIX + day
 // old drawn-path Herd, which keeps its score but can't be replayed.
 export const validSave = (s) => !!s && (validLog(s.log) ? Number.isInteger(s.tick ?? 0) : !!s.done && Number.isFinite(s.score))
 
+// The day's finished save, if there is one. Another tab may have finished it
+// since this one loaded, and that's the one that counts.
+export const finishedSave = (day) => {
+  const s = read(keyFor(day))
+  return s?.done && validSave(s) ? s : null
+}
+
 // Finished days, newest first, for the stats sheet.
 export function history() {
   const out = []
@@ -22,6 +29,11 @@ export function history() {
     if (save?.done) out.push({ day: key.slice(PREFIX.length), score: save.score ?? 0, penned: save.penned ?? 0, seconds: save.seconds ?? 0 })
   }
   return out.sort((a, b) => (a.day < b.day ? 1 : -1))
+}
+// The best score from any day before this one, or null if this is the first.
+export function bestBefore(day) {
+  const past = history().filter((p) => p.day < day)
+  return past.length ? past.reduce((a, b) => (b.score > a.score ? b : a)) : null
 }
 export function streak(days, today) {
   const set = new Set(days)

@@ -1,0 +1,75 @@
+/* The site's lettering, for every page: link this before the page's own
+   stylesheet. 'Pixelify Sans' is three files per weight. Where a later rule's
+   unicode-range covers a character it wins, and until its file arrives the
+   browser draws that character from the full font. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-600-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../assets/fonts/pixelify-sans-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Silkscreen';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+}
+
+/* Pixelify's 2 and 5 read as 8 at small sizes, so its digits come from Silkscreen. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../assets/fonts/silkscreen-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+/* % B C E F G H S T Z e f, redrawn so they can't pass for anything else: Bark
+   used to read as Gark, and first as Arst. scripts/caps-font.py draws them. */
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../../assets/fonts/arcade-caps-400.woff2) format('woff2');
+  unicode-range: U+0025, U+0042-0043, U+0045-0048, U+0053-0054, U+005A, U+0065-0066;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../../assets/fonts/arcade-caps-600.woff2) format('woff2');
+  unicode-range: U+0025, U+0042-0043, U+0045-0048, U+0053-0054, U+005A, U+0065-0066;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../../assets/fonts/arcade-caps-700.woff2) format('woff2');
+  unicode-range: U+0025, U+0042-0043, U+0045-0048, U+0053-0054, U+005A, U+0065-0066;
+}

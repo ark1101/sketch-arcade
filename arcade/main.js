@@ -2,14 +2,19 @@
 // fall into its screen. Also a prize claw, a prize counter, a jukebox, free
 // tokens and a cat.
 import { ctx2d, clamp, lerp, easeIn, easeOut, easeInOut, h3, INK, R } from './pixel.js'
-import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable, dayOf } from './games.js'
+import { ATTRACTIONS, layout, cameraFor, legacyTarget, playable } from './games.js'
+import { DAILIES, dayOf, readBook, raceTimes, doneOn, begunOn, dueOn, playedDays, fullDays, headTo } from './lib/today.js'
+import { makeRound, roundOf, lights } from './round.js'
 import { drawRoom, hitBox, screenRect, signPlace, PEG, WALL_DEPTH, PLUSH_KINDS } from './scene.js'
 import { SHOP, ticketsFor, buy, toggle, preview, cleanState, TICKETS_PER_PUZZLE, TICKETS_PER_PLUSH, TICKETS_PER_FULL_DAY } from './prizes.js'
 import { SW, SH } from './screens.js'
-import { sfx, unlock, setEnabled, isEnabled, playSong, stopSong, SONGS } from './audio.js'
-import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, flagWatch, sentRun, playerId } from './board.js'
+import { sfx, unlock, isEnabled, playSong, stopSong, SONGS } from './audio.js'
+import { soundButton } from './lib/soundbutton.js'
+import { makeBoard, fetchLeaders, fetchWeek, fmtScore, fmtWeek, place, LOWER_WINS, flagWatch, sentRun, playerId } from './board.js'
 import { tidy } from './tidy.js'
 import { SPECIALS, specialOn, specialsOn, START as SPECIALS_START, weekday } from './specials.js'
+import { cardRoom, floorStrip, frameGap } from './scene.js'
+import { onSale, backIn, seasonNews } from './prizes.js'
 
 // Old Frame Job links pointed at the site root.
 function followLegacy() {
@@ -23,7 +28,10 @@ const $ = (s) => document.querySelector(s)
 const canvas = $('#room')
 const g = ctx2d(canvas)
 const card = $('#card')
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+// Follows the setting while the page is open, too.
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+let reduced = calm.matches
+calm.addEventListener('change', () => (reduced = calm.matches))
 
 const store = {
   get(key, fallback) {
@@ -63,7 +71,11 @@ const session = {
 
 const { items, width: worldWidth } = layout(ATTRACTIONS)
 const indexOf = (id) => items.findIndex((it) => it.id === id)
-const today = dayOf()
+// The day on the floor. It turns over at midnight, even with the page open.
+let today = dayOf()
+// Every daily finished, from the games' own saves: read once, then again
+// whenever something could have changed them (see refresh).
+let book = readBook()
 // Today's top three for every game, from the shared hi-score board. Null until
 // it answers (or if it can't be reached), and then the arcade simply shows less.
 let leaders = null
@@ -80,7 +92,8 @@ let hover = -1
 let camC = items[sel].cx
 let spot = items[sel].cx
 let drag = null,
-  wheelTimer = 0
+  wheelTimer = 0,
+  wheeled = 0
 let power = {}
 let flicker = reduced ? 0 : 0.9
 let intro = null,
@@ -130,14 +143,20 @@ function makePile() {
   }
   return pile
 }
-const claw = { phase: 'idle', x: 10, drop: 0, open: 2, pile: makePile(), held: null, won: null, at: 0, slip: false }
+const claw = { phase: 'idle', x: 10, drop: 0, open: 2, pile: makePile(), day: today, held: null, won: null, at: 0, slip: false }
+// A new day's pile, once nobody's hanging from the claw.
+function refillClaw() {
+  if (claw.phase !== 'idle' || claw.day === today) return
+  claw.day = today
+  claw.pile = makePile()
+}
 
 // ---------- sizing ----------
 
 function resize() {
   const W = window.innerWidth,
     H = window.innerHeight
-  const cardH = card.getBoundingClientRect().height + 16
+  const cardH = Math.max(card.getBoundingClientRect().height + 16, cardRoom(W))
   scale = 2
   for (let s = 6; s >= 2; s--) {
     if ((H - cardH) / s >= 186 && W / s >= 150) {
@@ -149,6 +168,7 @@ function resize() {
   AW = Math.ceil(W / scale)
   AH = Math.ceil(H / scale)
   floorY = clamp(AH - Math.ceil(cardH / scale), Math.min(150, AH - 14), AH - 14)
+  floorY -= floorStrip(floorY)
   if (canvas.width !== AW || canvas.height !== AH) {
     canvas.width = AW
     canvas.height = AH
@@ -182,42 +202,21 @@ function visitorIn(look) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
-// What each game saved for each day: { day: points }.
-function savedDays(prefix, points) {
-  const out = {}
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)
-      if (!key?.startsWith(prefix)) continue
-      const save = JSON.parse(localStorage.getItem(key))
-      if (save?.done) out[key.slice(prefix.length)] = points(save)
-    }
-  } catch {
-    /* no storage */
-  }
-  return out
-}
-// Downhill Line is a race: its score is a time in hundredths, and lower wins.
-const TIMED = new Set(['downhill'])
-const SCORED = new Set(['firebreak', 'snowplow', 'herd', 'downhill', 'ant-trail', 'tide-moat', 'minnow', 'lamplighter'])
-const secs = (h) => {
-  const m = Math.floor(h / 6000),
-    rest = h % 6000
-  const s = Math.floor(rest / 100) + '.' + String(rest % 100).padStart(2, '0')
-  return m ? m + ':' + s.padStart(5, '0') : s
+// Looked up once for each reading of the book: the cabinets' screens ask often.
+const raceBests = new WeakMap()
+function raceBest(id, days) {
+  if (!raceBests.has(days)) raceBests.set(days, Math.min(...raceTimes(id, days)))
+  const best = raceBests.get(days)
+  return Number.isFinite(best) ? best : 0
 }
 function gameStats(id) {
-  const days =
-    id === 'frame-job'
-      ? savedDays('frame-job:1:', (s) => s.total ?? 0)
-      : SCORED.has(id)
-        ? savedDays(id + ':1:', (s) => s.score ?? 0)
-        : {}
-  const done = Object.keys(days).filter((d) => !TIMED.has(id) || days[d] > 0)
-  const scores = done.map((d) => days[d])
-  const best = TIMED.has(id) ? (scores.length ? Math.min(...scores) : 0) : scores.reduce((a, b) => Math.max(a, b), 0)
-  return { played: scores.length, best, today: days[today] ?? null, timed: TIMED.has(id), days: done }
+  const days = book[id] || {}
+  const scores = Object.values(days)
+  const timed = LOWER_WINS.has(id)
+  const best = timed ? raceBest(id, days) : scores.reduce((a, b) => Math.max(a, b), 0)
+  return { played: scores.length, best, today: days[today] ?? null, timed }
 }
+const secs = (v) => fmtScore('downhill', v)
 const scoreText = (s, v, w) => (s.timed ? secs(v) + ' s' : w.suffix ? v + w.suffix : v + ' ' + (w.points || 'pts'))
 
 const STATS_WORDS = {
@@ -325,10 +324,17 @@ function statsLine(it) {
   const s = gameStats(it.id)
   if (!s.played) return w.none
   const parts = [s.today != null ? w.today + ': ' + scoreText(s, s.today, w) : w.notYet]
-  parts.push(w.best + ': ' + (s.timed || w.suffix ? scoreText(s, s.best, w) : s.best))
+  if (s.best || !s.timed) parts.push(w.best + ': ' + (s.timed || w.suffix ? scoreText(s, s.best, w) : s.best))
   parts.push(s.played + ' ' + w.unit[s.played === 1 ? 0 : 1] + ' played')
   return parts.join(' · ')
 }
+
+// Keeps each short fact on one line, so they wrap between dots.
+const whole = (line) =>
+  line
+    .split(' · ')
+    .map((bit) => (bit.length < 30 ? bit.replaceAll(' ', '\u00a0') : bit))
+    .join(' · ')
 
 // A cabinet's special day: today's, or which day of the week it comes round.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -342,9 +348,6 @@ function specialLine(it) {
   const date = new Date(next + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   return `<p class="facts quiet">Next special day: ${esc(sp.name)}, ${WEEKDAYS[sp.dow].slice(0, 3)} ${date}</p>`
 }
-
-// Whether a daily game counts towards a full day on `day`.
-const dueOn = (it, day) => !it.since || it.since <= day
 
 // Games with a shared hi-score board: every daily puzzle, and Floodlight's arcade run.
 const boarded = (id) => !!STATS_WORDS[id] || id === 'floodlight'
@@ -360,7 +363,7 @@ function tickerText() {
     mn = gameStats('minnow'),
     ll = gameStats('lamplighter'),
     fl = floodlightSave()
-  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), 'NEW! LAMPLIGHTER: ONE STEP, THEN THE WIND', 'FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME', 'LAMPLIGHTER: STAND IN THE WIND']
+  const bits = ['WELCOME TO SKETCH ARCADE', ...specialsOn(today).map((s) => 'TODAY ONLY: ' + s.name.toUpperCase() + ' IN ' + ATTRACTIONS.find((a) => a.id === s.game).title.toUpperCase()), ...seasonNews(today), 'NEW! LAMPLIGHTER: ONE STEP, THEN THE WIND', 'FLOODLIGHT: DUCK, SHOOT, GET OUT ALIVE', 'FRAME JOB: A NEW MUSEUM EVERY NIGHT', 'FIREBREAK: DIG THE LINE AND READ THE WIND', 'SNOWPLOW: BEAT THE SCHOOL BUS', 'HERD: YOU ONLY STEER THE DOG', 'DOWNHILL LINE: RACE A FRIEND\'S GHOST', 'ANT TRAIL: MIND THE TRAFFIC', 'TIDE MOAT: SAVE THE SANDCASTLE', 'MINNOW: BRING THE WHOLE FAMILY HOME', 'LAMPLIGHTER: STAND IN THE WIND']
   if (fj.best) bits.push('YOUR BEST HEIST: ' + fj.best + ' PTS')
   if (fb.best) bits.push('YOUR BEST FIRE: ' + fb.best + ' PTS')
   if (sp.best) bits.push('YOUR BEST PLOW: ' + sp.best + ' PTS')
@@ -416,7 +419,7 @@ function screenScores() {
     const fmt = (v) => (s.timed ? secs(v) : w.suffix?.startsWith('%') ? v + '%' : String(v))
     const top = leaders?.[it.id]?.[0]
     out[it.id] = {
-      best: s.played ? fmt(s.best) : null,
+      best: s.played && (s.best || !s.timed) ? fmt(s.best) : null,
       today: s.today != null ? fmt(s.today) : null,
       top: top ? { initials: top.initials, score: fmt(top.score), mine: mineTop(it.id) } : null,
     }
@@ -432,16 +435,34 @@ function mineTop(id) {
   const sent = top && sentRun(id, today)
   return !!(sent?.code && sent.rank && top.code === sent.code)
 }
+// Your place on today's board: where your run stands in the top three now, or
+// else the place it took when you signed it. Null if it's been knocked out of
+// the three since, because then there's no telling how far.
+function placeOf(id) {
+  const sent = sentRun(id, today)
+  if (!sent?.code || !sent.rank) return null
+  const at = (leaders?.[id] || []).findIndex((r) => r.code === sent.code)
+  return at >= 0 ? at + 1 : leaders && sent.rank <= 3 ? null : sent.rank
+}
 
+let leadersAt = 0
 async function loadLeaders() {
+  leadersAt = Date.now()
+  const day = today
+  let got
   try {
-    ;[leaders, week] = await Promise.all([fetchLeaders(today), fetchWeek(today, playerId()).catch(() => null)])
+    got = await Promise.all([fetchLeaders(day), fetchWeek(day, playerId()).catch(() => null)])
   } catch {
     return
   }
+  // Midnight struck while they were on their way: these are yesterday's.
+  if (day !== today) return
+  leaders = got[0]
+  week = got[1] || week
   ticker = tickerText()
   scores = screenScores()
   if (items[sel]?.kind === 'cabinet') renderCard()
+  round.refresh()
 }
 
 // The board as a strip on a machine's card. Tapping it opens the full board.
@@ -450,7 +471,7 @@ function boardStrip(it) {
   const rows = leaders[it.id] || []
   const list = rows.length
     ? rows.map((r, i) => `<span><i>${place(i + 1)}</i>${esc(r.initials)} ${esc(fmtScore(it.id, r.score))}</span>`).join('')
-    : '<span class="none">Nobody yet today. Be the first!</span>'
+    : '<span class="none">Nobody yet today</span>'
   return `<button type="button" class="hs-strip" data-act="board"><b>Hi-scores</b><span class="sr-only"> for ${esc(it.title)} today:</span>${list}<em aria-hidden="true">›</em></button>`
 }
 
@@ -478,16 +499,7 @@ let scores = screenScores()
 function puzzlesDone() {
   return items.filter((it) => playable(it) && STATS_WORDS[it.id]).reduce((n, it) => n + gameStats(it.id).played, 0) + floodlightSave().cleared
 }
-// Days on which every daily puzzle got finished. A game that arrived later
-// only counts from its first day, so a new cabinet never takes back tickets.
-function fullDays() {
-  const live = items.filter((it) => playable(it) && STATS_WORDS[it.id])
-  if (!live.length) return 0
-  const days = new Map(live.map((it) => [it.id, new Set(gameStats(it.id).days)]))
-  const any = new Set([...days.values()].flatMap((d) => [...d]))
-  return [...any].filter((d) => live.every((it) => !dueOn(it, d) || days.get(it.id).has(d))).length
-}
-const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH + fullDays() * TICKETS_PER_FULL_DAY
+const earnedNow = () => puzzlesDone() * TICKETS_PER_PUZZLE + prizes.length * TICKETS_PER_PLUSH + fullDays(book).length * TICKETS_PER_FULL_DAY
 let ticketCount = 0
 
 // Tickets earned since the last visit print out of the counter's dispenser.
@@ -497,7 +509,7 @@ function checkTickets({ delay = 0, quiet = false } = {}) {
   seenEarned = earned
   store.set('earned', earned)
   const before = ticketCount
-  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, full: fullDays(), spent: shop.spent })
+  ticketCount = ticketsFor({ puzzles: puzzlesDone(), plush: prizes.length, full: fullDays(book).length, spent: shop.spent })
   if (gained <= 0) return setTicketHud(false)
   print = { at: t + delay, from: Math.max(0, ticketCount - gained) }
   setTimeout(() => {
@@ -524,6 +536,7 @@ const btn = (act, label, cls = '', extra = '') => `<button class="btn ${cls}" da
 function renderCard() {
   const it = items[sel]
   let kicker = '',
+    tag = '',
     body = '',
     actions = '',
     facts = ''
@@ -532,7 +545,7 @@ function renderCard() {
       kicker = `<span class="kicker mint">Free play · ${it.story ? 'Story mode' : it.daily || 'Daily puzzle'}</span>` + (mineTop(it.id) ? '<span class="kicker gold champ">You’re 1st today</span>' : '')
       actions = btn('play', '<i class="coin"></i>Insert coin', 'primary')
       const line = statsLine(it)
-      if (line) facts = `<p class="facts">${esc(line)}</p>`
+      if (line) facts = `<p class="facts">${esc(whole(line))}</p>`
       facts += specialLine(it)
       facts += boardStrip(it)
     } else {
@@ -540,7 +553,8 @@ function renderCard() {
       actions = btn('play', '<i class="coin"></i>Try the coin slot', '')
       facts = `<p class="facts"><b>You draw</b> ${esc(it.draw)}. <b>Twist</b> ${esc(it.twist)}.</p>`
     }
-    body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
+    tag = `<p class="tag">${esc(it.tagline)}</p>`
+    body = `<p class="blurb">${esc(it.blurb)}</p>`
   } else if (it.kind === 'claw') {
     kicker = `<span class="kicker gold">Prize claw · 1 token</span>`
     body = `<p class="blurb">${esc(it.blurb)}</p>`
@@ -561,11 +575,16 @@ function renderCard() {
     const own = shop.owned.includes(p.id)
     const on = own && shop.look[p.group] === p.id
     kicker = `<span class="kicker gold">Prize counter · ${ticketCount} ticket${ticketCount === 1 ? '' : 's'}</span>`
-    body = `<p class="tag">${esc(it.tagline)}</p><p class="blurb">${esc(it.blurb)}</p>`
+    tag = `<p class="tag">${esc(it.tagline)}</p>`
+    body = `<p class="blurb">${esc(it.blurb)}</p>`
     const state = own ? (on ? 'In use' : 'Yours') : p.price + ' tickets' + (p.group === 'song' ? '' : ', trying it on')
     facts = `<p class="facts"><b>${esc(p.name)}</b> · ${state}. ${esc(p.note)}</p>`
     let main
-    if (!own)
+    if (!own && !onSale(p, today)) {
+      // A seasonal prize, out of its month.
+      facts = `<p class="facts"><b>${esc(p.name)}</b> · ${backIn(p)}, for ${p.price} tickets. ${esc(p.note)}</p>`
+      main = btn('shopMain', backIn(p), 'primary', 'disabled')
+    } else if (!own)
       main =
         ticketCount >= p.price
           ? btn('shopMain', 'Buy for ' + p.price + ' tickets', 'primary')
@@ -579,24 +598,53 @@ function renderCard() {
     const ready = dailyDay !== today
     actions = btn('daily', ready ? 'Collect 3 free tokens' : 'Back tomorrow for more', 'primary', ready ? '' : 'disabled')
   }
-  const map = items
-    .map(
-      (m, i) =>
-        `<button class="dot ${m.kind}${i === sel ? ' on' : ''}${m.status === 'soon' ? ' soon' : ''}" data-go="${i}" style="--c:${m.color || '#9aa6bf'}" aria-label="${esc(m.title)}${m.status === 'soon' ? ' (coming soon)' : ''}" ${i === sel ? 'aria-current="true"' : ''}></button>`,
-    )
-    .join('')
-  card.innerHTML = `
-    <div class="map" role="group" aria-label="Machines">${map}</div>
-    <div class="row-top">
-      <button class="arrow" data-act="prev" aria-label="Previous machine">◀</button>
-      <div class="info" aria-live="polite">${kicker}<h2>${esc(it.title)}</h2>${body}${facts}</div>
-      <button class="arrow" data-act="next" aria-label="Next machine">▶</button>
-    </div>
-    <div class="actions">${actions}</div>
-    <p class="keys">Drag or ← → to browse · Enter to play</p>`
-  $('#tokens b').textContent = tokens
+  $$dots.forEach((el, i) => {
+    const m = items[i]
+    const fin = gameStats(m.id).today != null
+    el.classList.toggle('on', i === sel)
+    el.classList.toggle('done', fin)
+    el.setAttribute('aria-label', m.title + (m.status === 'soon' ? ' (coming soon)' : fin ? ' (done today)' : ''))
+    if (i === sel) el.setAttribute('aria-current', 'true')
+    else el.removeAttribute('aria-current')
+  })
+  fill($('#card .head'), `${kicker}<h2>${esc(it.title)}</h2>${tag}`)
+  fill($('#card .more'), body + facts)
+  fill($('#card .actions'), actions)
+  $('#tokens b').textContent = tokensShown()
   setTicketHud(false)
-  requestAnimationFrame(resize)
+}
+
+// The card's frame, dots and arrows are made once and its insides filled in,
+// so a redraw never takes the focus from a button somebody is using.
+card.innerHTML = `
+  <div class="map" role="group" aria-label="Machines">${items
+    .map((m, i) => `<button type="button" class="dot ${m.kind}${m.status === 'soon' ? ' soon' : ''}" data-go="${i}" style="--c:${m.color || '#9aa6bf'}"></button>`)
+    .join('')}</div>
+  <div class="info">
+    <button type="button" class="arrow" data-act="prev" aria-label="Previous machine">◀</button>
+    <div class="head"></div>
+    <div class="more"></div>
+    <button type="button" class="arrow" data-act="next" aria-label="Next machine">▶</button>
+  </div>
+  <div class="actions"></div>
+  <p class="keys">Drag or ← → to browse · Enter to play · T for today’s round</p>`
+const $$dots = [...card.querySelectorAll('.dot')]
+let held = null // the button that had the focus when it was switched off
+function fill(el, html) {
+  if (el.html === html) return
+  const act = el.contains(document.activeElement) ? document.activeElement.dataset.act : held?.el === el && document.activeElement === document.body ? held.act : null
+  el.html = html
+  el.innerHTML = html
+  if (!act) return
+  const to = el.querySelector(`[data-act="${act}"]`) || el.querySelector('.primary')
+  to?.focus({ preventScroll: true })
+  held = to?.disabled ? { el, act } : null
+}
+
+// Says one thing to a screen reader. The card itself stays quiet, or it would
+// be read out whole every time a token or a hi-score came in.
+function say(text) {
+  $('#say').textContent = text
 }
 
 function toast(text) {
@@ -621,9 +669,14 @@ function select(i, { quiet = false } = {}) {
     setTokens(tokens + 1)
   }
   sel = i
-  session.set('at', items[i].id)
+  const it = items[i]
+  session.set('at', it.id)
   if (!quiet) sfx('select', i)
   renderCard()
+  card.classList.remove('in')
+  void card.offsetWidth
+  card.classList.add('in')
+  say(it.title + '. ' + it.tagline + '. ' + (it.kind === 'cabinet' ? statsLine(it) : ''))
 }
 
 function activate() {
@@ -691,7 +744,7 @@ function startZoom(it) {
 
 let left = null
 function go(z) {
-  session.set('enter', z.id)
+  headTo(z.id)
   left = z.id
   location.href = z.href
 }
@@ -832,7 +885,7 @@ function updateClaw(dt) {
         claw.wonAt = t
         prizes.push(won.kind)
         store.set('prizes', prizes)
-        store.set('pile', { day: today, gone: claw.pile.filter((p) => p.gone).map((p) => p.k) })
+        store.set('pile', { day: claw.day, gone: claw.pile.filter((p) => p.gone).map((p) => p.k) })
         sfx('win')
         confetti(it.x + it.w - 10, floorY - it.h + 60)
         toast('You won a plush ' + won.kind + '! It’s on your shelf, and 5 tickets are at the counter.')
@@ -846,6 +899,7 @@ function updateClaw(dt) {
       claw.open = 2
       if (Math.abs(claw.x - 10) < 0.5) {
         claw.phase = 'idle'
+        refillClaw()
         renderCard()
       }
       break
@@ -861,13 +915,14 @@ function browseTo(i) {
   browse = (i + SHOP.length) % SHOP.length
   sfx('select', browse)
   renderCard()
+  say(SHOP[browse].name + ', ' + (shop.owned.includes(SHOP[browse].id) ? 'yours' : SHOP[browse].price + ' tickets') + '. ' + SHOP[browse].note)
 }
 
 function shopMain() {
   const p = SHOP[browse]
   const it = items[indexOf('counter')]
   if (!shop.owned.includes(p.id)) {
-    const res = buy(shop, p.id, ticketCount)
+    const res = buy(shop, p.id, ticketCount, today)
     if (res.error) {
       sfx('reject')
       return toast(res.error)
@@ -884,12 +939,11 @@ function shopMain() {
       music.song = songIndex(p.id)
       music.playing = true
       playSong(music.song)
-      toast(p.name + ' is in the jukebox now. Here it is!')
+      toast(p.name + ' is in the jukebox now. ' + (isEnabled() ? 'Here it is!' : 'Turn the sound on to hear it.'))
     } else toast(p.name + ' is yours!')
   } else if (p.group === 'song') {
     music.song = songIndex(p.id)
-    music.playing = true
-    playSong(music.song)
+    playTune()
   } else {
     shop = { ...shop, look: toggle(shop.look, p.id) }
     store.set('shop', shop)
@@ -924,26 +978,134 @@ function noticeLook(look, visiting) {
   wasVisiting = visiting
 }
 
+// ---------- today's round (see round.js) ----------
+
+const lookToday = () => roundOf({ day: today, done: doneOn(today), begun: begunOn(today), days: playedDays(book), placeOf })
+const round = makeRound({
+  look: lookToday,
+  from: () => items[sel].id,
+  // The camera walks over, and the coin goes in on the way.
+  play(id) {
+    if (insert || zoom) return
+    select(indexOf(id))
+    activate()
+  },
+  blip: () => sfx('hover'),
+})
+function openRound() {
+  if (zoom || insert) return
+  sfx('select', 2)
+  round.open()
+}
+// The button up top: a light for each daily, and how many are done.
+function roundButton() {
+  const r = lookToday()
+  const el = $('#today')
+  fill(el, `${lights(r)}<span class="word">Today</span> <b>${r.count}/${r.total}</b><span class="sr-only"> done</span>`)
+  el.classList.toggle('all', !r.left)
+}
+
+// ---------- the day, kept live ----------
+
+// Something on this device may have moved on without this page: a puzzle
+// finished in another tab or before the back button, a prize bought elsewhere.
+// Reads the saves again and redraws all that shows them.
+let stale = false
+function refresh() {
+  stale = false
+  book = readBook()
+  tokens = store.get('tokens', tokens)
+  prizes = store.get('prizes', prizes)
+  dailyDay = store.get('daily', dailyDay)
+  shop = cleanState(store.get('shop', shop))
+  seenEarned = store.get('earned', seenEarned)
+  ticker = tickerText()
+  scores = screenScores()
+  checkTickets({ delay: 0.8 })
+  renderCard()
+  roundButton()
+  round.refresh()
+}
+
+// Midnight: new puzzles, specials, free tokens and a full claw, and yesterday's
+// board comes down.
+function newDay() {
+  today = dayOf()
+  leaders = null
+  week = null
+  refillClaw()
+  refresh()
+  loadLeaders()
+  toast('It’s a new day! There’s a new puzzle in every machine.')
+}
+
+const BOARD_FRESH = 5 * 60e3
+function wake({ board = true } = {}) {
+  if (document.hidden) return
+  if (dayOf() !== today) newDay()
+  else if (stale) refresh()
+  if (board && Date.now() - leadersAt > BOARD_FRESH) loadLeaders()
+}
+document.addEventListener('visibilitychange', () => {
+  stale = true
+  wake()
+})
+addEventListener('focus', () => wake())
+addEventListener('online', () => leaders || loadLeaders())
+setInterval(() => wake({ board: false }), 2000)
+// Another tab of the arcade saved something. A live game saves as it's played,
+// which changes nothing here until the run is done.
+addEventListener('storage', (e) => {
+  if (e.key && !/^(arcade|floodlight):/.test(e.key) && !(DAILIES.some((d) => e.key.startsWith(d.id + ':1:')) && /"done":true/.test(e.newValue))) return
+  stale = true
+  setTimeout(wake, 100, { board: false })
+})
+
 // ---------- jukebox, tokens ----------
 
+// With the sound off a tune plays on in silence, and is heard from wherever it
+// has got to once the sound's back.
+function playTune() {
+  music.playing = true
+  playSong(music.song)
+  if (!isEnabled()) toast('Sound is off. Turn it on to hear ' + SONGS[music.song].name + '.')
+}
 function toggleMusic() {
-  music.playing = !music.playing
-  if (music.playing) playSong(music.song)
-  else stopSong()
+  if (music.playing) {
+    music.playing = false
+    stopSong()
+  } else playTune()
   renderCard()
 }
 function nextSong() {
   const list = songsInside()
   music.song = list[(list.indexOf(music.song) + 1) % list.length]
-  if (music.playing) playSong(music.song)
+  if (music.playing) playTune()
   renderCard()
+}
+
+// Coins on their way to the counter are saved as they set off, so leaving
+// before they land loses nothing. Only the number on screen waits for them.
+let flying = 0
+const tokensShown = () => Math.max(0, tokens - flying)
+function bankTokens(n) {
+  flying += n
+  tokens += n
+  store.set('tokens', tokens)
+}
+function tokenLands() {
+  flying--
+  showTokens()
 }
 
 function setTokens(n) {
   tokens = n
   store.set('tokens', n)
+  showTokens()
+}
+function showTokens() {
   const el = $('#tokens')
-  el.querySelector('b').textContent = n
+  el.querySelector('b').textContent = tokensShown()
   el.classList.remove('bump')
   void el.offsetWidth
   el.classList.add('bump')
@@ -953,9 +1115,10 @@ function collectDaily() {
   if (dailyDay === today) return toast('Already collected today. The machine refills at midnight.')
   dailyDay = today
   store.set('daily', today)
+  bankTokens(3)
   const it = items[indexOf('tokens')]
   sfx('daily')
-  for (let k = 0; k < 3; k++) setTimeout(() => flyCoin(it.x + 12 + k * 6 - camX(), floorY - it.h + 82, () => setTokens(tokens + 1)), k * 160)
+  for (let k = 0; k < 3; k++) setTimeout(() => flyCoin(it.x + 12 + k * 6 - camX(), floorY - it.h + 82, tokenLands), k * 160)
   renderCard()
 }
 
@@ -973,7 +1136,7 @@ function flyCoin(ax, ay, done) {
   })
   setTimeout(() => {
     el.remove()
-    done?.()
+    done()
   }, reduced ? 10 : 620)
 }
 
@@ -1062,7 +1225,21 @@ function updateCat(cat, other) {
 
 const camX = () => Math.round(camC - AW / 2)
 
+// Whether anything's on the move that needs every frame.
+const moving = () =>
+  !!(drag || zoom || insert || intro) ||
+  flicker > 0 ||
+  claw.phase !== 'idle' ||
+  floorTokens.some((f) => f.refund) ||
+  [cat, visitor].some((c) => c?.mode === 'jump') ||
+  Math.abs(cameraFor(items[sel].cx, AW, worldWidth) - camC) > 0.3 ||
+  Math.abs(items[sel].cx - spot) > 0.5
+
 function frame(now) {
+  // Asked for first, so an error while drawing costs one frame, not the room.
+  requestAnimationFrame(frame)
+  // Idling, the room needs fewer frames than the camera, claw or a coin does.
+  if (now - last < frameGap(moving(), reduced)) return
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
   t += dt
@@ -1112,6 +1289,8 @@ function frame(now) {
     daily: dailyDay !== today,
     specials: Object.fromEntries(specialsOn(today).map((s) => [s.game, s.tag])),
     worldWidth,
+    day: today,
+    calm: reduced,
   }
   g.save()
   if (shake && t - shake.at < 0.35) {
@@ -1127,7 +1306,6 @@ function frame(now) {
     else intro = null
   }
   zoomTransform()
-  requestAnimationFrame(frame)
 }
 
 // ---------- input ----------
@@ -1157,7 +1335,8 @@ function pickToken(i) {
   const f = floorTokens[i]
   floorTokens.splice(i, 1)
   sfx('token')
-  flyCoin(f.x - camX(), floorY + 4, () => setTokens(tokens + 1))
+  bankTokens(1)
+  flyCoin(f.x - camX(), floorY + 4, tokenLands)
 }
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -1218,8 +1397,11 @@ function endDrag(e) {
     return select(h.i)
   }
   // Fling: coast a little, then settle on the nearest machine.
-  const coast = (d.v * 260) / scale
-  const aim = camC - coast
+  select(nearestTo(camC - (d.v * 260) / scale))
+}
+// The machine whose spot the camera is closest to. Near the ends of the room it
+// stands still for several, so there the closest of those wins.
+function nearestTo(aim) {
   let best = sel,
     bd = Infinity
   items.forEach((it, i) => {
@@ -1229,45 +1411,51 @@ function endDrag(e) {
       best = i
     }
   })
-  select(best)
+  return best
 }
 canvas.addEventListener('pointerup', endDrag)
-canvas.addEventListener('pointercancel', endDrag)
+// The system took the touch away (a notification, a swipe from the edge): that's
+// no tap, so nothing gets pressed. The room settles back where it was.
+canvas.addEventListener('pointercancel', (e) => {
+  if (drag && e.pointerId === drag.id) drag = null
+})
 canvas.addEventListener(
   'wheel',
   (e) => {
-    if (zoom) return
+    // Ctrl and the wheel, or a pinch on a trackpad, is the browser's own zoom.
+    if (zoom || e.ctrlKey) return
     e.preventDefault()
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
     camC = clamp(camC + d / scale / 2, AW / 2 - 30, worldWidth - AW / 2 + 30)
     drag = drag || { wheel: true }
+    wheeled += d
     clearTimeout(wheelTimer)
     wheelTimer = setTimeout(() => {
       drag = null
-      let best = sel,
-        bd = Infinity
-      items.forEach((it, i) => {
-        const dd = Math.abs(it.cx - camC)
-        if (dd < bd) {
-          bd = dd
-          best = i
-        }
-      })
-      select(best)
+      const far = Math.abs(wheeled),
+        step = sel + Math.sign(wheeled)
+      wheeled = 0
+      // One notch of a mouse wheel moves the camera less than halfway to the
+      // next machine: walk there anyway, and only shrug off a stray nudge.
+      if (far < 40) return
+      const best = nearestTo(camC)
+      select(far <= 130 || best === sel ? step : best)
     }, 160)
   },
   { passive: false },
 )
 
 document.addEventListener('keydown', (e) => {
-  if (zoom || sheet.open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (zoom || document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') select(sel - 1)
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') select(sel + 1)
   else if ((k === 'ArrowUp' || k === 'ArrowDown') && items[sel].kind === 'counter') browseTo(browse + (k === 'ArrowUp' ? -1 : 1))
   else if (k === 'Home') select(0)
   else if (k === 'End') select(items.length - 1)
-  else if ((k === 'Enter' || k === ' ') && !(e.target instanceof HTMLButtonElement)) activate()
+  else if (k === 't' || k === 'T') openRound()
+  // A button or a link with the focus gets its own Enter.
+  else if ((k === 'Enter' || k === ' ') && !e.target.closest?.('button, a')) activate()
   else return
   unlock()
   e.preventDefault()
@@ -1277,7 +1465,12 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act],[data-go]')
   if (!b || b.disabled || zoom) return
   unlock()
-  if (b.dataset.go) return select(Number(b.dataset.go))
+  if (b.dataset.go) {
+    // The click that ends a slide along the dots has already been answered.
+    const slid = scrubbed && e.detail
+    scrubbed = false
+    return slid ? null : select(Number(b.dataset.go))
+  }
   const act = b.dataset.act
   if (act === 'prev') select(sel - 1)
   else if (act === 'next') select(sel + 1)
@@ -1290,6 +1483,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'shopNext') browseTo(browse + 1)
   else if (act === 'shopMain') shopMain()
   else if (act === 'tickets') select(indexOf('counter'))
+  else if (act === 'round') openRound()
   else if (act === 'board') {
     const it = items[sel]
     const fl = it.id === 'floodlight'
@@ -1299,30 +1493,33 @@ document.addEventListener('click', (e) => {
       join: fl ? 'Finish an arcade run to get on the board: your best of the day stands.' : undefined,
     })
   }
-  else if (act === 'sound') {
-    setEnabled(!isEnabled())
-    store.set('sound', isEnabled())
-    soundButton()
-    if (isEnabled()) sfx('select', 4)
-  }
+  else if (act === 'sound') pressSound()
 })
+const pressSound = soundButton($('[data-act=sound]'), { cue: () => sfx('select', 4) })
 
-function soundButton() {
-  const b = $('[data-act=sound]')
-  b.setAttribute('aria-pressed', String(isEnabled()))
-  b.title = isEnabled() ? 'Sound on' : 'Sound off'
-  b.classList.toggle('off', !isEnabled())
-}
+// The dots are small for a finger, so it can also slide along them.
+let scrubbed = false
+$('#card .map').addEventListener('pointerdown', () => (scrubbed = false))
+$('#card .map').addEventListener('pointermove', (e) => {
+  if (!(e.buttons & 1) || zoom) return
+  const r = $$dots[0].getBoundingClientRect()
+  const go = document.elementFromPoint(e.clientX, r.top + r.height / 2)?.closest?.('.dot')?.dataset.go
+  if (go == null || (Number(go) === sel && !scrubbed)) return
+  scrubbed = true
+  select(Number(go))
+})
 
 // ---------- start ----------
 
-setEnabled(store.get('sound', true))
-soundButton()
 checkTickets({ delay: 1.6 })
 renderCard()
+roundButton()
 loadLeaders()
 resize()
 window.addEventListener('resize', resize)
+// The floor sits on top of the card, so it moves when the card grows: another
+// machine's words, or the fonts arriving.
+new ResizeObserver(resize).observe(card)
 
 const from = (() => {
   const m = /\/games\/([a-z0-9-]+)\//.exec(document.referrer || '')
@@ -1340,17 +1537,17 @@ else if (!reduced) {
 // Coming back with the browser's back button restores the page as it was left.
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return
-  ticker = tickerText()
-  scores = screenScores()
-  checkTickets({ delay: 0.8 })
   insert = null
   zoom = null
   canvas.style.transform = ''
   $('#flash').style.opacity = 0
   if (left) arriveFrom(left)
   left = null
-  renderCard()
-  loadLeaders()
+  // Leaving stopped the song, but the jukebox still says it's playing.
+  if (music.playing) playSong(music.song)
+  stale = true
+  leadersAt = 0
+  wake()
 })
 window.addEventListener('pagehide', () => stopSong())
 
@@ -1358,6 +1555,13 @@ requestAnimationFrame((now) => {
   last = now
   frame(now)
 })
+
+// A game whose day is all played out sends its player here (lib/parts.js).
+if (location.hash === '#today') {
+  history.replaceState(null, '', location.pathname + location.search)
+  // Right away, over the pull back out of that game's screen.
+  round.open()
+}
 
 // For the browser checks.
 window.__arcade = { items: () => items, ticker: () => ticker, state: () => ({ sel, camC, AW, AH, floorY, scale, tokens, claw: claw.phase, tickets: ticketCount, shop, browse, look: lookNow(), zoom: !!zoom, music: music.playing, cat: cat?.mode, catAt: cat && [cat.x, cat.y], visitor: visitorIn(lookNow()) ? visitor.mode : null, visitorAt: visitor && [visitor.x, visitor.y], camX: camX(), floor: floorTokens.filter((f) => !f.refund).map((f) => f.x) }) }

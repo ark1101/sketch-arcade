@@ -9,13 +9,16 @@
       name="description"
       content="Draw the thief's route through tonight's museum. Slip past the flashlights, lift the paintings and get out."
     />
+    <link rel="canonical" href="https://ark1101.github.io/sketch-arcade/games/frame-job/" />
     <meta property="og:title" content="Frame Job · A daily art heist" />
     <meta property="og:description" content="Draw your route. Dodge the beams. Lift the art. A new museum every night." />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sketch Arcade" />
     <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/frame-job/" />
     <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/frame-job.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A museum at night seen from above, with guards, their flashlight beams and a thief waiting at the door." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="../../manifest.webmanifest" />
@@ -32,41 +35,94 @@
             .catch(() => {}),
         )
     </script>
-    <link rel="stylesheet" href="./style.css?v=d7392c2865" />
+    <link rel="stylesheet" href="../../arcade/lib/fonts.css?v=762ed92d4c" />
+    <link rel="stylesheet" href="../../arcade/lib/theme.css?v=af80067c2d" />
+    <link rel="stylesheet" href="./style.css?v=55e3a6e099" />
+    <link rel="stylesheet" href="../../arcade/lib/board.css?v=ff4d5c5d50" />
+    <link rel="stylesheet" href="../../arcade/lib/parts.css?v=a56b388e45" />
     <!-- stamp:start -->
     <script type="importmap">
     {
       "imports": {
-        "../../arcade/board.js": "../../arcade/board.js?v=23c9e772c9",
+        "../../arcade/board.js": "../../arcade/board.js?v=3622c1aeff",
+        "../../arcade/games.js": "../../arcade/games.js?v=db9882cad1",
         "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "../../arcade/lib/mixer.js": "../../arcade/lib/mixer.js?v=e5990d2980",
+        "../../arcade/lib/parts.js": "../../arcade/lib/parts.js?v=3252ea4f86",
         "../../arcade/lib/pixel.js": "../../arcade/lib/pixel.js?v=d140c7b58b",
         "../../arcade/lib/rng.js": "../../arcade/lib/rng.js?v=4dcf45f47a",
+        "../../arcade/lib/soundbutton.js": "../../arcade/lib/soundbutton.js?v=d81013fd95",
         "../../arcade/lib/store.js": "../../arcade/lib/store.js?v=7f6d2feae7",
-        "./src/audio.js": "./src/audio.js?v=97f7c2cce1",
-        "./src/building.js": "./src/building.js?v=722d78afe8",
-        "./src/card.js": "./src/card.js?v=f933fa6c41",
-        "./src/clip.js": "./src/clip.js?v=8c372a9f2b",
+        "../../arcade/lib/today.js": "../../arcade/lib/today.js?v=d22b193e6a",
+        "./src/art.js": "./src/art.js?v=539c9e669e",
+        "./src/audio.js": "./src/audio.js?v=db334ee94b",
+        "./src/building.js": "./src/building.js?v=e4c6d3ae0c",
+        "./src/card.js": "./src/card.js?v=2c6cbfc8b8",
+        "./src/clip.js": "./src/clip.js?v=8dca89b0c0",
         "./src/codec.js": "./src/codec.js?v=b5fc2f9cc2",
-        "./src/editor.js": "./src/editor.js?v=742ef245cd",
+        "./src/editor.js": "./src/editor.js?v=aa5dd44fa4",
         "./src/geom.js": "./src/geom.js?v=950a2fb4aa",
         "./src/gif.js": "./src/gif.js?v=6f97d7bb87",
         "./src/grid.js": "./src/grid.js?v=1f20866e4c",
         "./src/guards.js": "./src/guards.js?v=eea09e3877",
+        "./src/help.js": "./src/help.js?v=882e14f367",
         "./src/level.js": "./src/level.js?v=293bd3127d",
+        "./src/light.js": "./src/light.js?v=9a2611a4c2",
+        "./src/mend.js": "./src/mend.js?v=34a9387306",
+        "./src/moments.js": "./src/moments.js?v=fb67a27fa8",
         "./src/pixel.js": "./src/pixel.js?v=095ab43365",
-        "./src/render.js": "./src/render.js?v=4e054adbeb",
+        "./src/render.js": "./src/render.js?v=a6c882c7a3",
         "./src/rng.js": "./src/rng.js?v=db1f8a5c5a",
+        "./src/routes.js": "./src/routes.js?v=1f544d2f51",
         "./src/share.js": "./src/share.js?v=8175b76b54",
         "./src/sim.js": "./src/sim.js?v=5c2aa295c5",
         "./src/solver.js": "./src/solver.js?v=3154c0e624",
-        "./src/sprites.js": "./src/sprites.js?v=a3b887f9eb",
+        "./src/sprites.js": "./src/sprites.js?v=f3d6f498f4",
         "./src/store.js": "./src/store.js?v=40cc5369c6",
-        "./src/thief.js": "./src/thief.js?v=7d93324a2e"
+        "./src/thief.js": "./src/thief.js?v=7d93324a2e",
+        "./src/words.js": "./src/words.js?v=454b981edd"
       }
     }
     </script>
+    <link rel="modulepreload" href="../../arcade/board.js?v=3622c1aeff" />
+    <link rel="modulepreload" href="../../arcade/games.js?v=db9882cad1" />
+    <link rel="modulepreload" href="../../arcade/initials.js?v=a36da452f3" />
+    <link rel="modulepreload" href="../../arcade/lib/mixer.js?v=e5990d2980" />
+    <link rel="modulepreload" href="../../arcade/lib/parts.js?v=3252ea4f86" />
+    <link rel="modulepreload" href="../../arcade/lib/pixel.js?v=d140c7b58b" />
+    <link rel="modulepreload" href="../../arcade/lib/rng.js?v=4dcf45f47a" />
+    <link rel="modulepreload" href="../../arcade/lib/soundbutton.js?v=d81013fd95" />
+    <link rel="modulepreload" href="../../arcade/lib/store.js?v=7f6d2feae7" />
+    <link rel="modulepreload" href="../../arcade/lib/today.js?v=d22b193e6a" />
+    <link rel="modulepreload" href="./src/art.js?v=539c9e669e" />
+    <link rel="modulepreload" href="./src/audio.js?v=db334ee94b" />
+    <link rel="modulepreload" href="./src/building.js?v=e4c6d3ae0c" />
+    <link rel="modulepreload" href="./src/card.js?v=2c6cbfc8b8" />
+    <link rel="modulepreload" href="./src/clip.js?v=8dca89b0c0" />
+    <link rel="modulepreload" href="./src/codec.js?v=b5fc2f9cc2" />
+    <link rel="modulepreload" href="./src/editor.js?v=aa5dd44fa4" />
+    <link rel="modulepreload" href="./src/geom.js?v=950a2fb4aa" />
+    <link rel="modulepreload" href="./src/gif.js?v=6f97d7bb87" />
+    <link rel="modulepreload" href="./src/grid.js?v=1f20866e4c" />
+    <link rel="modulepreload" href="./src/guards.js?v=eea09e3877" />
+    <link rel="modulepreload" href="./src/help.js?v=882e14f367" />
+    <link rel="modulepreload" href="./src/level.js?v=293bd3127d" />
+    <link rel="modulepreload" href="./src/light.js?v=9a2611a4c2" />
+    <link rel="modulepreload" href="./src/mend.js?v=34a9387306" />
+    <link rel="modulepreload" href="./src/moments.js?v=fb67a27fa8" />
+    <link rel="modulepreload" href="./src/pixel.js?v=095ab43365" />
+    <link rel="modulepreload" href="./src/render.js?v=a6c882c7a3" />
+    <link rel="modulepreload" href="./src/rng.js?v=db1f8a5c5a" />
+    <link rel="modulepreload" href="./src/routes.js?v=1f544d2f51" />
+    <link rel="modulepreload" href="./src/share.js?v=8175b76b54" />
+    <link rel="modulepreload" href="./src/sim.js?v=5c2aa295c5" />
+    <link rel="modulepreload" href="./src/solver.js?v=3154c0e624" />
+    <link rel="modulepreload" href="./src/sprites.js?v=f3d6f498f4" />
+    <link rel="modulepreload" href="./src/store.js?v=40cc5369c6" />
+    <link rel="modulepreload" href="./src/thief.js?v=7d93324a2e" />
+    <link rel="modulepreload" href="./src/words.js?v=454b981edd" />
     <!-- stamp:end -->
-    <script type="module" src="./src/main.js?v=ff6269ee75"></script>
+    <script type="module" src="./src/main.js?v=eb981bc588"></script>
   </head>
   <body>
     <script>
@@ -121,6 +177,7 @@
       <noscript>Frame Job needs JavaScript to run.</noscript>
     </main>
     <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
+    <p id="say" class="unseen" aria-live="polite"></p>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>

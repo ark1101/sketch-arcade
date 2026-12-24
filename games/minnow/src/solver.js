@@ -1,4 +1,5 @@
-// A plain swimmer used by the tests to check every reef can be crossed: it
+// A plain swimmer. The tests use it to check every reef can be crossed, and the
+// results to show how a careful swim of the same reef would have gone. It
 // finds paths on a coarse grid that keep clear of coral and morays and shy
 // away from the barracuda's beat, tries gathering different sets of the lost
 // fish on the way, swims each one live through the same recorder as you, and
@@ -162,16 +163,26 @@ export function swimPath(f, path) {
   return { log: rec.log, swim: s, score: scoreOf(s), home: s.home, eaten: s.eaten }
 }
 
-export function solve(f) {
+// Works through every set of lost fish, one each time it's asked, so a page can
+// do it between frames. Ends with the best swim it found.
+export function* careful(f) {
   const cost = costs(f)
   const n = f.siblings.length
   let best = null
   for (let mask = 0; mask < 1 << n; mask++) {
     const picks = f.siblings.filter((_, i) => mask & (1 << i))
     const p = route(f, picks, cost)
-    if (!p) continue
-    const res = swimPath(f, p)
-    if (!best || res.score > best.score) best = { ...res, path: p }
+    const res = p && swimPath(f, p)
+    if (res && (!best || res.score > best.score)) best = { ...res, path: p }
+    yield
   }
   return best
+}
+
+export function solve(f) {
+  const work = careful(f)
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
+  }
 }

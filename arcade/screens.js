@@ -99,33 +99,51 @@ const FB = (() => {
   return { cols, rows, line, at }
 })()
 
+// Where the trees stand: loose rows, each on the grid square that burns it.
+const TREES = []
+for (let r = 0; r < 8; r++) for (let k = 0; k < 10; k++) TREES.push([k * 4 + (r % 2) * 2 - 1, r * 4 + 1])
 function firebreak(g, t) {
   const u = t % 8
   const { cols, rows, line, at } = FB
-  const fire = u - 1.6
+  const fire = u - 0.9
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const c = y * cols + x
-      let col
-      if (line.has(c)) col = y * 0.12 < u ? '#6b4426' : h3(c) < 0.5 ? '#3f8f3a' : '#4aa043'
-      else {
-        const k = fire - at[c]
-        if (k < 0) col = h3(c) < 0.33 ? '#3f8f3a' : h3(c) < 0.66 ? '#4aa043' : '#387f34'
-        else if (k < 0.7) col = ['#ffd36b', '#ff9a3c', '#ff5d3c'][Math.floor(t * 12 + c) % 3]
-        else col = h3(c, Math.floor(t * 4)) < 0.06 ? '#ff7a3c' : '#2a2422'
-      }
+      const k = fire - at[c]
+      let col = '#2f6e35'
+      if (line.has(c)) col = y * 0.09 < u ? (h3(c, 8) < 0.5 ? '#8a5a33' : '#7a4c2a') : '#2f6e35'
+      else if (k >= 0.7) col = h3(c, Math.floor(t * 4)) < 0.05 ? '#ff7a3c' : h3(c, 2) < 0.4 ? '#2a2422' : '#332a28'
+      else if (k >= 0) col = ['#ffd36b', '#ff9a3c', '#ff5d3c'][Math.floor(t * 12 + c) % 3]
       R(g, x * 2, y * 2, 2, 2, col)
     }
-  // The crew digging the line, a cell at a time, as the fire comes on.
-  if (u < 2.2) {
-    const py = Math.round(Math.min(rows, u / 0.12) * 2)
-    const swing = Math.floor(t * 8) % 2
-    R(g, 25, py - 5, 2, 1, '#f6f3ea')
-    R(g, 25, py - 4, 2, 2, '#ffd36b')
-    R(g, 25, py - 2, 1, 2, '#3d5a3a')
-    R(g, 27, py - 4 + swing * 2, 1, 2, '#b4b4c2')
+  // Round-topped trees until the fire gets to them, stumps after.
+  for (const [x, y] of TREES) {
+    const c = Math.min(rows - 1, (y + 1) >> 1) * cols + Math.max(0, Math.min(cols - 1, (x + 1) >> 1))
+    if (line.has(c) || line.has(c + 1) || line.has(c - 1)) continue
+    const k = fire - at[c]
+    if (k < 0) {
+      R(g, x, y, 3, 2, '#4faa48')
+      P(g, x + 1, y - 1, '#4faa48')
+      P(g, x, y, '#8fd86a')
+      P(g, x + 1, y + 2, '#1f4a28')
+    } else if (k > 0.7) P(g, x + 1, y + 1, '#120e0e')
   }
-  if (u > 6.4) band(g, 'SAVED 61%', 13, '#ffd36b')
+  // Two of the crew dig the line, a cell at a time, as the fire comes on.
+  if (u < 2.2)
+    for (const lag of [0, 0.5]) {
+      const v = u - lag
+      if (v < 0) continue
+      const py = Math.round(Math.min(rows, v / 0.09) * 2)
+      if (py > SH + 4) continue
+      const swing = Math.floor(t * 8 + lag * 2) % 2
+      R(g, 22, py - 6, 3, 1, '#ffffff')
+      P(g, 23, py - 5, '#f1c9a0')
+      R(g, 22, py - 4, 3, 2, '#ffe04a')
+      P(g, 22, py - 2, '#1a1426')
+      P(g, 24, py - 2, '#1a1426')
+      R(g, 25, py - 5 + swing * 2, 1, 2, '#e6e1d6')
+    }
+  if (u > 6) band(g, 'SAVED 61%', 13, '#ffd36b')
 }
 
 // ---------- Lamplighter: three lamps, a gust, and her in its way ----------
@@ -178,7 +196,7 @@ function lamplighterDemo(g, t) {
   })
   // Her, with the pole and its little flame.
   const face = u >= 4.2 && u < 8.6 ? -1 : 1
-  R(g, me - 1, 18, 3, 5, '#2f5a4a')
+  R(g, me - 1, 18, 3, 5, '#d9543f')
   R(g, me - 1, 16, 3, 2, '#e8c49a')
   R(g, me - 1, 15, 3, 1, '#2b2a3e')
   P(g, me - 1, 23, '#1e1d2a')
@@ -215,10 +233,18 @@ function minnow(g, t) {
   const px = 19 + Math.sin(t * 0.9 - 0.9) * 15,
     py = 14 + Math.sin(t * 1.7 - 1.5) * 6
   const pdir = Math.cos(t * 0.9 - 0.9) > 0 ? 1 : -1
-  R(g, Math.round(px) - 3, Math.round(py) - 1, 6, 3, '#7d8aa0')
-  R(g, Math.round(px) - 3 - pdir * 2, Math.round(py) - 2, 2, 5, '#5f6a80')
-  P(g, Math.round(px) + pdir * 2, Math.round(py) - 1, '#ffffff')
-  R(g, Math.round(px) + pdir * 2, Math.round(py) + 1, 1, 1, '#ff5d6c')
+  // The barracuda: long, low and all jaw.
+  const bx = Math.round(px),
+    by = Math.round(py)
+  R(g, bx - 4, by - 1, 9, 3, '#8fa0b8')
+  R(g, bx - 4, by - 1, 9, 1, '#5f7088')
+  R(g, bx - 3, by + 2, 7, 1, '#c9d4e4')
+  R(g, bx - pdir * 2, by - 2, 2, 1, '#5f7088')
+  for (const [ex, ey] of [[5, 0], [6, -1], [6, 1], [7, -2], [7, 2]]) P(g, bx - pdir * ex, by + ey, '#5f7088')
+  P(g, bx + pdir * 5, by - 1, '#5f7088')
+  R(g, pdir > 0 ? bx + 5 : bx - 6, by + 1, 2, 1, '#c9d4e4')
+  P(g, bx + pdir * 5, by, '#ffffff')
+  P(g, bx + pdir * 3, by - 1, '#ffe04a')
   R(g, Math.round(fx) - 1, Math.round(fy), 3, 2, '#ff9a3c')
   P(g, Math.round(fx) - dir * 2, Math.round(fy), '#ffd36b')
   P(g, Math.round(fx) + dir, Math.round(fy), INK)
@@ -279,9 +305,15 @@ function snowplow(g, t) {
     [bx, by] = ROUTE[Math.min(leg, ROUTE.length - 1)]
   const dx = Math.sign(bx - ax),
     dy = Math.sign(by - ay)
-  R(g, Math.round(x) - 1, Math.round(y) - 1, 3, 3, '#ffd36b')
-  R(g, Math.round(x) + dx * 2 - (dy ? 1 : 0), Math.round(y) + dy * 2 - (dx ? 1 : 0), dy ? 3 : 1, dx ? 3 : 1, '#c9c1b0')
-  if (Math.floor(t * 4) % 2) P(g, Math.round(x), Math.round(y) - 1, '#ff9a3c')
+  // The plow: an orange truck, its cab, a wide blade and a flashing light.
+  const px = Math.round(x),
+    py = Math.round(y),
+    across = dx !== 0
+  R(g, px - 2, py - 2, across ? 5 : 4, across ? 4 : 5, '#ff8a2c')
+  R(g, across ? px - (dx < 0 ? 1 : 0) : px - 2, across ? py - 2 : py - 1, across ? 2 : 4, across ? 4 : 2, '#ffd36b')
+  if (!across) R(g, px - 3, py + 3, 6, 1, '#ffffff')
+  else R(g, dx < 0 ? px - 3 : px + 3, py - 3, 1, 6, '#ffffff')
+  if (Math.floor(t * 4) % 2) R(g, px - 1, py - 1, 2, 2, '#ff3f54')
   for (let k = 0; k < 14; k++) {
     const sx = (h3(k, 1) * SW + Math.sin(t + k) * 2 + 40) % SW,
       sy = (h3(k, 2) * SH + t * (6 + (k % 3) * 2)) % SH
@@ -296,59 +328,85 @@ function herd(g, t) {
   R(g, 0, 0, SW, SH, '#4a9a3f')
   for (let k = 0; k < 40; k++) P(g, h3(k, 5) * SW, h3(k, 6) * SH, '#5cb04d')
   // The pen, with its gate open to the left.
-  R(g, 27, 6, 10, 1, '#8a5a33')
-  R(g, 27, 22, 10, 1, '#8a5a33')
-  R(g, 36, 6, 1, 17, '#8a5a33')
-  R(g, 27, 6, 1, 5, '#8a5a33')
-  R(g, 27, 18, 1, 5, '#8a5a33')
+  R(g, 27, 6, 10, 1, '#c9935a')
+  R(g, 27, 22, 10, 1, '#c9935a')
+  R(g, 36, 6, 1, 17, '#c9935a')
+  R(g, 27, 6, 1, 5, '#c9935a')
+  R(g, 27, 18, 1, 5, '#c9935a')
+  for (const [x, y] of [[27, 5], [32, 5], [36, 5], [27, 11], [27, 17], [27, 21], [32, 21], [36, 21]]) R(g, x, y, 1, 2, '#f0c890')
   const k = Math.min(1, u / 6.5)
-  const cx = mix(6, 31, k),
+  const cx = mix(8, 31, k),
     cy = 14 + Math.sin(k * 6) * 4 * (1 - k)
-  for (let s = 0; s < 7; s++) {
+  for (let s = 0; s < 6; s++) {
     const ox = Math.cos(s * 2.4) * (3 + (s % 3)) * (1 - k * 0.5),
       oy = Math.sin(s * 2.4) * (3 + (s % 2) * 2) * (1 - k * 0.4)
     const x = Math.round(cx + ox + Math.sin(t * 3 + s) * 0.6),
       y = Math.round(cy + oy)
-    R(g, x, y, 2, 2, '#f6f3ea')
-    P(g, x + 2, y, '#3a3040')
+    R(g, x, y + 2, 4, 1, '#37762f')
+    R(g, x, y, 3, 2, '#f6f3ea')
+    P(g, x + 3, y, '#2a2433')
   }
+  // The collie, black and white, circling behind them with a bark now and then.
   const a = t * 2.2
-  const dx = Math.round(cx - 7 + Math.cos(a) * 2),
-    dy = Math.round(cy + Math.sin(a) * 6)
-  R(g, dx, dy, 3, 2, '#6b4426')
-  P(g, dx + 3, dy, '#f6f3ea')
+  const dx = Math.round(cx - 9 + Math.cos(a) * 2),
+    dy = Math.round(cy + Math.sin(a) * 7)
+  R(g, dx, dy + 2, 5, 1, '#37762f')
+  R(g, dx, dy, 4, 2, '#1a1426')
+  R(g, dx + 3, dy - 1, 2, 2, '#1a1426')
+  P(g, dx + 3, dy + 1, '#ffffff')
+  P(g, dx + 4, dy, '#ffffff')
+  P(g, dx - 1, dy - 1, '#ffffff')
+  if (u < 6.5 && t % 1.4 < 0.35) for (const [ex, ey] of [[7, -2], [8, 0], [7, 2]]) P(g, dx + ex, dy + ey, '#ffe04a')
   if (u > 7) band(g, 'PENNED!', 13, '#f6f3ea')
 }
 
 // ---------- Downhill Line: carve between the gates ----------
 
 function downhill(g, t) {
-  R(g, 0, 0, SW, SH, '#eef4ff')
-  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (dither(x, y + Math.floor(t * 14)) < 0.08) P(g, x, y, '#cddbf2')
   const scroll = t * 14
-  const lineX = (y) => 19 + Math.sin((y + scroll) / 9) * 10
-  // Tracks behind the skier.
-  for (let y = 0; y < 10; y++) P(g, Math.round(lineX(y)), y, '#9fb6dd')
-  for (let k = 0; k < 6; k++) {
-    const y = Math.round(((k * 11 - scroll) % 66) + 66) % 66 - 6
-    if (y < -6 || y > SH) continue
-    const x = Math.round(h3(k, Math.floor((k * 11 - scroll) / 66)) * 30) + 2
-    if (Math.abs(x - lineX(y)) < 5) continue
-    R(g, x, y + 3, 1, 2, '#6b4426')
-    for (let r = 0; r < 4; r++) R(g, x - r, y + r - 1, r * 2 + 1, 1, '#2f7f4a')
-  }
-  for (let k = 0; k < 3; k++) {
-    const y = Math.round(((k * 22 - scroll * 1.0) % 66) + 66) % 66 - 6
+  const lineX = (y) => 19 + Math.sin((y + scroll) / 9) * 9
+  // Deep snow either side of a groomed piste that winds with the course.
+  R(g, 0, 0, SW, SH, '#a9c3ea')
+  for (let y = 0; y < SH; y++) {
     const x = Math.round(lineX(y))
-    const col = k % 2 ? '#ff5d6c' : '#3d6bff'
-    R(g, x - 5, y, 1, 4, col)
-    R(g, x + 5, y, 1, 4, col)
+    R(g, x - 11, y, 23, 1, '#c9dbf5')
+    R(g, x - 10, y, 21, 1, Math.floor((y + scroll) / 2) % 3 ? '#eef5ff' : '#e2ecfb')
   }
-  const sx = Math.round(lineX(10)),
-    lean = Math.cos((10 + scroll) / 9)
-  R(g, sx - 1, 8, 2, 3, '#ff5d6c')
-  P(g, sx - 1, 7, '#f1c9a0')
-  R(g, sx - 2 + Math.round(lean), 11, 4, 1, '#2a2030')
+  // Pines beside it, never on it, each with its shadow.
+  for (let k = 0; k < 8; k++) {
+    const y = (Math.round(((k * 9 - scroll) % 72) + 72) % 72) - 8
+    if (y > SH) continue
+    const lap = Math.floor((k * 9 - scroll) / 72)
+    const x = Math.round(h3(k, lap) < 0.5 ? h3(k, lap, 2) * 6 + 1 : 36 - h3(k, lap, 2) * 6)
+    if (Math.abs(x - lineX(y + 4)) < 13) continue
+    R(g, x - 1, y + 7, 5, 1, '#86a4d4')
+    R(g, x, y + 6, 1, 2, '#5a3a24')
+    for (let r = 0; r < 6; r++) R(g, x - (r >> 1), y + r, (r >> 1) * 2 + 1, 1, r % 2 ? '#1f5f3c' : '#2f7f4a')
+    P(g, x, y, '#ffffff')
+  }
+  // Gates: a pair of flags, red then blue.
+  for (let k = 0; k < 3; k++) {
+    const y = (Math.round(((k * 22 - scroll) % 66) + 66) % 66) - 6
+    const x = Math.round(lineX(y + 3))
+    const col = k % 2 ? '#ff3f54' : '#2f5bff'
+    for (const side of [-1, 1]) {
+      R(g, x + side * 7, y, 1, 6, '#2a2f45')
+      R(g, side > 0 ? x + 8 : x - 9, y, 2, 3, col)
+    }
+  }
+  // Two tracks behind the skier, who leans into the turn and throws up snow.
+  const at = 13
+  const turn = Math.cos((at + scroll) / 9)
+  for (let y = 0; y < at; y++) for (const d of [-1, 1]) P(g, Math.round(lineX(y)) + d, y, '#9db8e2')
+  const sx = Math.round(lineX(at)),
+    lean = Math.round(turn * 1.4)
+  R(g, sx - 2 - lean, at + 4, 2, 2, '#1a1426')
+  R(g, sx + 1 - lean, at + 3 + Math.abs(lean), 2, 2, '#1a1426')
+  R(g, sx - 1, at + 2, 3, 2, '#2a3a6a')
+  R(g, sx - 1 + lean, at - 1, 3, 3, '#ff3f54')
+  R(g, sx + lean, at - 3, 2, 2, '#ffd36b')
+  if (lean) for (let k = 0; k < 3; k++) P(g, sx - lean * (3 + k), at + 4 - ((Math.floor(t * 12) + k) % 3), '#ffffff')
+  if (t % 9 > 7.2) band(g, '58.24 S', 24, '#ffffff')
 }
 
 // ---------- Ant Trail: forty ants, one trail ----------
@@ -368,8 +426,14 @@ function antTrail(g, t) {
   }
   R(g, 2, 26, 6, 4, '#2a1a10')
   R(g, 3, 27, 4, 2, '#140c08')
-  R(g, 30, 3, 6, 4, '#7fcf5a')
-  R(g, 31, 2, 3, 1, '#5fae45')
+  // The picnic: a corner of the blanket and a slice of melon.
+  for (let y = 0; y < 9; y += 2) for (let x = 28; x < SW; x += 2) R(g, x, y, 2, 2, (x + y) % 4 ? '#f2e6dc' : '#d8485c')
+  R(g, 30, 3, 7, 1, '#ff6f7c')
+  R(g, 31, 4, 5, 1, '#ff6f7c')
+  R(g, 31, 5, 5, 1, '#e9f7c8')
+  R(g, 32, 6, 3, 1, '#4f9a45')
+  P(g, 32, 3, '#3a1420')
+  P(g, 34, 4, '#3a1420')
   for (let a = 0; a < 14; a++) {
     const back = a % 3 === 2
     let s = (t * 0.09 + a / 14) % 1
@@ -483,7 +547,10 @@ const DEMO_TIME = 14, // seconds of demo, then the scores
   CYCLE = DEMO_TIME + SCORE_TIME
 const bigFits = (s) => [...s].every((c) => FONTS.big.glyphs[c]) && textWidth(s, 'big') <= SW - 2
 
-function hiScore(g, u, score, color) {
+// `low` leaves the bottom rows free for a label.
+function hiScore(g, u, score, color, low) {
+  const up = low ? 2 : 0 // everything moves up to make room
+
   R(g, 0, 0, SW, SH, '#0b0918')
   // Stars drifting down, and a frame in the cabinet's colour.
   for (let k = 0; k < 10; k++) {
@@ -501,7 +568,7 @@ function hiScore(g, u, score, color) {
   let x = Math.round((SW - textWidth(title)) / 2)
   for (let i = 0; i < title.length; i++) {
     const ch = title[i]
-    if (ch !== ' ') drawText(g, ch, x, 3, HUES[(i + Math.floor(u * 8)) % HUES.length])
+    if (ch !== ' ') drawText(g, ch, x, 3 - (up ? 1 : 0), HUES[(i + Math.floor(u * 8)) % HUES.length])
     x += textWidth(ch) + 1
   }
   // The best, popping in: today's leader on the shared board, or else your own.
@@ -514,8 +581,8 @@ function hiScore(g, u, score, color) {
     const big = pct || bigFits(best)
     const w = textWidth(num, big ? 'big' : 'small') + (pct ? 1 + textWidth('%') : 0)
     const left = Math.round((SW - w) / 2)
-    drawText(g, num, left, big ? 11 : 12, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
-    if (pct) drawText(g, '%', left + w - textWidth('%'), 13, '#f6f3ea', { outline: '#3a2f63' })
+    drawText(g, num, left, (big ? 11 : 12) - up, '#f6f3ea', { size: big ? 'big' : 'small', outline: '#3a2f63' })
+    if (pct) drawText(g, '%', left + w - textWidth('%'), 13 - up, '#f6f3ea', { outline: '#3a2f63' })
   }
   // With a leader: their initials, then yours, taking turns.
   if (top) {
@@ -526,21 +593,21 @@ function hiScore(g, u, score, color) {
     else if (textWidth('YOU ' + score.today) <= SW - 2) lines.push('YOU ' + score.today)
     else lines.push('YOU', score.today)
     const k = Math.floor(u / 1.1) % lines.length
-    drawText(g, lines[k], SW / 2, 21, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
+    drawText(g, lines[k], SW / 2, 21 - up, k === 0 ? '#ffd36b' : lines[k] === 'PLAY ME!' ? '#7cf2a0' : color, { center: true })
     return
   }
   // A story game has no "today": it says how far you've got instead.
   if (score.note) {
-    if (Math.floor(u * 3) % 2 === 0 || score.best) drawText(g, score.note, SW / 2, 21, color, { center: true })
+    if (Math.floor(u * 3) % 2 === 0 || score.best) drawText(g, score.note, SW / 2, 21 - up, color, { center: true })
     return
   }
   // Today, or a nudge to play it.
   if (score.today != null) {
     const line = 'TODAY ' + score.today
     const text = textWidth(line) <= SW - 2 ? line : Math.floor(u / 1.1) % 2 ? score.today : 'TODAY'
-    drawText(g, text, SW / 2, 21, color, { center: true })
+    drawText(g, text, SW / 2, 21 - up, color, { center: true })
   }
-  else if (Math.floor(u * 3) % 2 === 0) drawText(g, score.best ? 'NEW TODAY' : 'PLAY ME!', SW / 2, 21, '#7cf2a0', { center: true })
+  else if (Math.floor(u * 3) % 2 === 0) drawText(g, score.best ? 'NEW TODAY' : 'PLAY ME!', SW / 2, 21 - up, '#7cf2a0', { center: true })
 }
 
 // Draws one screen. `label` is an optional blinking line along the bottom;
@@ -559,7 +626,7 @@ export function drawScreen(g, id, t, { label = null, title = null, score = null,
     g.beginPath()
     g.rect(0, 0, SW, h)
     g.clip()
-    hiScore(g, u, score, color)
+    hiScore(g, u, score, color, !!label)
     g.restore()
     if (h > 0 && h < SH) R(g, 0, h, SW, 1, '#f6f3ea')
   } else if (title && t % 9 < 1.4) titleBand(g, title, t % 9 / 1.4)

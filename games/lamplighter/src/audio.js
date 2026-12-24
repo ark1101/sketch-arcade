@@ -1,77 +1,34 @@
-// Small synthesized sounds: soft footsteps, the hiss of a lamp catching,
-// filtered noise for the wind, a chime at dawn. Nothing plays until the
-// player has touched the page.
-let ctx = null,
-  enabled = false,
-  noiseBuf = null
+// Lamplighter's sounds: soft footsteps, the hiss of a lamp catching, filtered
+// noise for the wind and rain, and a music box at dawn.
+import { UI, cuePlayer, newBest, noise, setSound, unlock } from '../../../arcade/lib/mixer.js'
+export { setSound, unlock }
+
+const good = [
+  { notes: [784, 1047, 1319, 1175, 1047, 1568], wave: 'sine', len: 0.2, gap: 0.13, vol: 0.029, hold: 4 },
+  { notes: [262, 0, 392, 0, 330, [262, 392]], wave: 'triangle', len: 0.2, gap: 0.13, vol: 0.017, hold: 4 },
+]
 const cues = {
-  tick: { notes: [880], wave: 'triangle', len: 0.04, vol: 0.03 },
-  step: { notes: [196], wave: 'triangle', len: 0.035, vol: 0.02 },
-  nope: { notes: [165], wave: 'square', len: 0.07, vol: 0.022 },
-  light: { notes: [784, 1175], wave: 'triangle', len: 0.07, vol: 0.035 },
-  shield: { notes: [523, 392], wave: 'square', len: 0.06, vol: 0.022 },
-  good: { notes: [523, 659, 784, 1047], wave: 'triangle', len: 0.12, vol: 0.04 },
-  okay: { notes: [523, 659, 587], wave: 'triangle', len: 0.12, vol: 0.035 },
-  bad: { notes: [392, 330, 262], wave: 'triangle', len: 0.16, vol: 0.035 },
+  ...UI,
+  start: { notes: [784, 523], wave: 'sine', len: 0.24, gap: 0.16, vol: 0.031, hold: 2 },
+  step: { notes: [196], wave: 'triangle', len: 0.05, vol: 0.04, to: 0.7 },
+  nope: { notes: [165], wave: 'square', len: 0.09, vol: 0.029 },
+  light: [
+    { notes: [784, 1175], wave: 'triangle', len: 0.08, vol: 0.037, hold: 2.5 },
+    (at) => noise({ len: 0.16, vol: 0.021, type: 'highpass', freq: 5000, to: 2500, q: 0.5, at }),
+  ],
+  // Every lamp at once: a peal of bells.
+  all: [
+    { notes: [1047, 1319, 1568, 2093, 1568, [2093, 1319]], wave: 'sine', len: 0.13, gap: 0.09, vol: 0.031, hold: 6 },
+    { notes: [523, 0, 392, 0, 523], wave: 'triangle', len: 0.2, gap: 0.09, vol: 0.02, hold: 4 },
+  ],
+  shield: { notes: [523, 392], wave: 'square', len: 0.07, vol: 0.031 },
+  good,
+  okay: { notes: [784, 1047, 988], wave: 'sine', len: 0.2, gap: 0.14, vol: 0.032, hold: 2.5 },
+  bad: { notes: [622, 523, 392], wave: 'triangle', len: 0.22, gap: 0.17, vol: 0.045, hold: 2 },
+  best: newBest(good, 0.85),
 }
-export function setSound(on) {
-  enabled = on
-  if (on) unlock()
-}
-export function unlock() {
-  if (!enabled) return
-  try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-  } catch {
-    enabled = false
-  }
-}
-const ready = () => enabled && ctx && ctx.state === 'running'
+export const sound = cuePlayer(cues)
 
-export function sound(name) {
-  if (!ready()) return
-  const cue = cues[name] || cues.tick
-  cue.notes.forEach((f, i) => {
-    const t = ctx.currentTime + i * cue.len * 0.9
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.type = cue.wave
-    osc.frequency.setValueAtTime(f, t)
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(cue.vol, t + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + cue.len)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + cue.len + 0.02)
-  })
-}
-
-// Filtered white noise: `type` and `freq` shape it, `to` sweeps the filter.
-function noise({ len, vol, type = 'bandpass', freq = 1000, to = freq, q = 1, at = 0 }) {
-  if (!ready()) return
-  if (!noiseBuf) {
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const d = noiseBuf.getChannelData(0)
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  }
-  const t = ctx.currentTime + at
-  const src = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain()
-  src.buffer = noiseBuf
-  filter.type = type
-  filter.Q.value = q
-  filter.frequency.setValueAtTime(freq, t)
-  filter.frequency.exponentialRampToValueAtTime(to, t + len)
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.02, len / 4))
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  src.connect(filter).connect(gain).connect(ctx.destination)
-  src.start(t, Math.random())
-  src.stop(t + len + 0.05)
-}
-
-export const gust = () => noise({ len: 0.45, vol: 0.06, freq: 500, to: 2600, q: 0.7 })
-export const snuff = () => noise({ len: 0.18, vol: 0.05, type: 'highpass', freq: 2400, to: 900, q: 0.5 })
-export const rain = () => noise({ len: 0.5, vol: 0.025, type: 'highpass', freq: 3000, to: 4000, q: 0.3 })
+export const gust = () => noise({ len: 0.45, vol: 0.093, freq: 500, to: 2600, q: 0.7 })
+export const snuff = () => noise({ len: 0.18, vol: 0.034, type: 'highpass', freq: 2400, to: 900, q: 0.5 })
+export const rain = () => noise({ len: 0.5, vol: 0.016, type: 'highpass', freq: 3000, to: 4000, q: 0.3 })

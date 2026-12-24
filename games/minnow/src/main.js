@@ -1,17 +1,24 @@
 // Minnow: game flow, steering live, the swim, panels, saving and sharing.
 import { makeReef, AW, AH, SIBLINGS, RIDGES } from './reef.js'
-import { newSwim, step, stepLog, play, scoreOf, recorder, TPS, LIMIT } from './swim.js'
+import { newSwim, step, stepLog, play, scoreOf, recorder, TPS, LIMIT, DART_COOL } from './swim.js'
 import { encodeLog, decodeLog } from './codec.js'
 import { paintReef } from './paint.js'
-import { draw, updateEffects, resetEffects, floatText, burst } from './render.js'
+import { draw } from './render.js'
+import { updateEffects, resetEffects, calm, busy, floatText, burst, ripple, popBubble, gulp, welcome, bubbleAt } from './effects.js'
+import { aim, lift, isTap, ahead, DART_PATIENCE } from './steer.js'
+import { before, closeCalls, familyNames, story, tips } from './family.js'
+import { careful } from './solver.js'
+import { STEPS, pic } from './help.js'
 import { ctx2d, clamp } from './pixel.js'
 import { dayOf, parseHash, prettyDay, msToMidnight, randomId } from './rng.js'
-import { read, write, keyFor, validSave, history as pastDays, streak, shareText, share } from './store.js'
-import { sound, setSound, unlock, swoosh, bubble } from './audio.js'
+import { read, write, keyFor, validSave, finishedSave, history as pastDays, streak, shareText, share } from './store.js'
+import { sound, chirp, chime, unlock, swoosh, bubble } from './audio.js'
+import { soundButton } from '../../../arcade/lib/soundbutton.js'
 import { makeBoard, takeWatch } from '../../../arcade/board.js'
 import { specialOn } from '../../../arcade/specials.js'
 import { tidy } from '../../../arcade/tidy.js'
 import { makePicture } from '../../../arcade/card.js'
+import { howTo, playSteps, nextMachine, listenForNext } from '../../../arcade/lib/parts.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#map')
@@ -19,6 +26,7 @@ const g = ctx2d(canvas)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const coarse = matchMedia('(pointer: coarse)').matches
 const TOTAL = SIBLINGS + 1
+calm(reduced)
 
 // 9 x 9 pixel icons.
 const ICONS = {
@@ -29,8 +37,6 @@ const ICONS = {
   eye: ['.........', '..#####..', '.#.....#.', '#...#...#', '#..###..#', '#...#...#', '.#.....#.', '..#####..', '.........'],
   help: ['..#####..', '.##...##.', '.....##..', '....##...', '...##....', '...##....', '.........', '...##....', '...##....'],
   stats: ['.........', '......##.', '......##.', '...##.##.', '...##.##.', '##.##.##.', '##.##.##.', '##.##.##.', '########.'],
-  soundOn: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
-  soundOff: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
   replay: ['...####..', '#.#....#.', '##......#', '###.....#', '........#', '#.......#', '#......#.', '.#....#..', '..####...'],
   share: ['....#....', '...###...', '..#.#.#..', '....#....', '....#....', '#...#...#', '#.......#', '#.......#', '#########'],
   next: ['.........', '.....#...', '.....##..', '########.', '#########', '########.', '.....##..', '.....#...', '.........'],
@@ -62,27 +68,31 @@ let mode = 'daily',
   target = null,
   shared = null // a friend's swim from the link: { log, result }
 let reef = null,
-  base = null
-let phase = 'intro' // intro · ready · run · paused · done · watch
+  base = null,
+  names = [] // everyone's name, yours first
+let phase = 'intro' // intro · ready · run · paused · end · done · watch
 let swim = null,
   rec = null,
   result = null
 let acc = 0,
   speed = 1,
-  introLeft = 0
+  introLeft = 0,
+  endLeft = 0, // the last moment of a swim, before its results
+  arrived = 0 // when the reef came up, for the opening's labels
 let watching = null // { swim, log, i, label, back, over }
 let counted = null,
-  retry = false
-// One sound switch for the whole arcade (each game used to keep its own).
-let soundOn = read('arcade:sound') ?? read('minnow:sound') ?? true
+  retry = false,
+  told = null, // how it went for each fish (family.js), once it's over
+  better = null // a careful swim of the same reef, to compare: { score, home, log }
 let lastFrame = performance.now()
 let savedAt = 0
 
-// Input: where you're pointing while the pointer is held, or the arrow keys
-// held; a dart waiting for the next tick.
-let pointer = null // { id, xy }
+// Input: the pointer held on the map, or the spot a quick tap asked for, or the
+// arrow keys held; and a dart waiting for its tick.
+let pointer = null // { id, touch, x, y, since, from: [x, y] }
+let goal = null // [x, y] on the art
 const keys = new Set()
-let dartQueued = false
+let dartFor = 0 // how many ticks a dart may still wait
 let wantedHook = null // tests can drive the minnow: (swim) => { to, dart }
 
 // ---------- the reef ----------
@@ -97,6 +107,8 @@ function load() {
   if (h.mode === 'practice' && !h.id) history.replaceState(null, '', '#practice/' + seedId)
   reef = makeReef(mode === 'daily' ? day : 'practice:' + seedId)
   base = paintReef(reef)
+  names = familyNames(reef)
+  better = null
   resetEffects()
   shared = null
   if (h.digs) {
@@ -107,7 +119,7 @@ function load() {
   }
   retry = false
   watching = null
-  pointer = null
+  letGo()
   counted = mode === 'daily' ? read(keyFor(day)) : null
   if (counted && !validSave(counted)) counted = null
   reset()
@@ -122,6 +134,7 @@ function load() {
       if (counted.done) return finish({ ...res, log: counted.log }, { quiet: true })
       // A swim that was cut short picks up where it stopped.
       phase = 'ready'
+      arrived = -9e9
       render()
       if (swim.tick > 0) toast('Your swim is paused where you left it.')
       return
@@ -136,12 +149,16 @@ function reset() {
   swim = newSwim(reef)
   rec = recorder()
   result = null
+  told = null
   acc = 0
   savedAt = 0
+  secondsSaid = 0
+  letGo()
 }
 
 function startIntro() {
   phase = 'intro'
+  arrived = reduced ? -9e9 : performance.now()
   introLeft = reduced ? 0 : 1.6
   if (!introLeft) return toReady()
   render()
@@ -155,11 +172,6 @@ function toReady() {
 
 // ---------- input ----------
 
-function artXY(e) {
-  const r = canvas.getBoundingClientRect()
-  return [clamp(((e.clientX - r.left) / r.width) * AW, 0, AW), clamp(((e.clientY - r.top) / r.height) * AH, 0, AH)]
-}
-
 const live = () => phase === 'ready' || phase === 'run'
 function begin() {
   if (phase !== 'ready') return
@@ -169,9 +181,22 @@ function begin() {
   sound('go')
   render()
 }
+function letGo() {
+  pointer = null
+  goal = null
+  keys.clear()
+  dartFor = 0
+}
 
+function steer(e) {
+  goal = null
+  pointer = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, since: performance.now(), from: [e.clientX, e.clientY] }
+  begin()
+}
 canvas.addEventListener('pointerdown', (e) => {
   unlock()
+  // Steering again is how you'd expect to carry on from a pause.
+  if (phase === 'paused' && e.button === 0) pauseRun(false)
   if (!live()) return
   // The right button, or a second finger while one's down, darts.
   if (e.button === 2 || (pointer && e.pointerId !== pointer.id)) return dart()
@@ -181,29 +206,61 @@ canvas.addEventListener('pointerdown', (e) => {
   } catch {
     /* a synthetic pointer */
   }
-  pointer = { id: e.pointerId, xy: artXY(e) }
-  begin()
+  steer(e)
   e.preventDefault()
 })
-canvas.addEventListener('pointermove', (e) => {
-  if (pointer && e.pointerId === pointer.id) pointer.xy = artXY(e)
-})
+function followPointer(e) {
+  if (e.pointerType === 'mouse') {
+    // A second mouse button doesn't get a pointerdown of its own while another
+    // is held: it arrives here, as a move that says which button changed.
+    if (e.button === 2 && e.buttons & 2) dart()
+    if (e.button === 0) {
+      if (!(e.buttons & 1)) endPointer(e)
+      else if (!pointer && live()) steer(e)
+    }
+  }
+  if (pointer && e.pointerId === pointer.id) {
+    pointer.x = e.clientX
+    pointer.y = e.clientY
+  }
+}
+canvas.addEventListener('pointermove', followPointer)
 function endPointer(e) {
-  if (pointer && e.pointerId === pointer.id) pointer = null
+  if (!pointer || e.pointerId !== pointer.id) return
+  const p = pointer
+  pointer = null
+  // A quick tap: swim there, though the finger's gone.
+  if (e.type !== 'pointercancel' && phase === 'run' && isTap(performance.now() - p.since, Math.hypot(p.x - p.from[0], p.y - p.from[1]))) goal = aim({ ...p, touch: false }, 0, canvas.getBoundingClientRect())
 }
 canvas.addEventListener('pointerup', endPointer)
 canvas.addEventListener('pointercancel', endPointer)
+// Chrome drops the map's hold on the mouse once the right button's been pressed
+// too. Follow it wherever it goes, or letting go off the map is never heard.
+window.addEventListener('pointermove', (e) => pointer?.id === e.pointerId && e.target !== canvas && followPointer(e))
+window.addEventListener('pointerup', (e) => e.target !== canvas && endPointer(e))
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+
+// The buttons act as they're pressed, not when they're let go. That's quicker,
+// and with one finger already steering, a phone never turns a second finger's
+// tap into a click at all. A second finger anywhere else on the page darts too.
+document.addEventListener('pointerdown', (e) => {
+  if (e.target === canvas || e.button !== 0 || sheet.open) return
+  const act = e.target.closest?.('[data-act], [data-next], a')?.dataset.act
+  const second = pointer?.touch && e.pointerId !== pointer.id
+  if (act === 'dart') dart()
+  else if (second && act === 'pause') pauseRun(true)
+  else if (second && !e.target.closest('button, a')) dart()
+})
 
 const KEY_DIRS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }
 // Where the minnow should swim this tick, or null to hover.
 function wanted() {
   if (wantedHook) {
     const w = wantedHook(swim)
-    if (w.dart) dartQueued = true
+    if (w.dart) dartFor = 1
     return w.to
   }
-  if (pointer) return pointer.xy
+  if (pointer) return aim(pointer, performance.now(), canvas.getBoundingClientRect())
   let kx = 0,
     ky = 0
   for (const k of keys) {
@@ -213,21 +270,26 @@ function wanted() {
       ky += d[1]
     }
   }
-  if (!kx && !ky) return null
-  return [clamp(swim.x + kx * 20, 2, AW - 2), clamp(swim.y + ky * 20, 2, AH - 2)]
+  if (kx || ky) {
+    goal = null
+    return [clamp(swim.x + kx * 20, 2, AW - 2), clamp(swim.y + ky * 20, 2, AH - 2)]
+  }
+  if (goal && Math.hypot(goal[0] - swim.x, goal[1] - swim.y) < 1.5) goal = null
+  return goal
 }
 
 function dart() {
   if (!live()) return
-  dartQueued = true
   begin()
+  // Too soon after the last one? A moment early is near enough, and waits.
+  if (swim.cool > DART_PATIENCE) return
+  dartFor = DART_PATIENCE + 1
 }
 
 function pauseRun(on) {
   if (on && phase === 'run') {
     phase = 'paused'
-    pointer = null
-    keys.clear()
+    letGo()
   } else if (!on && phase === 'paused') phase = 'run'
   else return
   render()
@@ -237,17 +299,18 @@ function pauseRun(on) {
 
 function events(s, loud) {
   for (const ev of s.events) {
+    const name = (names[ev.id] || '').toUpperCase()
     if (ev.type === 'join') {
-      floatText(ev.x, ev.y - 9, 'FOUND!', '#ffe08a')
-      burst(ev.x, ev.y, '#ffe08a', 6)
-      if (loud) sound('join')
+      floatText(ev.x, ev.y - 13, 'FOUND ' + name, '#ffe08a')
+      popBubble(ev.x, ev.y)
+      if (loud) chirp(s.fish.length - 1)
     } else if (ev.type === 'home') {
-      floatText(ev.x, ev.y + 16, 'HOME!', '#ffb3f0')
-      burst(ev.x, ev.y, '#ffb3f0', 10)
-      if (loud) sound('home')
+      floatText(ev.x, ev.y + 14, name + ' +100', '#ffd6f8')
+      welcome(reef.home.x, reef.home.y)
+      if (loud) chime(s.home)
     } else if (ev.type === 'eaten') {
-      floatText(ev.x, ev.y - 9, 'GULP!', '#ff8a8a')
-      burst(ev.x, ev.y, '#ff4f5e', 10)
+      floatText(ev.x, ev.y - 12, 'LOST ' + name, '#ff9c9c')
+      gulp(ev.x, ev.y)
       if (loud) {
         sound('snap')
         bubble()
@@ -258,22 +321,49 @@ function events(s, loud) {
         swoosh()
       }
     } else if (ev.type === 'dart') {
-      burst(ev.x, ev.y, '#dcfaff', 5)
+      ripple(ev.x, ev.y, 3, 16, '#dcfaff')
+      burst(ev.x, ev.y, '#dcfaff', 7)
       if (loud) swoosh()
     }
   }
   s.events.length = 0
 }
+// The bits the swim itself doesn't shout about: a strike that missed, and the
+// bubbles a dart leaves behind.
+function asides(was, s, loud) {
+  for (const c of closeCalls(was, reef, s)) {
+    floatText(c.x, c.y - 12, 'PHEW!', '#9dffd8')
+    ripple(c.x, c.y, 6, 14, '#9dffd8', 0.4)
+    if (loud) sound('phew')
+  }
+  if (s.dart > 0 && s.tick % 2) for (const m of s.fish) if (m.state === 'swim') bubbleAt(m.x, m.y)
+}
+let secondsSaid = 0
+// The last ten seconds tick by, the last three of them louder.
+function countDown(s, loud) {
+  const left = Math.ceil((LIMIT - s.tick) / TPS)
+  if (left > 10 || left < 1 || left === secondsSaid) return
+  secondsSaid = left
+  if (loud) sound(left > 3 ? 'late' : 'last')
+}
 
 // One tick of the swim. True when it's over.
 function tickRun() {
-  const cmd = rec.note(swim.tick + 1, wanted(), dartQueued)
-  dartQueued = false
+  let to = wanted()
+  const go = dartFor > 0 && swim.cool === 0
+  if (go && !to && swim.tx == null) to = goal = ahead(swim)
+  const cmd = rec.note(swim.tick + 1, to, go)
+  dartFor = go ? 0 : Math.max(0, dartFor - 1)
+  const was = before(swim)
   const why = step(reef, swim, cmd)
+  asides(was, swim, true)
   events(swim, true)
+  countDown(swim, true)
   if (why === 'ridge') {
     sound('pause')
-    toast(swim.ridge >= RIDGES ? 'Over the last ridge! Now up to the anemone.' : 'Over the first ridge!')
+    floatText(swim.x, swim.y - 14, swim.ridge >= RIDGES ? 'LAST RIDGE!' : 'FIRST RIDGE!', '#ffffff')
+    const k = $('#call .kicker')
+    if (k) k.textContent = whereNow()
   }
   if (swim.tick - savedAt >= 60) saveRun()
   if (why === 'done') {
@@ -284,23 +374,85 @@ function tickRun() {
 }
 
 function saveRun() {
-  if (mode !== 'daily' || retry || counted?.done || !swim.tick) return
+  if (mode !== 'daily' || retry || counted?.done || !swim.tick || finishedSave(day)) return
   savedAt = swim.tick
   write(keyFor(day), { log: rec.log, tick: swim.tick })
 }
 
+// Whether this swim is the one that counts. If another tab got there first,
+// that swim stands and this one was for fun.
+function firstToFinish() {
+  if (mode !== 'daily' || retry || counted?.done) return false
+  const first = finishedSave(day)
+  if (!first) return true
+  counted = first
+  retry = true
+  return false
+}
+
+let record = false // this swim beat every earlier day's
 function finish(res, { quiet = false } = {}) {
   result = res
-  swim = res.swim
-  phase = 'done'
-  pointer = null
-  if (mode === 'daily' && !retry && !counted?.done) {
-    counted = { log: res.log, tick: swim.tick, done: true, score: res.score, home: res.home }
+  letGo()
+  told = story(reef, res.log)
+  const first = firstToFinish()
+  const counts = mode === 'daily' && !retry
+  const others = counts ? pastDays().filter((p) => p.day !== day) : []
+  record = others.length > 0 && res.score > Math.max(...others.map((p) => p.score))
+  if (first) {
+    counted = { log: res.log, tick: res.swim.tick, done: true, score: res.score, home: res.home }
     write(keyFor(day), counted)
   }
-  if (!quiet) sound(target != null && res.score > target ? 'good' : res.home >= 4 ? 'good' : res.home >= 2 ? 'okay' : 'bad')
+  if (quiet) return settle()
+  // It's saved. A moment to see it end, then the results.
+  phase = 'end'
+  endLeft = record ? 1.8 : 1.3
+  const cue = target != null && res.score > target ? 'good' : res.home >= 4 ? 'good' : res.home >= 2 ? 'okay' : 'bad'
+  setTimeout(
+    () => {
+      sound(record ? 'best' : cue)
+      if (record && phase === 'end') cheer()
+    },
+    res.home ? 350 : 0,
+  )
+  renderBoard()
+  renderRibbon()
+}
+// Better than any day before it: gold all over the reef.
+function cheer() {
+  floatText(AW / 2, AH / 2, 'YOUR BEST YET!', '#ffe08a')
+  for (const [x, y] of [[60, 120], [180, 110], [120, 170], [50, 210], [195, 205]]) {
+    burst(x, y, '#ffe08a', 12, 44)
+    ripple(x, y, 3, 22, '#ffe08a', 0.7)
+  }
+}
+function settle() {
+  phase = 'done'
+  swim = result.swim
   render()
   if (mode === 'daily' && counted?.done && counted.log) board.finished(day, encodeLog(counted.log))
+  lookForBetter()
+}
+
+// How a careful swim of the same reef goes, worked out a piece at a time so the
+// page never stalls. It's only looked at once your own swim is over.
+let looking = null
+function lookForBetter() {
+  if (better || looking === reef) return
+  const of = (looking = reef)
+  const work = careful(of)
+  const piece = () => {
+    if (reef !== of) return
+    const until = performance.now() + 6
+    let r
+    do r = work.next()
+    while (!r.done && performance.now() < until)
+    if (!r.done) return void setTimeout(piece, 24)
+    looking = null
+    better = r.value
+    tellBetter()
+  }
+  setTimeout(piece, 400)
 }
 
 // ---------- watching a swim ----------
@@ -308,15 +460,19 @@ function finish(res, { quiet = false } = {}) {
 function watch(src, label) {
   watching = { swim: newSwim(reef), log: src.log, i: 0, label, back: phase, over: false }
   resetEffects()
+  secondsSaid = 0
   phase = 'watch'
   speed = 2
   render()
 }
 function tickWatch(loud) {
   const w = watching
+  const was = before(w.swim)
   let why
   ;[w.i, why] = stepLog(reef, w.swim, w.log, w.i)
+  asides(was, w.swim, loud)
   events(w.swim, loud)
+  countDown(w.swim, loud)
   if (why === 'done') {
     w.over = true
     renderPanel()
@@ -334,14 +490,20 @@ function stopWatching() {
 
 // ---------- the loop ----------
 
-let panelTimer = 0
+let panelTimer = 0,
+  drawnAt = 0
 function frame(now) {
+  requestAnimationFrame(frame)
   const dt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
+  const moving = phase === 'run' || (phase === 'watch' && !watching.over)
   if (phase === 'intro') {
     introLeft -= dt
     if (introLeft <= 0) toReady()
-  } else if (phase === 'run' || (phase === 'watch' && !watching.over)) {
+  } else if (phase === 'end') {
+    endLeft -= dt
+    if (endLeft <= 0) settle()
+  } else if (moving) {
     acc += dt * TPS * (phase === 'watch' ? speed : 1)
     let n = Math.floor(acc)
     acc -= n
@@ -351,32 +513,45 @@ function frame(now) {
       panelTimer = 0.2
       renderBoard()
       renderRibbon()
-      if (phase === 'run') {
-        const b = $('#dart-btn')
-        if (b) b.disabled = swim.cool > 0
-      }
     }
-  }
-  const view = {
-    f: reef,
-    base,
-    swim: phase === 'watch' ? watching.swim : swim,
-    now: now / 1000,
-    moving: phase === 'run' || (phase === 'watch' && !watching.over),
-    planning: phase === 'ready',
-    live: phase === 'run' || phase === 'paused' || (phase === 'watch' && !watching.over),
-    reduced,
-    label: labelNow(),
+    if (phase === 'run') coolButton()
   }
   updateEffects(dt)
-  draw(g, view)
-  requestAnimationFrame(frame)
+  // The swim ticks 30 times a second, so there's nothing new to draw oftener. Waiting or
+  // finished, the water only needs a dozen. Under a sheet, nothing.
+  const every = moving || phase === 'intro' || phase === 'end' || busy() ? 31 : 82
+  if (now - drawnAt < every - 4 || (sheet.open && drawnAt)) return
+  drawnAt = now
+  const s = phase === 'watch' ? watching.swim : swim
+  draw(g, {
+    f: reef,
+    base,
+    swim: s,
+    now: now / 1000,
+    moving,
+    intro: phase === 'intro',
+    planning: phase === 'ready' && swim.tick === 0,
+    live: moving || phase === 'paused' || (phase === 'ready' && swim.tick > 0),
+    left: Math.ceil((LIMIT - s.tick) / TPS),
+    reveal: phase === 'intro' || phase === 'ready' ? (now - arrived) / 1000 : 9,
+    finger: phase === 'run' ? stem(now) : null,
+    reduced,
+    label: labelNow(),
+  })
+}
+
+// From a finger to the mark above it, on the art, once it has slid clear.
+function stem(now) {
+  if (!pointer?.touch || lift(now - pointer.since) < 12) return null
+  const box = canvas.getBoundingClientRect()
+  return [...aim({ ...pointer, touch: false }, now, box), ...aim(pointer, now, box)]
 }
 
 function labelNow() {
   if (phase === 'intro') return { text: reef.name.toUpperCase() }
   if (phase === 'paused') return { text: 'PAUSED' }
-  if (phase === 'done') return { text: result.home + ' OF ' + TOTAL + ' HOME · ' + result.score, color: '#ffe08a' }
+  if (phase === 'end' && result.swim.tick >= LIMIT) return { text: "TIME'S UP · " + result.home + ' OF ' + TOTAL + ' HOME', color: '#ff9c9c' }
+  if (phase === 'done' || phase === 'end') return { text: result.home + ' OF ' + TOTAL + ' HOME · ' + result.score, color: '#ffe08a' }
   if (phase === 'watch')
     return watching.over
       ? { text: watching.swim.home + ' OF ' + TOTAL + ' HOME · ' + scoreOf(watching.swim), color: '#ffe08a' }
@@ -391,7 +566,7 @@ function render() {
   renderRibbon()
   renderBoard()
   renderPanel()
-  canvas.classList.toggle('locked', !live())
+  canvas.classList.toggle('locked', !live() && phase !== 'paused')
 }
 
 function renderBar() {
@@ -400,27 +575,64 @@ function renderBar() {
   $('#modes').innerHTML = mode === 'daily' ? btn('practice', 'Practice', 'small') : btn('daily', 'Today', 'small') + btn('newpractice', 'New reef', 'small')
 }
 
+// Puts words or marks in place, only if they've changed.
+function put(sel, html) {
+  const el = $(sel)
+  if (el && el.said !== html) el.innerHTML = el.said = html
+}
+
+// Everyone at a glance: a small fish each, in the colour of how they're doing.
+function school(s) {
+  let out = ''
+  for (let id = 0; id < TOTAL; id++) {
+    const m = s.fish.find((q) => q.id === id)
+    const how = m ? (m.state === 'join' ? 'swim' : m.state) : 'lost'
+    out += `<i class="${how}" title="${names[id]}: ${{ swim: 'in the line', home: 'home', eaten: 'eaten', lost: 'lost' }[how]}"></i>`
+  }
+  return out
+}
+
+// The time left. Once it's over, whole seconds, as they were scored.
+function timeLeft(s) {
+  const over = phase === 'done' || phase === 'end' || watching?.over
+  return over ? mmss(Math.floor((LIMIT - (s.lastHome || s.tick)) / TPS) * TPS) : mmss(LIMIT - s.tick)
+}
+
+// Over the map, where your eyes are: the school while you swim, and what's
+// left of the minute.
 function renderRibbon() {
   const s = phase === 'watch' ? watching.swim : swim
-  $('#place').textContent = reef.name
-  $('#clock').textContent = mmss(s.tick) + ' / ' + mmss(LIMIT)
+  const left = LIMIT - s.tick
+  const fresh = phase === 'ready' && !s.tick
+  put('#place', fresh ? `<span class="go">Hold to swim</span>` : phase === 'intro' || phase === 'done' ? esc(reef.name) : `<span class="school">${school(s)}</span>`)
+  put('#clock', timeLeft(s) + ' left')
+  $('#clock').classList.toggle('late', left <= 10 * TPS && phase !== 'done')
+}
+
+// Dart fills up again after each one.
+function coolButton() {
+  const b = $('#dart-btn')
+  if (!b) return
+  const pct = Math.round((1 - swim.cool / DART_COOL) * 20) * 5
+  if (b.pct === pct) return
+  b.pct = pct
+  b.style.setProperty('--fill', pct / 100)
+  b.classList.toggle('cooling', pct < 100)
 }
 
 function renderBoard() {
   const s = phase === 'watch' ? watching.swim : swim
-  const icons = []
-  for (let id = 0; id < TOTAL; id++) {
-    const m = s.fish.find((q) => q.id === id)
-    icons.push(`<i class="${m ? (m.state === 'join' ? 'swim' : m.state) : 'lost'}" title="${m ? m.state : 'lost'}"></i>`)
-  }
   const inLine = s.fish.filter((m) => m.state === 'swim' || m.state === 'join').length
   const left = LIMIT - s.tick
-  $('#board').innerHTML = `<div class="board-head"><span>${esc(reef.hero)}’s family</span><strong>${s.home}<small>of ${TOTAL} home</small></strong></div>
+  put(
+    '#board',
+    `<div class="board-head"><span>${esc(reef.hero)}’s family</span><strong>${s.home}<small>of ${TOTAL} home</small></strong></div>
 <ul>
-<li><span class="lbl">School</span><span class="school">${icons.join('')}</span></li>
+<li><span class="lbl">School</span><span class="school">${school(s)}</span></li>
 <li><span class="lbl">Swimming</span><span class="soft">${inLine} in the line${s.eaten ? ' · ' + s.eaten + ' eaten' : ''}</span></li>
-<li><span class="lbl">Time</span><span class="bar time"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${mmss(left)}</b></li>
-</ul>`
+<li><span class="lbl">Time</span><span class="bar time${left <= 10 * TPS ? ' late' : ''}"><i style="width:${Math.round((left / LIMIT) * 100)}%"></i></span><b>${timeLeft(s)}</b></li>
+</ul>`,
+  )
 }
 
 const speedRow = (end) =>
@@ -434,32 +646,49 @@ function specialTip() {
   return sp ? `<p class="tip special"><b>${sp.name}.</b> ${sp.blurb} She’s slow, though, and the clock keeps running.</p>` : ''
 }
 
+const whereNow = () => (swim.ridge < RIDGES ? `Through a gap in ridge ${swim.ridge + 1}` : 'Up to the anemone')
+
+// What's what on the map, with the same little pictures.
+const LEGEND = [
+  ['you', 'You'],
+  ['lost', 'Lost fish'],
+  ['kelp', 'Hides you'],
+  ['danger', 'Not safe'],
+  ['moray', 'About to strike'],
+]
+const legend = () => `<div class="legend">${LEGEND.map(([k, text]) => `<span><img src="${pic(k)}" width="36" height="28" alt="" />${text}</span>`).join('')}</div>`
+
+const FATES = { home: 'Home', cuda: 'Eaten by a barracuda', moray: 'Eaten by a moray', late: 'Ran out of time', lost: 'Never found' }
+const fates = () =>
+  `<ul class="fates">${told.fish
+    .map((m) => `<li class="${m.fate}"><img src="${pic(m.fate === 'home' ? 'home' : m.fate === 'lost' ? 'lost' : m.fate === 'late' ? 'late' : 'eaten')}" width="36" height="28" alt="" /><span><b>${m.name}</b><small>${m.id ? FATES[m.fate] : 'You · ' + FATES[m.fate].toLowerCase()}</small></span></li>`)
+    .join('')}</ul>`
+
 function renderPanel() {
   let html = '',
     controls = '',
     note = ''
+  const hero = esc(reef.hero)
   if (phase === 'intro') {
-    html = `<p class="kicker">${esc(reef.name)}</p><h2>Time to go home</h2><p class="lede">${esc(reef.hero)}’s anemone is at the top of the reef, and ${SIBLINGS} brothers and sisters are lost along the way.</p>${specialTip()}`
+    html = `<p class="kicker">${esc(reef.name)}</p><h2>Time to go home</h2><p class="lede">${hero}’s anemone is at the top of the reef, and ${SIBLINGS} brothers and sisters are lost along the way.</p>${specialTip()}`
     controls = btn('skipintro', 'Skip', '', 'ff')
   } else if (phase === 'ready' || phase === 'run' || phase === 'paused') {
     const fresh = swim.tick === 0
-    const hero = esc(reef.hero)
     const challenge = shared && fresh ? `<p class="tip"><b>Beat ${shared.result.score}.</b> A friend brought ${shared.result.home} of ${TOTAL} home.</p>` : ''
-    const where = swim.ridge < RIDGES ? `Through a gap in ridge ${swim.ridge + 1}` : 'Up to the anemone'
     if (phase === 'ready' && fresh)
       html = `<p class="kicker">Start</p><h2>Swim for home</h2><p class="lede">${
         coarse
-          ? `Hold your finger on the reef and ${hero} swims to it; let go and ${hero} hovers. Tap with a second finger, or <b>Dart</b>, for a quick burst.`
-          : `Hold the mouse button on the reef and ${hero} swims to the pointer; let go and ${hero} hovers. Arrow keys work too. <b>Dart</b> with Space or the right button.`
-      } Swim close to a lost fish and it joins the line. The barracuda lunges at fish out in the open ahead of it; morays snap at anything by their holes. Kelp and silver shoals hide you.</p>${specialTip()}${challenge}`
-    else if (phase === 'ready') html = `<p class="kicker">${where} · ${mmss(swim.tick)}</p><h2>Pick up where you left off</h2><p class="lede">Steer and the swim carries on.</p>`
-    else if (phase === 'paused') html = `<p class="kicker">${where}</p><h2>Paused</h2><p class="lede">The reef waits for you.</p>`
-    else html = `<p class="kicker">${where}</p><h2>Keep swimming</h2><p class="lede">A dart gets you clear of a lunge, but then it needs a few seconds before the next. A long line is slow to get past danger.</p>`
+          ? `Hold your finger on the reef and ${hero} swims to just above it. A quick tap sends ${hero} to that spot. <b>Dart</b> with the button, or a second finger.`
+          : `Hold the mouse on the reef and ${hero} follows; a click sends ${hero} to that spot. Arrow keys work too. <b>Dart</b> with Space or the right button.`
+      }</p>${specialTip()}${challenge}`
+    else if (phase === 'ready') html = `<p class="kicker">${whereNow()} · ${mmss(LIMIT - swim.tick)} left</p><h2>Pick up where you left off</h2><p class="lede">Steer and the swim carries on.</p>`
+    else if (phase === 'paused') html = `<p class="kicker">${whereNow()}</p><h2>Paused</h2><p class="lede">The reef waits for you. Hold the map, or press Resume.</p>`
+    else html = `<p class="kicker">${whereNow()}</p><h2>Keep swimming</h2><p class="lede">After a lunge the barracuda needs a moment to get over it. No stripes, no danger: go then.</p>`
     controls = `<div class="row">${btn('dart', 'Dart', 'primary', 'next', 'id="dart-btn"')}${
       phase === 'paused' ? btn('resume', 'Resume', '', 'play') : btn('pause', 'Pause', '', 'stop', phase === 'run' ? '' : 'disabled')
     }</div>`
     if (shared && fresh && phase === 'ready') controls += btn('watchshared', 'Watch their swim', '', 'eye')
-    note = `<div class="legend"><span><i class="path"></i>Where you're steering</span><span><i class="sight"></i>Barracuda sees</span><span><i class="moray"></i>Moray reach</span></div>`
+    note = legend()
   } else if (phase === 'watch') {
     const w = watching
     html = `<p class="kicker">Replay</p><h2>${esc(w.label)}</h2><p class="lede">${
@@ -471,20 +700,39 @@ function renderPanel() {
     const kick = retry ? 'Just for fun' : mode === 'practice' ? 'Practice' : prettyDay(day)
     const beat = target != null && r.score > target
     const verdict = beat ? 'Beat it!' : r.home === TOTAL ? 'The whole family!' : r.home >= 4 ? 'Nearly everyone' : r.home >= 2 ? 'A few made it' : r.home === 1 ? 'Home alone' : 'Lost at sea'
-    const bonus = r.home ? r.score - r.home * 100 : 0
-    html = `<p class="kicker">${kick} · home time</p><h2>${verdict}</h2>
-<div class="ledger"><div><span>Fish home</span><span>${r.home} of ${TOTAL}</span></div><div><span>Eaten on the way</span><span>${r.eaten}</span></div><div><span>Seconds to spare</span><span>${bonus}</span></div><div class="sum"><span>Score</span><span>${r.score}</span></div>${
+    const spare = r.home ? r.score - r.home * 100 : 0
+    html = `<p class="kicker${record ? ' gold' : ''}">${kick} · ${record ? 'your best yet!' : 'home time'}</p><h2>${verdict}</h2>
+<div class="ledger"><div><span>${r.home} of ${TOTAL} home</span><span>${r.home * 100}</span></div><div><span>Seconds to spare</span><span>${spare}</span></div><div class="sum"><span>Score</span><span>${r.score}</span></div>${
       retry && counted?.done ? `<div><span>Your counted swim</span><span>${counted.score}</span></div>` : ''
-    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>${mode === 'daily' ? board.line(day) : ''}`
+    }${target != null ? `<div><span>To beat</span><span>${target}</span></div>` : ''}</div>
+${fates()}
+<div class="better"><p>${tips(reef, told).map(esc).join(' ')}${told.dodged ? ` You had ${told.dodged === 1 ? 'one close call' : told.dodged + ' close calls'}.` : ''}</p><div id="better"></div></div>
+${mode === 'daily' ? board.line(day) + nextMachine('minnow', day, { today }) : ''}`
     controls = `<div class="row">${btn('share', 'Share', 'primary', 'share')}${btn('picture', 'Picture', '', 'image')}</div><div class="row">${r.log ? btn('watchmine', 'Watch', '', 'eye') : ''}${btn('retry', 'Try again', '', 'retry')}</div>`
     if (mode === 'practice') controls += btn('newpractice', 'New reef', '', 'next')
     else if (shared) controls += btn('watchshared', 'Watch their swim', '', 'eye')
     note = mode === 'daily' ? `<span>A new reef at midnight. ${retry ? 'Only your first try counts.' : ''}</span>` : ''
   }
   $('#call').innerHTML = html
+  // Whoever's on the keyboard keeps their place when a button's redrawn.
+  const was = $('#controls').contains(document.activeElement) && document.activeElement.dataset.act
   $('#controls').innerHTML = controls
+  if (was) $(`#controls [data-act="${{ pause: 'resume', resume: 'pause' }[was] || was}"]`)?.focus({ preventScroll: true })
   $('#note').innerHTML = note
   $('#note').hidden = !note
+  tellBetter()
+}
+
+// Next to your score, how a careful swim of the same reef does.
+function tellBetter() {
+  const el = $('#better')
+  if (!el || !better || !result) return
+  el.innerHTML =
+    better.score > result.score
+      ? `<p>A careful swim here gets <b>${better.home} home</b> for <b>${better.score}</b>.</p>${btn('watchbetter', 'Watch it', 'small', 'eye')}`
+      : better.score === result.score
+        ? `<p>A careful swim here makes <b>${better.score}</b> too. Level!</p>`
+        : `<p>We tried a careful swim here too, and it only made <b>${better.score}</b>. Yours is better.</p>`
 }
 
 // ---------- sharing, sheets, toasts ----------
@@ -526,25 +774,36 @@ function shareRun() {
 
 const sheet = $('#sheet')
 function open(html, buttons = btn('close', 'Got it', 'primary')) {
+  pauseRun(true) // nobody should be eaten behind a sheet
   $('#sheet-body').innerHTML = html + (buttons ? '<div class="row" style="margin-top:14px">' + buttons + '</div>' : '')
   if (!sheet.open) sheet.showModal()
   sheet.scrollTop = 0
 }
+// The how-to-play covers the opening: name everything again once it's gone.
+sheet.addEventListener('close', () => {
+  if (!reduced && (phase === 'intro' || (phase === 'ready' && !swim.tick))) arrived = performance.now()
+})
 sheet.addEventListener('click', (e) => {
   if (e.target === sheet) sheet.close()
 })
 
 function help() {
   write('minnow:seen-help', true)
-  open(`<h2 id="sheet-title" tabindex="-1" autofocus>How to play</h2>
-<p><b>Swim home.</b> A little minnow has to cross the reef to its anemone at the top, and bring as many of its lost brothers and sisters as it can.</p>
-<p><b>Steer live.</b> Hold the mouse button (or your finger) on the reef and the minnow swims to it; let go and it hovers. The arrow keys or WASD work too. It’s a little slower through kelp and can’t swim through coral: find the gaps in the ridges.</p>
+  const steps = STEPS(coarse)
+  open(
+    howTo(
+      steps,
+      `<p><b>Swim home.</b> A little minnow has to cross the reef to its anemone at the top in a minute, and bring as many of its lost brothers and sisters as it can.</p>
+<p><b>Steer live.</b> Hold the mouse button (or your finger) on the reef and the minnow swims to it; let go and it hovers. The mark sits just above a finger, so you can see. A quick click or tap sends it to that spot. The arrow keys or WASD work too. It’s a little slower through kelp and can’t swim through coral: find the gaps in the ridges.</p>
 <p><b>Dart</b> (Space, the right mouse button, a second finger, or the Dart button) for a quick burst that gets the whole line clear of a lunge. It needs three seconds before the next.</p>
 <p><b>Gather the family.</b> Swim close to a lost fish and it joins the line behind you, following exactly where you went. A long line is slow to get past danger.</p>
-<p><b>Predators.</b> The barracuda patrols its beat. If it sees a fish out in the open ahead of it, it tenses (watch for the !) and lunges. Kelp and the silver shoals hide you from it. Morays snap at any fish that passes their holes. If the minnow itself is eaten, the next fish in line leads on.</p>
+<p><b>Predators.</b> The barracuda patrols its beat. If it sees a fish out in the open ahead of it, it tenses (watch for the !) and lunges at where that fish was. Kelp and the silver shoals hide you from it. Morays snap at any fish that passes their holes, hidden or not. After a strike each needs a moment, and its stripes go. If the minnow itself is eaten, the next fish in line leads on.</p>
 <p><b>Score.</b> A hundred for each fish home, and a point for each second to spare.</p>
 <p><b>Daily.</b> Everyone gets the same reef each day, and only your first try counts. Practice reefs never run out.</p>
-<p><b>Keys.</b> Arrows or WASD swim, Space darts, Esc or P pauses.</p>`)
+<p><b>Keys.</b> Arrows or WASD swim, Space darts, Esc or P pauses.</p>`,
+    ),
+  )
+  playSteps($('#sheet-body'), steps)
 }
 
 function stats() {
@@ -575,12 +834,7 @@ function toast(text) {
   toast.timer = setTimeout(() => (el.hidden = true), 2800)
 }
 
-function updateSoundButton() {
-  const b = $('nav [data-act=sound]')
-  b.innerHTML = icon(soundOn ? 'soundOn' : 'soundOff', 20)
-  b.setAttribute('aria-pressed', String(soundOn))
-  setSound(soundOn)
-}
+const pressSound = soundButton($('nav [data-act=sound]'), { cue: () => sound('tick'), old: 'minnow:sound' })
 
 // ---------- actions ----------
 
@@ -590,7 +844,8 @@ document.addEventListener('click', (e) => {
   unlock()
   switch (b.dataset.act) {
     case 'dart':
-      return dart()
+      // A press has already darted (see pointerdown). This is the keyboard's.
+      return e.detail ? undefined : dart()
     case 'pause':
       return pauseRun(true)
     case 'resume':
@@ -600,6 +855,7 @@ document.addEventListener('click', (e) => {
       return renderPanel()
     case 'skip':
       while (phase === 'watch' && !watching.over) tickWatch(false)
+      resetEffects()
       renderBoard()
       renderRibbon()
       return
@@ -613,6 +869,8 @@ document.addEventListener('click', (e) => {
       return result?.log && watch({ log: result.log }, 'Your swim')
     case 'watchshared':
       return shared && watch(shared, 'Their swim')
+    case 'watchbetter':
+      return better && watch({ log: better.log }, 'A careful swim')
     case 'stopwatch':
       return stopWatching()
     case 'retry':
@@ -636,32 +894,39 @@ document.addEventListener('click', (e) => {
     case 'close':
       return sheet.close()
     case 'sound':
-      soundOn = !soundOn
-      write('arcade:sound', soundOn)
-      updateSoundButton()
-      if (soundOn) sound('tick')
-      return
+      return pressSound()
   }
 })
 
+const held = new Set() // keys the run has taken, until they're let go
 document.addEventListener('keydown', (e) => {
   if (sheet.open || e.target.closest?.('input, textarea')) return
-  if (KEY_DIRS[e.code] && live()) {
+  // Still held from the run: it mustn't scroll the score away.
+  if (e.repeat && held.has(e.code) && !live() && phase !== 'paused') return e.preventDefault()
+  if (KEY_DIRS[e.code] && (live() || phase === 'paused') && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault()
+    pauseRun(false)
     keys.add(e.code)
+    held.add(e.code)
     begin()
   } else if (e.code === 'Space' && live()) {
+    // Space on a button you've tabbed to presses it.
+    if (e.target.closest?.('button, a')?.matches(':focus-visible')) return
     e.preventDefault()
+    held.add(e.code)
     if (!e.repeat) dart()
   } else if ((e.code === 'Escape' || e.code === 'KeyP') && (phase === 'run' || phase === 'paused')) {
     e.preventDefault()
     pauseRun(phase === 'run')
   }
 })
-document.addEventListener('keyup', (e) => keys.delete(e.code))
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  held.delete(e.code)
+})
 window.addEventListener('blur', () => {
-  keys.clear()
-  pointer = null
+  held.clear()
+  letGo()
   pauseRun(true)
 })
 document.addEventListener('visibilitychange', () => {
@@ -676,7 +941,7 @@ function tick() {
   const h = Math.floor(ms / 3600000),
     m = Math.floor((ms % 3600000) / 60000)
   $('#reset').textContent = 'New reef in ' + (h ? h + 'h ' : '') + m + 'm'
-  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run' && phase !== 'paused') load()
+  if (dayOf() !== today && mode === 'daily' && day === today && phase !== 'run' && phase !== 'paused' && phase !== 'end') load()
 }
 
 // A run picked on the hi-score board loads like a friend's link, then plays.
@@ -687,11 +952,14 @@ function loadAndWatch() {
 }
 const board = makeBoard({ game: 'minnow', onChange: () => phase === 'done' && renderPanel(), empty: 'Nobody has swum today’s reef yet.' })
 
-window.addEventListener('hashchange', loadAndWatch)
+window.addEventListener('hashchange', () => {
+  saveRun() // off to practise: today's waits where it stood
+  loadAndWatch()
+})
+listenForNext()
 $('#to-arcade').innerHTML = icon('arcade', 20)
 $('nav [data-act=help]').innerHTML = icon('help', 20)
 $('nav [data-act=stats]').innerHTML = icon('stats', 20)
-updateSoundButton()
 loadAndWatch()
 tick()
 setInterval(tick, 30000)

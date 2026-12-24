@@ -7,9 +7,10 @@ import { newNight, step, canMove, MOVES, score } from './night.js'
 
 const clone = (st) => ({ ...st, lit: st.lit.slice() })
 
-export function solve(town, { beam = 240 } = {}) {
-  let states = [newNight(town)]
-  for (let t = 0; t < NIGHT; t++) {
+// `from` is a night already under way, to see how well it could still end.
+export function solve(town, { beam = 240, from = newNight(town) } = {}) {
+  let states = [from]
+  for (let t = from.t; t < NIGHT; t++) {
     const next = new Map()
     for (const st of states)
       for (const m of MOVES) {

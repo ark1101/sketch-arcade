@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { finishedSave, keyFor } from '../src/store.js'
 import { makeField, blockedAt, beetleAt, ANTS } from '../src/field.js'
 import { newColony, setTrail, step, play, LIMIT } from '../src/colony.js'
 import { encodeSteps, decodeSteps } from '../src/codec.js'
@@ -102,4 +103,15 @@ test('the beetle knocks a crumb away', () => {
 test('share text', () => {
   assert.equal(crumbLine(45, 'cookie'), '🍪🍪')
   assert.equal(shareText({ title: 'Dec 15', crumbs: 183, lost: 2, kind: 'strawberry', url: 'u' }), 'Ant Trail · Dec 15\n🐜 🍓🍓🍓🍓🍓🍓🍓🍓🍓\n183 crumbs home · 🪲 2 lost to the beetle\nu')
+})
+
+test('a day finished in another tab is found, and one under way isn’t', () => {
+  const kept = {}
+  globalThis.localStorage = { getItem: (k) => kept[k] ?? null }
+  assert.equal(finishedSave('2026-12-15'), null)
+  kept[keyFor('2026-12-15')] = JSON.stringify({ steps: [] })
+  assert.equal(finishedSave('2026-12-15'), null)
+  kept[keyFor('2026-12-15')] = JSON.stringify({ steps: [], done: true, score: 120 })
+  assert.equal(finishedSave('2026-12-15').score, 120)
+  delete globalThis.localStorage
 })
