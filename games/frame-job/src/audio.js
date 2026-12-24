@@ -1,46 +1,31 @@
-// Tiny synthesized cues. Nothing plays until the player has touched the page.
-let ctx = null,
-  enabled = false
+// Frame Job's sounds: sly little minor-key tunes, soft steps and sharp alarms.
+import { UI, cuePlayer, newBest, noise, setSound, unlock } from '../../../arcade/lib/mixer.js'
+export { setSound, unlock }
+
+const escape = [
+  { notes: [587, 698, 880, 1047, [880, 1175]], wave: 'triangle', len: 0.11, vol: 0.036, hold: 4 },
+  { notes: [147, 0, 220, 0, [147, 175]], wave: 'triangle', len: 0.11, vol: 0.029, hold: 4 },
+]
+const caught = [
+  { notes: [220, 165, 110], wave: 'sawtooth', len: 0.18, vol: 0.048, hold: 1.8 },
+  // The shutter coming down.
+  (at) => noise({ len: 0.3, vol: 0.2, type: 'lowpass', freq: 700, to: 90, at: at + 0.32 }),
+]
 const cues = {
-  tick: { notes: [880], wave: 'triangle', len: 0.04, vol: 0.03 },
-  go: { notes: [330, 440], wave: 'triangle', len: 0.09, vol: 0.04 },
-  step: { notes: [140], wave: 'sine', len: 0.05, vol: 0.05, drop: true },
-  grab: { notes: [988, 1319], wave: 'triangle', len: 0.1, vol: 0.04 },
-  key: { notes: [1568, 2093, 1568], wave: 'triangle', len: 0.05, vol: 0.035 },
-  hmm: { notes: [392, 466], wave: 'square', len: 0.08, vol: 0.025 },
-  spot: { notes: [740, 740, 740], wave: 'square', len: 0.06, vol: 0.035 },
-  caught: { notes: [220, 165, 110], wave: 'sawtooth', len: 0.16, vol: 0.04 },
-  pause: { notes: [523, 392], wave: 'triangle', len: 0.08, vol: 0.035 },
-  escape: { notes: [523, 659, 784, 1047], wave: 'triangle', len: 0.11, vol: 0.04 },
+  ...UI,
+  go: { notes: [165, 196, 233, 247], wave: 'triangle', len: 0.09, vol: 0.05, hold: 2 },
+  step: { notes: [140], wave: 'sine', len: 0.06, vol: 0.053, to: 0.36 },
+  grab: { notes: [988, 1319], wave: 'triangle', len: 0.1, vol: 0.042, hold: 1.8 },
+  key: { notes: [1568, 2093, 1568], wave: 'triangle', len: 0.06, vol: 0.035 },
+  hmm: { notes: [392, 466], wave: 'square', len: 0.09, vol: 0.027 },
+  spot: { notes: [740, 740, 740], wave: 'square', len: 0.07, vol: 0.034 },
+  pause: { notes: [523, 392], wave: 'triangle', len: 0.09, vol: 0.053, hold: 1.6 },
+  escape,
+  caught,
+  // The night as a whole.
+  good: escape,
+  okay: { notes: [587, 698, 659], wave: 'triangle', len: 0.12, vol: 0.05, hold: 2.5 },
+  bad: caught,
+  best: newBest(escape, 0.6),
 }
-export function setSound(on) {
-  enabled = on
-  if (on) unlock()
-}
-export function unlock() {
-  if (!enabled) return
-  try {
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-  } catch {
-    enabled = false
-  }
-}
-export function sound(name) {
-  if (!enabled || !ctx || ctx.state !== 'running') return
-  const cue = cues[name] || cues.tick
-  cue.notes.forEach((f, i) => {
-    const t = ctx.currentTime + i * cue.len * 0.9
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.type = cue.wave
-    osc.frequency.setValueAtTime(f, t)
-    if (cue.drop) osc.frequency.exponentialRampToValueAtTime(50, t + cue.len)
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(cue.vol, t + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + cue.len)
-    osc.connect(gain).connect(ctx.destination)
-    osc.start(t)
-    osc.stop(t + cue.len + 0.02)
-  })
-}
+export const sound = cuePlayer(cues)

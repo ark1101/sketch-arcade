@@ -9,13 +9,16 @@
       name="description"
       content="Steer a little fish home across the reef, live. Gather its lost family on the way, and dart clear of the barracuda and the morays. A new reef every day."
     />
+    <link rel="canonical" href="https://ark1101.github.io/sketch-arcade/games/minnow/" />
     <meta property="og:title" content="Minnow · Little fish, big reef" />
     <meta property="og:description" content="Swim home. Bring everyone with you. A new reef every day." />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sketch Arcade" />
     <meta property="og:url" content="https://ark1101.github.io/sketch-arcade/games/minnow/" />
     <meta property="og:image" content="https://ark1101.github.io/sketch-arcade/assets/preview/minnow.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A coral reef seen from above, with a small orange fish at the bottom and home at the top." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="../../assets/minnow.svg" type="image/svg+xml" />
     <link rel="manifest" href="../../manifest.webmanifest" />
@@ -32,33 +35,78 @@
             .catch(() => {}),
         )
     </script>
-    <link rel="stylesheet" href="./style.css?v=c485db8466" />
+    <link rel="stylesheet" href="../../arcade/lib/fonts.css?v=762ed92d4c" />
+    <link rel="stylesheet" href="../../arcade/lib/theme.css?v=af80067c2d" />
+    <link rel="stylesheet" href="./style.css?v=23999499e1" />
+    <link rel="stylesheet" href="../../arcade/lib/board.css?v=ff4d5c5d50" />
+    <link rel="stylesheet" href="../../arcade/lib/parts.css?v=a56b388e45" />
     <!-- stamp:start -->
     <script type="importmap">
     {
       "imports": {
-        "../../arcade/board.js": "../../arcade/board.js?v=23c9e772c9",
+        "../../arcade/board.js": "../../arcade/board.js?v=3622c1aeff",
         "../../arcade/card.js": "../../arcade/card.js?v=84ea752efd",
+        "../../arcade/games.js": "../../arcade/games.js?v=db9882cad1",
         "../../arcade/initials.js": "../../arcade/initials.js?v=a36da452f3",
+        "../../arcade/lib/mixer.js": "../../arcade/lib/mixer.js?v=e5990d2980",
+        "../../arcade/lib/parts.js": "../../arcade/lib/parts.js?v=3252ea4f86",
         "../../arcade/lib/pixel.js": "../../arcade/lib/pixel.js?v=d140c7b58b",
         "../../arcade/lib/rng.js": "../../arcade/lib/rng.js?v=4dcf45f47a",
+        "../../arcade/lib/soundbutton.js": "../../arcade/lib/soundbutton.js?v=d81013fd95",
         "../../arcade/lib/store.js": "../../arcade/lib/store.js?v=7f6d2feae7",
+        "../../arcade/lib/today.js": "../../arcade/lib/today.js?v=d22b193e6a",
         "../../arcade/specials.js": "../../arcade/specials.js?v=a5e1c1b968",
-        "../../arcade/tidy.js": "../../arcade/tidy.js?v=de4adf1a9b",
-        "./src/audio.js": "./src/audio.js?v=1513398adc",
+        "../../arcade/tidy.js": "../../arcade/tidy.js?v=893b49a987",
+        "./src/audio.js": "./src/audio.js?v=61b0f469e1",
         "./src/codec.js": "./src/codec.js?v=53fab4af75",
-        "./src/paint.js": "./src/paint.js?v=334b62d99e",
+        "./src/effects.js": "./src/effects.js?v=b046621602",
+        "./src/family.js": "./src/family.js?v=b9d46147c9",
+        "./src/help.js": "./src/help.js?v=24c5acf0ed",
+        "./src/paint.js": "./src/paint.js?v=7418ad5cae",
         "./src/pixel.js": "./src/pixel.js?v=285688cf89",
         "./src/reef.js": "./src/reef.js?v=efdd62bd96",
-        "./src/render.js": "./src/render.js?v=d5cbab3163",
+        "./src/render.js": "./src/render.js?v=0f1c0a06f7",
         "./src/rng.js": "./src/rng.js?v=0f88368266",
-        "./src/store.js": "./src/store.js?v=a356ccf69c",
-        "./src/swim.js": "./src/swim.js?v=621dabaf61"
+        "./src/solver.js": "./src/solver.js?v=849fcd954d",
+        "./src/sprites.js": "./src/sprites.js?v=eef4dc29bc",
+        "./src/steer.js": "./src/steer.js?v=412d884bc6",
+        "./src/store.js": "./src/store.js?v=5779ef4181",
+        "./src/swim.js": "./src/swim.js?v=621dabaf61",
+        "./src/water.js": "./src/water.js?v=62ab1854f0"
       }
     }
     </script>
+    <link rel="modulepreload" href="../../arcade/board.js?v=3622c1aeff" />
+    <link rel="modulepreload" href="../../arcade/card.js?v=84ea752efd" />
+    <link rel="modulepreload" href="../../arcade/games.js?v=db9882cad1" />
+    <link rel="modulepreload" href="../../arcade/initials.js?v=a36da452f3" />
+    <link rel="modulepreload" href="../../arcade/lib/mixer.js?v=e5990d2980" />
+    <link rel="modulepreload" href="../../arcade/lib/parts.js?v=3252ea4f86" />
+    <link rel="modulepreload" href="../../arcade/lib/pixel.js?v=d140c7b58b" />
+    <link rel="modulepreload" href="../../arcade/lib/rng.js?v=4dcf45f47a" />
+    <link rel="modulepreload" href="../../arcade/lib/soundbutton.js?v=d81013fd95" />
+    <link rel="modulepreload" href="../../arcade/lib/store.js?v=7f6d2feae7" />
+    <link rel="modulepreload" href="../../arcade/lib/today.js?v=d22b193e6a" />
+    <link rel="modulepreload" href="../../arcade/specials.js?v=a5e1c1b968" />
+    <link rel="modulepreload" href="../../arcade/tidy.js?v=893b49a987" />
+    <link rel="modulepreload" href="./src/audio.js?v=61b0f469e1" />
+    <link rel="modulepreload" href="./src/codec.js?v=53fab4af75" />
+    <link rel="modulepreload" href="./src/effects.js?v=b046621602" />
+    <link rel="modulepreload" href="./src/family.js?v=b9d46147c9" />
+    <link rel="modulepreload" href="./src/help.js?v=24c5acf0ed" />
+    <link rel="modulepreload" href="./src/paint.js?v=7418ad5cae" />
+    <link rel="modulepreload" href="./src/pixel.js?v=285688cf89" />
+    <link rel="modulepreload" href="./src/reef.js?v=efdd62bd96" />
+    <link rel="modulepreload" href="./src/render.js?v=0f1c0a06f7" />
+    <link rel="modulepreload" href="./src/rng.js?v=0f88368266" />
+    <link rel="modulepreload" href="./src/solver.js?v=849fcd954d" />
+    <link rel="modulepreload" href="./src/sprites.js?v=eef4dc29bc" />
+    <link rel="modulepreload" href="./src/steer.js?v=412d884bc6" />
+    <link rel="modulepreload" href="./src/store.js?v=5779ef4181" />
+    <link rel="modulepreload" href="./src/swim.js?v=621dabaf61" />
+    <link rel="modulepreload" href="./src/water.js?v=62ab1854f0" />
     <!-- stamp:end -->
-    <script type="module" src="./src/main.js?v=808bce520f"></script>
+    <script type="module" src="./src/main.js?v=5d58704910"></script>
   </head>
   <body>
     <script>
@@ -95,7 +143,7 @@
             width="240"
             height="304"
             tabindex="0"
-            aria-label="The reef. Hold on it and the minnow swims there."
+            aria-label="The reef. Hold on it and the minnow swims there. The arrow keys steer and Space darts."
             aria-describedby="note"
             >Your browser needs canvas support to play.</canvas
           >

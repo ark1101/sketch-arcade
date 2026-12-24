@@ -2,3 +2,4 @@ node_modules/
 # Scratch output from local checks
 shots/
 _*.html
+__pycache__/

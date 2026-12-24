@@ -1,7 +1,8 @@
-// A plain forager for tests and for checking each day's garden: it plans the
-// trail out and the trail home on a grid, round pebbles, puddles (the rain's too)
-// and twigs, going easy through grass, giving the beetle's beat a wide berth, and
-// keeping the two trails apart where it can.
+// A plain forager, for tests, for checking each day's garden, and for a tip once
+// a run is over (insight.js): it plans the trail out and the trail home on a grid,
+// round pebbles, puddles (the rain's too) and twigs, going easy through grass,
+// giving the beetle's beat a wide berth, and keeping the two trails apart where
+// it can.
 import { AW, AH, blockedAt, inGrass, segDist2 } from './field.js'
 import { play } from './colony.js'
 
@@ -90,6 +91,20 @@ function straighten(f, pts) {
     i = j
   }
   return out.map(([x, y]) => [Math.round(x), Math.round(y)])
+}
+
+// The easiest way between two spots, keeping off the trail `avoid`, and through
+// the spots in `via` on the way.
+export function route(f, from, to, { avoid = null, via = [] } = {}) {
+  const cost = grid(f, avoid)
+  const spots = [from, ...via, to]
+  const cells = []
+  for (let i = 1; i < spots.length; i++) {
+    const leg = astar(cost, spots[i - 1], spots[i])
+    if (!leg) return null
+    cells.push(...(i > 1 ? leg.slice(1) : leg))
+  }
+  return straighten(f, cells)
 }
 
 export function plan(f) {

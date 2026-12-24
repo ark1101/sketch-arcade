@@ -59,6 +59,9 @@ export const GAMES = [
   {
     id: 'downhill',
     title: 'Downhill Line',
+    short: 'Downhill',
+    // A race: its score is a time in hundredths, and lower wins.
+    timed: true,
     marquee: ['DOWN', 'HILL'],
     status: 'play',
     href: 'games/downhill/',
@@ -142,7 +145,7 @@ export const GAMES = [
   },
 ]
 
-const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [84, 104], jukebox: [50, 106] }
+const SIZES = { tokens: [34, 98], cabinet: [52, 118], claw: [62, 122], counter: [84, 122], jukebox: [50, 106] }
 const GAP = 20
 
 export const ATTRACTIONS = [

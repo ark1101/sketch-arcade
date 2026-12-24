@@ -8,6 +8,10 @@
   "scripts": {
     "test": "node --test \"games/*/tests/*.test.js\" \"arcade/tests/*.test.js\"",
     "stamp": "node scripts/stamp.mjs",
-    "start": "python3 -m http.server 8000"
+    "start": "python3 -m http.server 8000",
+    "smoke": "node scripts/smoke.mjs && node scripts/play-smoke.mjs && node scripts/offline-smoke.mjs",
+    "a11y": "node scripts/a11y-smoke.mjs",
+    "check": "npm test && npm run smoke",
+    "previews": "node scripts/previews.mjs"
   }
 }

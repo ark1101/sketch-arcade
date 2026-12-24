@@ -1,0 +1,13 @@
+Arcade Caps (arcade-caps-400.woff2, arcade-caps-600.woff2, arcade-caps-700.woff2)
+
+A few characters redrawn for Sketch Arcade, made to sit among the letters of
+Pixelify Sans: % B C E F G H S T Z e f. The files are a modified version of
+Pixelify Sans, cut down to those characters, under a name of their own.
+scripts/caps-font.py builds them.
+
+Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+Redrawn characters copyright 2026 the Sketch Arcade authors.
+
+Like the font it comes from, Arcade Caps is licensed under the SIL Open Font
+License, Version 1.1. OFL-PixelifySans.txt, in this folder, has the full text of
+the licence, which is also available with a FAQ at: https://scripts.sil.org/OFL

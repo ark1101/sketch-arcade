@@ -16,6 +16,17 @@ export const P = (g, x, y, color) => R(g, x, y, 1, 1, color)
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
+// A little sprite from rows of letters: each letter is a colour in `pal`, and
+// a dot (or any letter `pal` doesn't know) is left clear.
+export function sprite(rows, pal) {
+  const c = makeCanvas(rows[0].length, rows.length)
+  const g = ctx2d(c)
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (pal[row[x]]) P(g, x, y, pal[row[x]])
+  })
+  return c
+}
+
 // ---------- fonts ----------
 
 const glyph = (font, ch) => font.glyphs[ch] || font.glyphs[ch.toUpperCase()] || font.glyphs['?']

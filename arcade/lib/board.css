@@ -1,0 +1,485 @@
+/* The shared hi-score board: the line under a game's results, the sheet with
+   its four boards, and signing it. Used by the hub and every game, on top of
+   the page's own dialog, .btn, colours and --frame-* pictures. */
+
+.hs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- the line under the results ---------- */
+
+.hs-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  margin: 10px 0 2px;
+  padding: 9px 12px;
+  border: 0;
+  border-image: var(--frame-well, var(--frame-panel)) 4 fill / 8px / 0 stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.hs-line > span:first-child {
+  font-family: var(--label);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hs-line b {
+  font-family: var(--label);
+  font-weight: 400;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+}
+.hs-line.hs-sign {
+  border-image-source: var(--frame-gold);
+}
+.hs-line.hs-sign > span:first-child,
+.hs-line.hs-sign b {
+  color: var(--ink);
+}
+.hs-line[aria-disabled='true'] {
+  cursor: default;
+}
+.hs-dim {
+  color: var(--muted);
+}
+
+/* ---------- the sheet ---------- */
+
+/* Everything but the list keeps its size, so the sheet stays put while you
+   flip between boards and days; the list scrolls inside it. */
+.hs-board {
+  display: flex;
+  flex-direction: column;
+}
+#sheet-body .hs-board h2 {
+  margin-bottom: 10px;
+}
+#sheet-body .hs-board h2:focus,
+#sheet-body .hs-signing h2:focus {
+  outline: none;
+}
+.hs-tabs {
+  display: flex;
+  gap: 6px;
+}
+#sheet-body .hs-tabs .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 2px;
+  white-space: nowrap;
+}
+#sheet-body .hs-tabs .btn[aria-selected='true'] {
+  padding-top: 4px;
+  padding-bottom: 2px;
+  border-image-source: var(--frame-btn-down);
+  color: var(--mint);
+}
+.hs-when {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  margin-top: 8px;
+  color: var(--muted);
+  font: 400 13px/1.2 var(--label);
+}
+.hs-when span {
+  flex: 1;
+  text-align: center;
+}
+.hs-when b,
+#sheet-body .hs-when b {
+  margin-right: 4px;
+  color: var(--text);
+  font-weight: 400;
+}
+#sheet-body .hs-when .btn {
+  flex: none;
+  width: 48px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+}
+#sheet-body .hs-when .btn[hidden] {
+  display: none;
+}
+.hs-when .btn[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+.hs-when svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.hs-newer svg {
+  transform: scaleX(-1);
+}
+
+/* How you're doing, and how the day's scores spread. */
+.hs-you {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 40px;
+  margin: 6px 0 8px;
+}
+#sheet-body .hs-you p {
+  margin: 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.35;
+}
+#sheet-body .hs-you b {
+  color: var(--mint);
+  font-weight: 600;
+}
+.hs-you button,
+.hs-foot button,
+.hs-goto {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.hs-spread {
+  flex: none;
+  fill: #56608a;
+}
+.hs-spread .you {
+  fill: var(--mint);
+}
+.hs-spread .floor {
+  fill: #39426a;
+}
+
+.hs-scroll {
+  height: min(340px, max(170px, calc(100vh - 424px)));
+  height: min(340px, max(170px, calc(100dvh - 424px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #56608a transparent;
+}
+.hs-scroll:focus-visible {
+  outline: 2px dashed var(--mint);
+  outline-offset: 2px;
+}
+.hs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--label);
+  font-size: 13px;
+}
+.hs-row {
+  display: grid;
+  grid-template-columns: 3.4em 3.4em 1fr auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px 0 8px;
+  color: var(--soft);
+}
+.can-watch .hs-row {
+  grid-template-columns: 3.4em 3.4em 1fr auto 34px;
+  padding-right: 2px;
+}
+.hs-row:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.04);
+}
+.hs-row.p1 {
+  color: var(--gold);
+}
+.hs-row.p2 {
+  color: #dfe6f5;
+}
+.hs-row.p3 {
+  color: #e09a6a;
+}
+.hs-row.me {
+  background: #223744;
+  box-shadow: inset 4px 0 0 var(--mint);
+  color: var(--mint);
+}
+/* Your row never scrolls out of sight. */
+.hs-row.me:not(.best) {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+}
+.hs-gap {
+  height: 18px;
+  color: var(--muted);
+  line-height: 14px;
+  text-align: center;
+  letter-spacing: 0.3em;
+}
+.hs-rank {
+  opacity: 0.85;
+}
+.hs-ini {
+  letter-spacing: 0.14em;
+}
+.hs-day {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+.me .hs-day {
+  color: var(--soft);
+}
+#sheet-body .hs-day b {
+  margin-right: 4px;
+  color: var(--mint);
+  font-weight: 400;
+}
+.hs-score {
+  min-width: 4em;
+  text-align: right;
+}
+.hs-goto {
+  color: inherit;
+}
+.hs-goto:hover {
+  color: var(--text);
+}
+.hs-watch {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hs-watch svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  vertical-align: middle;
+}
+.hs-watch:hover,
+.hs-watch:focus-visible {
+  color: var(--text);
+}
+.hs-empty,
+#sheet-body p.hs-empty {
+  margin: 14px 0;
+  color: var(--soft);
+  text-align: center;
+}
+/* Places nobody has taken, and rows still on their way. */
+.hs-open .hs-row {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.hs-open.loading .hs-row {
+  animation: hs-wait 1s steps(2, jump-none) infinite alternate;
+}
+.hs-open.loading .hs-row:nth-child(even) {
+  animation-delay: -1s;
+}
+@keyframes hs-wait {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+#sheet-body p.hs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  min-height: 1.4em;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.hs-board > .row {
+  margin-top: 12px;
+}
+
+/* ---------- signing ---------- */
+
+.hs-entry {
+  position: relative;
+  width: 192px;
+  height: 72px;
+  margin: 18px auto 6px;
+}
+/* The real text box lies see-through over three slots that show its letters. */
+.hs-entry input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  font: 400 40px/72px var(--label);
+  letter-spacing: 34px;
+  text-indent: 17px;
+}
+.hs-entry input::selection {
+  background: transparent;
+}
+.hs-slots {
+  display: flex;
+  gap: 6px;
+  height: 100%;
+}
+.hs-slots i {
+  position: relative;
+  flex: 1;
+  border-image: var(--frame-well, var(--frame-panel)) 4 fill / 8px / 0 stretch;
+  image-rendering: pixelated;
+  color: var(--gold);
+  font: 400 40px/64px var(--label);
+  text-align: center;
+}
+.hs-slots i::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  height: 4px;
+  background: #39426a;
+}
+.hs-entry:focus-within .hs-slots .at::after,
+.hs-entry:focus-within .hs-slots .picked::after {
+  background: var(--gold);
+}
+.hs-entry:focus-within .hs-slots .at::after {
+  animation: hs-caret 1s steps(1) infinite;
+}
+.hs-entry:has([aria-invalid]) i::after {
+  background: var(--red);
+}
+@keyframes hs-caret {
+  50% {
+    opacity: 0.2;
+  }
+}
+#sheet-body p.hs-msg {
+  min-height: 1.4em;
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 14px;
+  text-align: center;
+}
+.hs-signing > .row {
+  margin-top: 10px;
+}
+
+/* ---------- fingers ---------- */
+
+@media (pointer: coarse) {
+  /* Leave room for the phone's keyboard. */
+  dialog:has(.hs-signing) {
+    margin-top: 9vh;
+  }
+  .hs-line {
+    min-height: 44px;
+  }
+  .hs-row {
+    min-height: 36px;
+  }
+  .can-watch .hs-row {
+    min-height: 44px;
+  }
+  .hs-watch {
+    width: 44px;
+    height: 44px;
+  }
+  .can-watch .hs-row {
+    grid-template-columns: 3.4em 3.4em 1fr auto 44px;
+  }
+  #sheet-body .hs-tabs .btn,
+  #sheet-body .hs-when .btn {
+    min-height: 44px;
+  }
+  /* Words you can tap get a finger's worth of room around them. */
+  .hs-you button::after,
+  .hs-foot button::after,
+  .hs-goto::after {
+    content: '';
+    position: absolute;
+    inset: -16px -12px;
+  }
+  .hs-you {
+    min-height: 58px;
+  }
+}
+@media (max-width: 480px) {
+  #sheet-body p.hs-foot {
+    align-content: start;
+    min-height: calc(2.8em + 2px);
+  }
+}
+@media (max-width: 400px) {
+  .hs-row,
+  .can-watch .hs-row {
+    grid-template-columns: 3em 3em 1fr auto;
+    gap: 4px;
+  }
+  .can-watch .hs-row {
+    grid-template-columns: 3em 3em 1fr auto 44px;
+  }
+  .hs-day {
+    font-size: 11px;
+  }
+  .hs-score {
+    min-width: 3.4em;
+  }
+  #sheet-body .hs-tabs .btn {
+    font-size: 14px;
+  }
+}
+@media (max-width: 340px) {
+  .can-watch .hs-row {
+    grid-template-columns: 2.8em 2.8em 1fr auto 40px;
+    padding-inline: 6px 0;
+  }
+  .hs-watch {
+    width: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-open.loading .hs-row,
+  .hs-entry:focus-within .hs-slots .at::after {
+    animation: none;
+  }
+}

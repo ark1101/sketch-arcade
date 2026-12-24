@@ -1,57 +1,53 @@
-// The reef, painted once per day: the sandy bed under blue water, brighter in
-// the shallows at the top, with ripples, pale sand patches and seagrass; the
-// coral ridges made of brain coral, staghorn, plate coral and sea fans;
-// boulders with weed; the minnow's shell; the anemone's rock.
-import { makeCanvas, ctx2d, R, h3, rgb } from './pixel.js'
+// The reef, painted once per day. The water is the quiet part: deep blue where
+// you start, brighter all the way up to the shallows round home, with a few
+// pale drifts of sand. The coral stands out from it, each ridge with one dark
+// edge round it and a shadow, because that's what you can't swim through. Orange is kept
+// for the family, so nothing down here is painted in it.
+import { makeCanvas, ctx2d, R, h3, rgb, dither } from './pixel.js'
 import { AW, AH } from './reef.js'
 
 export const PAL = {
   ink: '#07060d',
-  deep: '#1b4f7a',
-  water: '#2f87ad',
-  shallow: '#5fc1c9',
-  sand: '#d9c690',
-  sandL: '#efe0b0',
-  grass: '#3f8a5a',
-  grassL: '#6cbf7a',
-  rock: '#5d6f80',
-  rockL: '#8aa0ae',
-  rockD: '#3a4756',
-  weed: '#4e8a3f',
-  brain: '#f2955c',
-  brainD: '#c4643a',
-  brainL: '#ffc39a',
-  stag: '#b47ad8',
-  stagD: '#7d4ea6',
-  stagL: '#e0b6ff',
-  plate: '#4fc7b2',
-  plateD: '#2c8f86',
-  plateL: '#a6f0e0',
-  fan: '#ff6f8f',
-  fanD: '#c2405f',
-  fanL: '#ffb0c2',
-  shell: '#f7e6d0',
-  shellD: '#d9b99a',
-  shellP: '#f2a9a0',
+  // Water from the bottom of the reef to the top.
+  deep: ['#0f3a63', '#13456f', '#17517c', '#1c5e88', '#226c94', '#2a7ba0', '#358bab', '#439cb5', '#55adbe', '#6bbdc6'],
+  sand: '#cfd8b8',
+  grass: '#2f7f74',
+  grassL: '#4fa287',
+  rock: '#56708a',
+  rockL: '#86a3b6',
+  rockD: '#34495f',
+  weed: '#3f8a63',
+  edge: '#0a2440',
+  brain: '#d4699a',
+  brainD: '#9a3f75',
+  brainL: '#f3a3c4',
+  stag: '#9a72d6',
+  stagD: '#66479f',
+  stagL: '#cdb0fa',
+  plate: '#3fb5a8',
+  plateD: '#237c7c',
+  plateL: '#93e6d6',
+  fan: '#e2566f',
+  fanD: '#9f3352',
+  fanL: '#ff9aa6',
+  shell: '#8d9fc4',
+  shellD: '#66779f',
+  shellP: '#4b5a82',
   minnow: '#ffb02e',
   minnowD: '#d9781a',
   minnowL: '#ffe08a',
-  lost: '#9fd8ff',
-  lostD: '#5a9fd0',
-  silver: '#dfe9f2',
-  silverD: '#9fb3c4',
-  cuda: '#b9c6cf',
-  cudaD: '#5f6f7c',
-  cudaL: '#eef4f8',
+  cuda: '#b4c4d2',
+  cudaD: '#4b5d70',
+  cudaL: '#f0f6fb',
   eel: '#6f9a3a',
   eelD: '#425f22',
   eelL: '#b5d36a',
   anem: '#e36fd0',
   anemL: '#ffb3f0',
   anemD: '#9c3c96',
-  kelp: '#6b8f2f',
-  kelpL: '#a6c24c',
-  kelpD: '#465f1c',
+  kelp: '#4f9a4a',
+  kelpL: '#8fce62',
+  kelpD: '#22593f',
 }
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -61,34 +57,25 @@ export function paintReef(f) {
   const g = ctx2d(c)
   const img = g.createImageData(AW, AH)
   const px = img.data
-  const sand = rgb(PAL.sand),
-    sandL = rgb(PAL.sandL),
-    deep = rgb(PAL.deep),
-    water = rgb(PAL.water),
-    shallow = rgb(PAL.shallow)
+  const bands = PAL.deep.map(rgb),
+    sand = rgb(PAL.sand)
   for (let y = 0; y < AH; y++)
     for (let x = 0; x < AW; x++) {
-      // Pale sand patches.
-      let s = sand
+      // Ten bands of water, dithered into each other, a little brighter round home.
+      const near = Math.max(0, 1 - Math.hypot(x - f.home.x, (y - f.home.y) * 1.25) / 62)
+      const v = (1 - y / AH) * 8.2 + near * 2.2
+      const k = Math.min(9, Math.floor(v + dither(x, y)))
+      let col = bands[k]
+      // Drifts of pale sand, their edges ragged, and ripples across them.
+      let pale = 0
       for (const [sx, sy, sr] of f.sand) {
-        const d = ((x - sx) * (x - sx)) / (sr * sr * 1.6) + ((y - sy) * (y - sy)) / (sr * sr * 0.6)
-        if (d < 1) s = mix(s, sandL, (1 - d) * 0.6)
+        const d = ((x - sx) * (x - sx)) / (sr * sr * 1.8) + ((y - sy) * (y - sy)) / (sr * sr * 0.5)
+        if (d < 1) pale = Math.max(pale, 1 - d)
       }
-      // Ripples.
-      const wob = (h3(x >> 4, y >> 5, 3) - 0.5) * 4
-      const v = (y + wob + ((x & 31) < 16 ? (x & 15) / 4 : 4 - (x & 15) / 4)) % 6
-      let k = v < 1 ? 0.9 : v < 2 ? 1.05 : 1
-      const n = h3(x, y, 1)
-      if (n < 0.06) k *= 0.92
-      else if (n > 0.96) k *= 1.06
-      // Water over it: shallow and bright at the top, deep at the bottom.
-      const t = y / AH
-      const w = t < 0.5 ? mix(shallow, water, t * 2) : mix(water, deep, (t - 0.5) * 2)
-      const col = mix(
-        s.map((c) => c * k),
-        w,
-        0.5 + t * 0.2,
-      )
+      if (pale * 1.7 > dither(x + 3, y + 5)) {
+        const ripple = (y + Math.round(Math.sin(x * 0.16 + sandWave(y)) * 1.4)) % 5 === 0
+        col = mix(col, sand, ripple ? 0.05 : 0.13)
+      }
       const o = (y * AW + x) * 4
       px[o] = col[0]
       px[o + 1] = col[1]
@@ -97,24 +84,46 @@ export function paintReef(f) {
     }
   g.putImageData(img, 0, 0)
 
-  // Seagrass tufts on the sand.
-  for (let k = 0; k < 60; k++) {
+  // A few tufts of seagrass, hardly brighter than the water.
+  g.globalAlpha = 0.6
+  for (let k = 0; k < 26; k++) {
     const x = Math.floor(h3(k, 4, 8) * AW),
       y = Math.floor(h3(k, 5, 8) * AH)
     for (let b = -1; b <= 1; b++) for (let t = 0; t < 3; t++) R(g, x + b * 2 + (t === 2 ? b : 0), y - t, 1, 1, t === 2 ? PAL.grassL : PAL.grass)
   }
+  g.globalAlpha = 1
 
-  // Coral, back to front.
-  const heads = f.coral.slice().sort((a, b) => a[1] - b[1])
-  for (const [x, y, r, kind] of heads) coral(g, x, y, r, kind)
-
+  drawCoral(g, f)
   shell(g, f.start.x, f.start.y)
-  // A ring of pale rock where the anemone lives.
-  for (let a = 0; a < 24; a++) {
-    const ang = (a / 24) * Math.PI * 2
-    R(g, Math.round(f.home.x + Math.cos(ang) * 11), Math.round(f.home.y + Math.sin(ang) * 8 + 2), 2, 2, a % 3 ? PAL.rockL : PAL.rock)
+  // A ring of pale stones where the anemone lives.
+  for (let a = 0; a < 22; a++) {
+    const ang = (a / 22) * Math.PI * 2
+    const x = Math.round(f.home.x + Math.cos(ang) * 14),
+      y = Math.round(f.home.y + Math.sin(ang) * 11 + 1)
+    R(g, x - 1, y - 1, 4, 4, PAL.edge)
+    R(g, x, y, 2, 2, a % 3 ? PAL.rockL : '#c3d6dc')
   }
   return c
+}
+
+const sandWave = (y) => Math.sin(y * 0.09) * 2
+
+// All the coral on a sheet of its own first, so a shadow and one dark edge can
+// go round each ridge as a whole.
+function drawCoral(g, f) {
+  const c = makeCanvas(AW, AH)
+  const s = ctx2d(c)
+  const heads = f.coral.slice().sort((a, b) => a[1] - b[1])
+  for (const [x, y, r, kind] of heads) coral(s, x, y, r, kind)
+  const solid = s.getImageData(0, 0, AW, AH).data
+  const at = (x, y) => x >= 0 && y >= 0 && x < AW && y < AH && solid[(y * AW + x) * 4 + 3] > 0
+  for (let y = 0; y < AH; y++)
+    for (let x = 0; x < AW; x++) {
+      if (at(x, y)) continue
+      if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) R(g, x, y, 1, 1, PAL.edge)
+      else if (at(x - 2, y - 4) || at(x - 1, y - 2)) R(g, x, y, 1, 1, 'rgba(5, 24, 48, 0.38)')
+    }
+  g.drawImage(c, 0, 0)
 }
 
 function coral(g, cx, cy, r, kind) {
@@ -151,7 +160,7 @@ function coral(g, cx, cy, r, kind) {
       } else if (kind === 1) {
         // Staghorn: branches with bright tips.
         const branch = (Math.abs(x) === Math.abs(y) || x === 0 || y === 0) && d < 0.95
-        col = branch ? (d > 0.6 ? pal[2] : pal[0]) : d < 0.5 ? pal[1] : null
+        col = branch ? (d > 0.6 ? pal[2] : pal[0]) : d < 0.6 ? pal[1] : null
       } else if (kind === 2) {
         // Plate coral: rings.
         if (Math.round(Math.sqrt(x * x + y * y)) % 3 === 0) col = pal[1]

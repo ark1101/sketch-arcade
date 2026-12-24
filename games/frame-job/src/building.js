@@ -1,27 +1,45 @@
-// The museum as pixel art, painted once per wing: parquet, walls seen at a
+// The museum as pixel art, painted once per wing: floors, walls seen at a
 // three-quarter angle (cap on top, papered face below), rugs, plinths with
-// sculptures, doorways and signs. Paintings change during a run, so they are
-// drawn each frame by render.js; their art is prepared here.
+// sculptures, doorways and signs. It's painted by daylight; light.js brings the
+// night. Paintings change during a run, so render.js hangs those.
 import { COLS, ROWS, FLOOR, WALL, PLINTH, DISPLAY, LOCK, WALL_ROWS, ROOM_TOPS, tileAt, roomAt } from './grid.js'
 import { T, AW, AH, INK, makeCanvas, ctx2d, R, h3, hashStr, shade, textWidth, drawText } from './pixel.js'
 
-const WOOD = ['#6e4629', '#764d2d', '#683f25', '#7d5331', '#72482a']
-const SEAM = '#45291a'
-const CAP = { hi: '#4b5476', top: '#2f3553', mid: '#2a2f4a', lip: '#141726', mortar: '#1f2338' }
+// Four floors. Each keeps its two or three tones close, so a route, a beam or a
+// footprint always stands out against it.
+const PARQUET = { tones: ['#b5865a', '#bc8d61', '#ae7f54', '#c29468', '#b8895d'], seam: '#8a6240' }
+const WALNUT = { tones: ['#a4664a', '#ac6e51', '#9c5f44', '#b27557'], seam: '#7a4632' }
+const MARBLE = { light: '#a3a9ba', dark: '#8990a5', vein: '#b4bac9', line: '#7a8198' }
+const TILES = { base: '#6f9490', alt: '#7f8f86', star: '#a9b8a4', line: '#566f6e' }
+const CAP = { hi: '#8f97b8', top: '#5c6484', mid: '#515876', lip: '#1c2036', mortar: '#454b66' }
 const WALLPAPERS = [
-  { base: '#5b1f2d', pat: '#71293a', dot: '#93405a' },
-  { base: '#1f4536', pat: '#285843', dot: '#3c7a5d' },
-  { base: '#22305e', pat: '#2c3d74', dot: '#45599a' },
-  { base: '#46224f', pat: '#572c62', dot: '#7a4387' },
-  { base: '#5c421f', pat: '#6f5328', dot: '#957239' },
-  { base: '#1c4650', pat: '#245764', dot: '#367a8a' },
+  { base: '#8c2f42', pat: '#a53d52', dot: '#cf6a7c' }, // crimson
+  { base: '#2f6e55', pat: '#3b8367', dot: '#5fae8c' }, // green
+  { base: '#304c9c', pat: '#3d5cb4', dot: '#6a8ae0' }, // blue
+  { base: '#6c367c', pat: '#814593', dot: '#aa6cbc' }, // plum
+  { base: '#8f6828', pat: '#a57c36', dot: '#d2a855' }, // ochre
+  { base: '#286b7c', pat: '#338194', dot: '#5bb0c2' }, // teal
 ]
+// Every gallery has a look that goes with its name: [floor, wallpaper].
+const LOOKS = {
+  'Portrait Hall': ['walnut', 0],
+  'Map Room': ['parquet', 1],
+  'Sculpture Court': ['marble', 3],
+  'Blue Gallery': ['parquet', 2],
+  'Clock Room': ['walnut', 4],
+  'Glass Hall': ['marble', 5],
+  'Tapestry Room': ['tiles', 3],
+  'Print Room': ['parquet', 0],
+  'Lantern Gallery': ['tiles', 4],
+  'Old Masters': ['walnut', 1],
+}
+// No reds: under a warm beam they'd look like a guard's alarm.
 const RUGS = [
-  { field: '#6e1f2c', border: '#23304f', pat: '#c39a45', edge: '#e6d6ae' },
-  { field: '#22305c', border: '#6b2130', pat: '#c9a347', edge: '#ddd2b4' },
-  { field: '#244a3a', border: '#3a2616', pat: '#c2973f', edge: '#e0d4b0' },
-  { field: '#4a2a5a', border: '#1f2d4f', pat: '#d0a850', edge: '#e2d6b8' },
-  { field: '#7a4a22', border: '#2a1f3f', pat: '#e0c070', edge: '#efe2c0' },
+  { field: '#3f5494', border: '#7a5a34', pat: '#dcb65c', edge: '#ece2c8' }, // navy
+  { field: '#3c7560', border: '#6b4a30', pat: '#d8ae58', edge: '#ece2c4' }, // forest
+  { field: '#74518c', border: '#3a4c7c', pat: '#e0ba66', edge: '#eee4ca' }, // plum
+  { field: '#2f7480', border: '#3c4c7c', pat: '#e0ba66', edge: '#ece2c8' }, // teal
+  { field: '#a8844c', border: '#4c4470', pat: '#f0d898', edge: '#f4e8cc' }, // old gold
 ]
 // Rug placement per gallery layout, in the gallery's own tiles: [x, y, w, h].
 const RUG_SPOTS = {
@@ -39,37 +57,63 @@ const hasFace = (grid, i, j) => j < ROWS - 1 && tileAt(grid, i, j + 1) === FLOOR
 
 // ---------- floor ----------
 
-function floorTile(g, i, j, salt) {
-  const x0 = i * T,
-    y0 = j * T
-  const across = (i + j) % 2 === 0
-  for (let p = 0; p < 4; p++) {
-    const base = WOOD[Math.floor(h3(i, j, salt + p) * WOOD.length)]
-    const hi = shade(base, 0.09),
-      lo = shade(base, -0.16)
-    for (let q = 0; q < 4; q++) {
-      const color = q === 0 ? SEAM : q === 1 ? hi : base
-      if (across) R(g, x0, y0 + p * 4 + q, T, 1, color)
-      else R(g, x0 + p * 4 + q, y0, 1, T, color)
-    }
-    const streaks = 1 + Math.floor(h3(i, j, salt + 40 + p) * 2)
-    for (let s = 0; s < streaks; s++) {
-      const along = Math.floor(h3(i, j, salt + 90 + p * 7 + s) * 12)
-      const len = 2 + Math.floor(h3(i, j, salt + 130 + p * 5 + s) * 4)
-      const row = 2 + Math.floor(h3(i, j, salt + 170 + p * 3 + s) * 2)
-      if (across) R(g, x0 + along, y0 + p * 4 + row, len, 1, lo)
-      else R(g, x0 + p * 4 + row, y0 + along, 1, len, lo)
-    }
-    // Now and then a dark knot in the grain.
-    if (h3(i, j, salt + 210 + p) < 0.12) {
-      const along = 2 + Math.floor(h3(i, j, salt + 250 + p) * 11)
-      if (across) R(g, x0 + along, y0 + p * 4 + 2, 1, 1, shade(base, -0.35))
-      else R(g, x0 + p * 4 + 2, y0 + along, 1, 1, shade(base, -0.35))
-    }
-  }
+const FLOORS = {
+  // Baskets of short boards, four to a tile, turned at every other tile.
+  parquet(x, y) {
+    const i = Math.floor(x / T),
+      j = Math.floor(y / T)
+    const across = (i + j) % 2 === 0
+    const u = across ? x % T : y % T,
+      v = across ? y % T : x % T
+    const board = PARQUET.tones[Math.floor(h3(i, j, Math.floor(v / 4)) * 5)]
+    if (v % 4 === 0) return PARQUET.seam
+    if (u === 0) return shade(PARQUET.seam, 0.08)
+    if (v % 4 === 1) return shade(board, 0.06)
+    return h3(Math.floor(u / 4) + i * 8, v + j * 32, 9) < 0.14 ? shade(board, -0.09) : board
+  },
+  // Herringbone: long boards meeting at right angles, in zigzags up the room.
+  walnut(x, y) {
+    const w = 5,
+      n = 3
+    const a = x + y,
+      b = x - y + 4000
+    // Two boards' width along one diagonal, then the other.
+    const p = Math.floor(a / w),
+      q = Math.floor(b / w)
+    const lean = (((p + q) % (n * 2)) + n * 2) % (n * 2) < n
+    const seam = lean ? a % w === 0 : b % w === 0
+    const board = lean ? [p, Math.floor((p + q) / (n * 2))] : [Math.floor((p + q) / (n * 2)), q]
+    const c = WALNUT.tones[Math.floor(h3(board[0], board[1], lean ? 5 : 6) * 4)]
+    return seam ? shade(WALNUT.seam, 0.1) : c
+  },
+  // Big polished squares, chequered, with a vein here and there.
+  marble(x, y) {
+    const i = Math.floor(x / T),
+      j = Math.floor(y / T)
+    if (x % T === 0 || y % T === 0) return MARBLE.line
+    const base = (i + j) % 2 ? MARBLE.light : MARBLE.dark
+    const bend = Math.round(Math.sin((x + j * 7) * 0.5) * 1.6 + h3(i, j, 3) * 10)
+    if (h3(i, j, 4) < 0.6 && (x + y + bend) % 19 === 0) return (i + j) % 2 ? MARBLE.vein : shade(base, 0.1)
+    if (y % T === 1) return shade(base, 0.08)
+    return base
+  },
+  // Small square tiles, every other one with a star.
+  tiles(x, y) {
+    const u = x % 8,
+      v = y % 8
+    if (u === 0 || v === 0) return TILES.line
+    const odd = (Math.floor(x / 8) + Math.floor(y / 8)) % 2
+    if (odd && Math.abs(u - 4) + Math.abs(v - 4) < 3) return TILES.star
+    return odd ? TILES.base : TILES.alt
+  },
 }
 
-function stoneTile(g, i, j, base = '#5f5b57') {
+function floorTile(g, i, j, kind) {
+  const at = FLOORS[kind]
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) R(g, i * T + x, j * T + y, 1, 1, at(i * T + x, j * T + y))
+}
+
+function stoneTile(g, i, j, base = '#918c86') {
   const x0 = i * T,
     y0 = j * T
   const line = shade(base, -0.2),
@@ -131,7 +175,7 @@ function capPixel(gx, gy) {
     off = (row % 2) * 4
   if (gy % 4 === 3 || (gx + off) % 8 === 7) return CAP.mortar
   const n = h3(Math.floor((gx + off) / 8), row, 3)
-  const base = n < 0.33 ? '#2b3150' : n < 0.66 ? '#2f3556' : '#282d48'
+  const base = n < 0.33 ? '#505770' : n < 0.66 ? '#565d77' : '#4b526a'
   return gy % 4 === 0 ? shade(base, 0.07) : base
 }
 
@@ -141,11 +185,11 @@ function capOnly(g, grid, i, j) {
   for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) R(g, x0 + x, y0 + y, 1, 1, capPixel(x0 + x, y0 + y))
   if (floorish(tileAt(grid, i + 1, j))) {
     R(g, x0 + 15, y0, 1, T, CAP.hi)
-    R(g, x0 + 14, y0, 1, T, '#3a4262')
+    R(g, x0 + 14, y0, 1, T, '#6c769e')
   }
   if (floorish(tileAt(grid, i - 1, j))) {
     R(g, x0, y0, 1, T, CAP.hi)
-    R(g, x0 + 1, y0, 1, T, '#3a4262')
+    R(g, x0 + 1, y0, 1, T, '#6c769e')
   }
   if (floorish(tileAt(grid, i, j - 1))) R(g, x0, y0, T, 1, CAP.hi)
 }
@@ -153,7 +197,7 @@ function capOnly(g, grid, i, j) {
 function capRows(g, x0, y0) {
   R(g, x0, y0, T, 1, CAP.hi)
   for (let x = 0; x < T; x++) {
-    R(g, x0 + x, y0 + 1, 1, 1, h3(x0 + x, y0, 11) < 0.15 ? '#353c5d' : CAP.top)
+    R(g, x0 + x, y0 + 1, 1, 1, h3(x0 + x, y0, 11) < 0.15 ? '#646e98' : CAP.top)
     R(g, x0 + x, y0 + 2, 1, 1, (x0 + x) % 8 === 7 ? CAP.mortar : CAP.mid)
   }
   R(g, x0, y0 + 3, T, 1, CAP.lip)
@@ -163,7 +207,7 @@ function faceTile(g, i, j, wp) {
   const x0 = i * T,
     y0 = j * T
   capRows(g, x0, y0)
-  for (let x = 0; x < T; x++) R(g, x0 + x, y0 + 4, 1, 1, (x0 + x) % 4 === 0 ? '#a8873f' : '#7a6233')
+  for (let x = 0; x < T; x++) R(g, x0 + x, y0 + 4, 1, 1, (x0 + x) % 4 === 0 ? '#d8b45c' : '#a88848')
   for (let y = 5; y <= 11; y++)
     for (let x = 0; x < T; x++) {
       const gx = x0 + x
@@ -173,12 +217,12 @@ function faceTile(g, i, j, wp) {
     }
   R(g, x0, y0 + 5, T, 1, 'rgba(0,0,0,0.28)')
   R(g, x0, y0 + 11, T, 1, 'rgba(0,0,0,0.18)')
-  R(g, x0, y0 + 12, T, 1, '#b8913f')
-  for (let x = 0; x < T; x += 4) R(g, x0 + x, y0 + 12, 1, 1, '#e0bd62')
-  R(g, x0, y0 + 13, T, 1, '#5e3d27')
-  R(g, x0, y0 + 14, T, 1, '#4a2f1d')
-  for (let x = 0; x < T; x++) if ((x0 + x) % 8 === 0) R(g, x0 + x, y0 + 13, 1, 2, '#2e1c10')
-  R(g, x0, y0 + 15, T, 1, '#1d130b')
+  R(g, x0, y0 + 12, T, 1, '#d2a850')
+  for (let x = 0; x < T; x += 4) R(g, x0 + x, y0 + 12, 1, 1, '#f4d684')
+  R(g, x0, y0 + 13, T, 1, '#8a5e3e')
+  R(g, x0, y0 + 14, T, 1, '#74492e')
+  for (let x = 0; x < T; x++) if ((x0 + x) % 8 === 0) R(g, x0 + x, y0 + 13, 1, 2, '#543420')
+  R(g, x0, y0 + 15, T, 1, '#2e1f14')
 }
 
 function facadeTile(g, i, j) {
@@ -191,10 +235,10 @@ function facadeTile(g, i, j) {
         row = Math.floor((y - 4) / 3),
         off = (row % 2) * 4
       let c
-      if ((y - 4) % 3 === 2 || (gx + off) % 8 === 7) c = '#2f3243'
+      if ((y - 4) % 3 === 2 || (gx + off) % 8 === 7) c = '#565b78'
       else {
         const n = h3(Math.floor((gx + off) / 8), row, 21)
-        c = n < 0.33 ? '#4b4f66' : n < 0.66 ? '#53586f' : '#464a60'
+        c = n < 0.33 ? '#7c82a4' : n < 0.66 ? '#868cae' : '#757b9c'
         if ((y - 4) % 3 === 0) c = shade(c, 0.1)
       }
       R(g, gx, y0 + y, 1, 1, c)
@@ -206,23 +250,23 @@ function facadeTile(g, i, j) {
 function displayTile(g, grid, i, j) {
   const x0 = i * T,
     y0 = j * T
-  R(g, x0, y0, T, 1, '#b4bed8')
-  R(g, x0, y0 + 1, T, 2, '#8590ae')
-  R(g, x0, y0 + 3, T, 1, '#2c3248')
-  R(g, x0, y0 + 4, T, 1, '#7d8ab0')
+  R(g, x0, y0, T, 1, '#fbf2e2')
+  R(g, x0, y0 + 1, T, 2, '#dccdb8')
+  R(g, x0, y0 + 3, T, 1, '#5e5148')
+  R(g, x0, y0 + 4, T, 1, '#cdbba6')
   for (let y = 5; y <= 12; y++)
-    for (let x = 0; x < T; x++) R(g, x0 + x, y0 + y, 1, 1, (x + y) % 2 ? '#56648a' : '#505d82')
+    for (let x = 0; x < T; x++) R(g, x0 + x, y0 + y, 1, 1, (x + y) % 2 ? '#b09e8c' : '#a89683')
   R(g, x0, y0 + 5, T, 1, 'rgba(0,0,0,0.2)')
-  R(g, x0, y0 + 13, T, 1, '#c9a347')
-  R(g, x0, y0 + 14, T, 1, '#2c3450')
+  R(g, x0, y0 + 13, T, 1, '#e0bc62')
+  R(g, x0, y0 + 14, T, 1, '#6b5644')
   R(g, x0, y0 + 15, T, 1, '#161a28')
   if (tileAt(grid, i - 1, j) !== DISPLAY) {
     R(g, x0, y0, 1, T, '#262c40')
-    R(g, x0 + 1, y0 + 4, 1, 10, '#8b97bb')
+    R(g, x0 + 1, y0 + 4, 1, 10, '#d8c8b2')
   }
   if (tileAt(grid, i + 1, j) !== DISPLAY) {
     R(g, x0 + 15, y0, 1, T, '#262c40')
-    R(g, x0 + 14, y0 + 4, 1, 10, '#3c4766')
+    R(g, x0 + 14, y0 + 4, 1, 10, '#7a6a5a')
   }
 }
 
@@ -238,8 +282,8 @@ function pilaster(g, x, y0, side) {
 function plaque(g, x, y, text) {
   const w = textWidth(text) + 6
   R(g, x - 1, y - 1, w + 2, 9, INK)
-  R(g, x, y, w, 7, '#b8913f')
-  R(g, x, y, w, 1, '#e8c874')
+  R(g, x, y, w, 7, '#d8b05c')
+  R(g, x, y, w, 1, '#ffe59a')
   R(g, x, y + 6, w, 1, '#7a5a22')
   R(g, x + 1, y + 1, 1, 1, '#6b4f1d')
   R(g, x + w - 2, y + 1, 1, 1, '#6b4f1d')
@@ -406,33 +450,6 @@ function plinthSprite(kind, salt) {
   return c
 }
 
-// ---------- paintings ----------
-
-function artImage(p) {
-  const c = makeCanvas(12, 8)
-  const g = ctx2d(c)
-  R(g, 0, 0, 12, 8, p.art.bg)
-  for (const s of p.art.shapes) {
-    const sx = s.x * 12,
-      sy = s.y * 8
-    if (s.kind === 'circle') {
-      const r = Math.max(1.2, (s.w * 8) / 1.6)
-      for (let y = 0; y < 8; y++)
-        for (let x = 0; x < 12; x++) if ((x + 0.5 - sx) ** 2 + (y + 0.5 - sy) ** 2 <= r * r) R(g, x, y, 1, 1, s.color)
-    } else if (s.kind === 'band') {
-      const h = Math.max(1, Math.round(s.h * 4))
-      R(g, 0, Math.round(sy - h / 2), 12, h, s.color)
-    } else {
-      const w = Math.max(1, Math.round(s.w * 12)),
-        h = Math.max(1, Math.round(s.h * 8))
-      R(g, Math.round(sx - w / 2), Math.round(sy - h / 2), w, h, s.color)
-    }
-  }
-  // A little varnish shine in one corner.
-  R(g, 0, 0, 2, 1, 'rgba(255,255,255,0.25)')
-  return c
-}
-
 // ---------- the whole wing ----------
 
 export function paintBuilding(wing) {
@@ -444,15 +461,10 @@ export function paintBuilding(wing) {
   const doorCols = new Map(WALL_ROWS.map((row, k) => [row, wing.doors[k]]))
   const isDoor = (i, j) => doorCols.has(j) && (i === doorCols.get(j) || i === doorCols.get(j) + 1)
 
-  // Each gallery gets its own wallpaper and rug colours.
-  const papers = [],
-    rugs = []
-  wing.rooms.forEach((room, k) => {
-    let p = hashStr(salt + ':paper:' + room.name) % WALLPAPERS.length
-    while (k && p === papers[k - 1]) p = (p + 1) % WALLPAPERS.length
-    papers.push(p)
-    rugs.push(hashStr(salt + ':rug:' + room.name) % RUGS.length)
-  })
+  const looks = wing.rooms.map((room) => LOOKS[room.name] || ['parquet', 2])
+  const papers = looks.map((l) => l[1])
+  // A rug that sets off the walls behind it.
+  const rugs = papers.map((p) => [0, 2, 4, 1, 3, 2][p])
 
   // Floors, with stone in the doorways.
   for (let j = 0; j < ROWS; j++)
@@ -469,12 +481,12 @@ export function paintBuilding(wing) {
         if (j === 0) {
           // The exit opens onto the lawn.
           for (let y = 0; y < T; y++)
-            for (let x = 0; x < T; x++) R(g, i * T + x, y, 1, 1, h3(i * T + x, y, 5) < 0.2 ? '#1a4a33' : y < 6 ? '#123a28' : '#164330')
+            for (let x = 0; x < T; x++) R(g, i * T + x, y, 1, 1, h3(i * T + x, y, 5) < 0.2 ? '#4fa06c' : y < 6 ? '#357a54' : '#3f8a5e')
         } else stoneTile(g, i, j)
         const left = i === doorCols.get(j)
         R(g, i * T + (left ? 0 : 15), j * T, 1, T, 'rgba(0,0,0,0.35)')
         R(g, i * T, j * T, T, 2, 'rgba(0,0,0,0.3)')
-      } else floorTile(g, i, j, salt)
+      } else floorTile(g, i, j, looks[roomAt(j + 0.5)][0])
     }
 
   // Rugs under the furniture.
@@ -561,7 +573,7 @@ export function paintBuilding(wing) {
     if (best && best.length * T - 4 >= w) {
       const x = Math.round(((best[0] + best.at(-1) + 1) * T) / 2 - w / 2)
       plaque(g, x, row * T + 5, text)
-      plaques.push({ x: x + w / 2, y: row * T + 8 })
+      plaques.push({ x: x + w / 2, y: row * T + 8, w })
     }
   })
 
@@ -573,6 +585,12 @@ export function paintBuilding(wing) {
   R(g, ex - sw / 2, 1, sw, 7, '#0d2a1d')
   R(g, ex - sw / 2, 1, sw, 1, '#1f5a3d')
   drawText(g, sign, ex - textWidth(sign) / 2, 2, '#62f5a8')
+  // What shines by itself goes on again over the dark.
+  const glow = makeCanvas(AW, AH),
+    gg = ctx2d(glow)
+  R(gg, ex - sw / 2, 1, sw, 7, '#0f3d29')
+  R(gg, ex - sw / 2, 1, sw, 1, '#2a7a53')
+  drawText(gg, sign, ex - textWidth(sign) / 2, 2, '#8dffc4')
   const inX = wing.doors[0] * T,
     inY = (ROWS - 1) * T
   R(g, inX + 4, inY + 3, 24, 11, '#241c18')
@@ -589,6 +607,8 @@ export function paintBuilding(wing) {
     R(g, x0, inY + 6, 4, 6, '#2a2a30')
     R(g, x0 + 1, inY + 7, 2, 4, '#ffd98a')
     R(g, x0 + 1, inY + 7, 1, 1, '#fff6d8')
+    R(gg, x0 + 1, inY + 7, 2, 4, '#ffd98a')
+    R(gg, x0 + 1, inY + 7, 1, 2, '#fff6d8')
     lanterns.push({ x: x0 + 2, y: inY + 9 })
   }
 
@@ -608,7 +628,7 @@ export function paintBuilding(wing) {
   return {
     image: c,
     props,
-    art: wing.paintings.map(artImage),
+    glow,
     plaques,
     lanterns,
     exit: { x: ex, y: 4 },
